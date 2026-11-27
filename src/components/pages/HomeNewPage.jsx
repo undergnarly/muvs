@@ -1411,7 +1411,7 @@ const Scene = ({ releases, activeItemIndex = 0, activeItemOnly = false, sectionA
                             release={release}
                             x={index * RELEASE_SPACING}
                             billboard={billboard}
-                            fitPhoneText={showCodeCaption}
+                            fitPhoneText={showCodeCaption || !simple}
                             hideCover={!!tvMix}
                             loadFull={Math.abs(index - activeItemIndex) <= 1}
                             motionEnabled={artworkMotion && index === activeItemIndex}

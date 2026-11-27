@@ -1,9 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { Matrix4, PerspectiveCamera, Vector3 } from 'three';
 import { phoneTextFitScale } from './phoneTextFit.js';
 
 const bounds = [-4.2, -.4, 4.2, .4];
+
+test('release titles use the existing phone-safe fitting in addition to Code captions', () => {
+    const source = readFileSync(new URL('../components/pages/HomeNewPage.jsx', import.meta.url), 'utf8');
+    assert.match(source, /fitPhoneText=\{showCodeCaption \|\| !simple\}/);
+});
 function fixture(width = 320) {
     const camera = new PerspectiveCamera(56, width / 740, .1, 100);
     camera.position.set(0, 3, 7); camera.lookAt(0, 2.6, 0); camera.updateMatrixWorld();
