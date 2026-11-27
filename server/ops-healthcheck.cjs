@@ -37,7 +37,10 @@ async function probe({ fetch = request, expectedAsset, origin = true } = {}) {
     if (res.status !== 200 || !res.type.includes('application/json') || !valid(JSON.parse(res.text))) throw new Error(`Health failed: ${route}`);
   }));
   if (origin) {
-    const res = await fetch({ path: '/', port: 443, tls: true });
+    // The owner may temporarily launch the root on a release with HTTP302.
+    // Probe the explicit menu escape so health still verifies the candidate
+    // HTML/entry bundle instead of treating that intentional redirect as failure.
+    const res = await fetch({ path: '/?menu=1', port: 443, tls: true });
     if (res.status !== 200 || !res.type.includes('text/html') || !/<html\b/i.test(res.text)
       || (expectedAsset && !res.text.includes(expectedAsset))) throw new Error('Health failed: active origin document');
   }

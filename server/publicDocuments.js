@@ -2,6 +2,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 
 const publicSeo = import('../src/utils/publicSeo.js');
+const homeEntryHelpers = import('../src/utils/homeEntry.js');
 const NOINDEX = 'noindex, nofollow, noarchive';
 const NO_CACHE = 'no-store, max-age=0';
 const FALLBACK_STYLE = '<style data-muvs-document="true">#public-document-fallback{max-width:900px;margin:auto;padding:56px 24px;color:#222;line-height:1.65;font-family:system-ui,sans-serif}#public-document-fallback h1,#public-document-fallback h2{margin:0 0 20px}#public-document-fallback p,#public-document-fallback ul,#public-document-fallback nav{margin:0 0 24px}#public-document-fallback a{color:#263d10;text-decoration:underline;text-underline-offset:3px}#public-document-fallback ul{padding-left:24px}#public-document-fallback li{margin:0 0 16px}</style><noscript><style>#splash-screen{display:none!important}html,body{height:auto!important;overflow:auto!important}</style></noscript>';
@@ -48,6 +49,9 @@ function installPublicDocuments(app, { getPublicData, distDir } = {}) {
             if (original.pathname === '/robots.txt') return res.type('text/plain').send(helpers.renderPublicRobots());
             const data = await getPublicData();
             if (original.pathname === '/sitemap.xml') return res.type('application/xml').send(helpers.renderPublicSitemap(data));
+            const { resolveHomeEntryTarget } = await homeEntryHelpers;
+            const target = resolveHomeEntryTarget(data.siteSettings?.homeEntry, data.releases, original);
+            if (target) return res.redirect(302, target);
             const page = helpers.buildPublicSeo({ pathname: original.pathname, search: original.search, data });
             if (!page.indexable) res.set('X-Robots-Tag', NOINDEX);
             const html = renderPublicDocument(await getTemplate(), page, helpers);

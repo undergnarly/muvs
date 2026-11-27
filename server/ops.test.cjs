@@ -68,7 +68,7 @@ test('backup retention touches only exact completed archive/checksum filenames',
   assert.throws(() => pruneBackups(root, 0));
 });
 
-const healthyFetch = async ({ path: route }) => route === '/'
+const healthyFetch = async ({ path: route }) => route === '/?menu=1'
   ? { status: 200, type: 'text/html', text: '<html><script src="/assets/entry-12345678.js"></script></html>' }
   : { status: 200, type: 'application/json', text: JSON.stringify(route === '/api/data' ? { releases: [], projects: [] }
     : route === '/api/dubplates' ? { tracks: [] } : { visualEffects: {} }) };
@@ -81,6 +81,22 @@ test('health validates real JSON shapes and the candidate document asset, not me
     { status: 200, type: 'text/html', text: '<html>fallback</html>' },
     { status: 200, type: 'application/json', text: '{}' },
   ]) await assert.rejects(probe({ fetch: async () => bad }));
+});
+
+test('health bypasses the optional release redirect while still verifying the active origin entry asset', async () => {
+  const requests = [];
+  const fetch = async options => {
+    requests.push(options);
+    if (options.path === '/') return { status: 302, type: 'text/html', text: '<a href="/veiled">Release</a>' };
+    return healthyFetch(options);
+  };
+  assert.equal(await probe({ fetch, expectedAsset: '/assets/entry-12345678.js' }), true);
+  const originRequests = requests.filter(options => options.tls);
+  assert.deepEqual(originRequests, [{ path: '/?menu=1', port: 443, tls: true }]);
+  await assert.rejects(probe({ fetch, expectedAsset: '/assets/stale-12345678.js' }), /active origin document/);
+  await assert.rejects(probe({ fetch: async options => options.tls
+    ? { status: 302, type: 'text/html', text: '<html>Unexpected redirect</html>' }
+    : healthyFetch(options) }), /active origin document/);
 });
 
 test('health retry has a bounded deadline and recovers from one failed generation', async () => {

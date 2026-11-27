@@ -91,3 +91,38 @@ test('HTML quote/script injection is escaped and fixed canonical URLs never trus
     assert.equal(response.status, 200); assert.ok(!html.includes('<script>boom()')); assert.ok(!html.includes('<script>bad()'));
     assert.match(html, /https:\/\/muvs.dev\/veiled/); assert.ok(!html.includes('untrusted.example'));
 });
+
+test('release entry redirects only root documents with a temporary uncached same-origin target and preserves campaign query', async t => {
+    const h = await harness(t);
+    h.state.data.releases[0].id = 123;
+    h.state.data.siteSettings.homeEntry = { enabled: true, releaseId: '123' };
+    const response = await h.get('/?utm_source=launch&item=discard', { redirect: 'manual', headers: { Host: 'untrusted.example' } });
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get('location'), '/veiled?utm_source=launch');
+    assert.equal(response.headers.get('cache-control'), 'no-store, max-age=0');
+    const head = await h.get('/', { method: 'HEAD', redirect: 'manual' });
+    assert.equal(head.status, 302); assert.equal(head.headers.get('location'), '/veiled'); assert.equal(await head.text(), '');
+    for (const uri of ['/?menu=1', '/?menu=1&utm_source=owner', '/veiled', '/radio', '/music', '/admin/settings', '/login', '/dubplates']) {
+        const direct = await h.get(uri, { redirect: 'manual' });
+        assert.equal(direct.status, 200, uri); assert.equal(direct.headers.get('location'), null, uri);
+    }
+    assert.match(await (await h.get('/sitemap.xml')).text(), /<loc>https:\/\/muvs.dev\/veiled<\/loc>/);
+    assert.match(await (await h.get('/robots.txt')).text(), /User-agent/);
+});
+
+test('disabled, deleted, inactive, malformed and empty entry targets safely restore the root menu without changing stored settings', async t => {
+    const h = await harness(t);
+    h.state.data.releases[0].id = 123;
+    for (const homeEntry of [{ enabled: false, releaseId: '123' }, { enabled: true, releaseId: 'deleted' },
+        { enabled: true, releaseId: '//evil.invalid' }, { enabled: 'true', releaseId: '123' }]) {
+        h.state.data.siteSettings.homeEntry = homeEntry;
+        const response = await h.get('/', { redirect: 'manual' });
+        assert.equal(response.status, 200); assert.equal(response.headers.get('location'), null);
+        assert.deepEqual(h.state.data.siteSettings.homeEntry, homeEntry);
+    }
+    h.state.data.siteSettings.homeEntry = { enabled: true, releaseId: '' };
+    h.state.data.releases[0].active = false;
+    assert.equal((await h.get('/', { redirect: 'manual' })).status, 200);
+    h.state.data.releases = [];
+    assert.equal((await h.get('/', { redirect: 'manual' })).status, 200);
+});

@@ -9,6 +9,7 @@ const createSampleflowMediaRouter = require("./sampleflow-media");
 const createDubplatesRouter = require("./dubplates");
 const { installPublicDocuments } = require("./publicDocuments");
 const radioShadowHelpers = import("../src/utils/radioShadows.js");
+const homeEntryHelpers = import("../src/utils/homeEntry.js");
 
 const app = express();
 app.set("trust proxy", "loopback");
@@ -427,9 +428,12 @@ app.post("/api/data", requireAdmin, async (req, res) => {
 
   const hasRadioShadowPatch = key === "siteSettings" && value && typeof value === "object"
     && !Array.isArray(value) && Object.prototype.hasOwnProperty.call(value, "radioShadows");
+  const hasHomeEntryPatch = key === "siteSettings" && value && typeof value === "object"
+    && !Array.isArray(value) && Object.prototype.hasOwnProperty.call(value, "homeEntry");
   // Resolve the module before reading the latest DB snapshot: simultaneous saves
   // to different Radio targets must never write an older whole-branch snapshot.
   const radioHelpers = hasRadioShadowPatch ? await radioShadowHelpers : null;
+  const entryHelpers = hasHomeEntryPatch ? await homeEntryHelpers : null;
   const db = getDb();
   let nextValue = value;
   if (
@@ -449,6 +453,13 @@ app.post("/api/data", requireAdmin, async (req, res) => {
         return res.status(400).json({ error: error.message });
       }
     }
+    if (hasHomeEntryPatch) {
+      try {
+        nextValue.homeEntry = entryHelpers.validateHomeEntrySettings(value.homeEntry, db.releases);
+      } catch (error) {
+        return res.status(400).json({ error: error.message });
+      }
+    }
   }
   db[key] = nextValue;
 
@@ -457,6 +468,7 @@ app.post("/api/data", requireAdmin, async (req, res) => {
       success: true,
       count: Array.isArray(nextValue) ? nextValue.length : 1,
       ...(hasRadioShadowPatch ? { radioShadows: nextValue.radioShadows } : {}),
+      ...(hasHomeEntryPatch ? { homeEntry: nextValue.homeEntry } : {}),
     });
   } else {
     res.status(500).json({ error: "Failed to save data" });

@@ -104,6 +104,15 @@ test('the first shared Radio save promotes a legacy local menu preset to inherit
     assert.deepEqual(late.radioShadows, { all, menu: deliberateMenu });
 });
 
+test('only an explicitly submitted home-entry branch accepts its canonical confirmation without overwriting independently edited settings', () => {
+    const previous = { siteName: 'Keep', homeEntry: { enabled: true, releaseId: '123' }, radioShadows: { all: { custom: false } } };
+    const submitted = { homeEntry: { enabled: true, releaseId: ' 456 ' } };
+    const result = { homeEntry: { enabled: true, releaseId: '456' }, siteName: 'Stale', radioShadows: {} };
+    assert.deepEqual(mergeConfirmedSiteSettings(previous, submitted, result), { ...previous, homeEntry: result.homeEntry });
+    assert.deepEqual(mergeConfirmedSiteSettings(previous, { siteName: 'New' }, { homeEntry: { enabled: false, releaseId: '' } }), { ...previous, siteName: 'New' });
+    assert.deepEqual(previous.homeEntry, { enabled: true, releaseId: '123' });
+});
+
 test('content commits only after a successful acknowledged response; it commits the exact submitted snapshot', async () => {
     let resolve; const commits = []; let request;
     const writer = createConfirmedDataWriter({ fetchImpl: (...args) => { request = args; return new Promise(done => { resolve = done; }); }, onCommit: (...args) => commits.push(args) });

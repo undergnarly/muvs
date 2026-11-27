@@ -8,6 +8,7 @@ export function mergeConfirmedSiteSettings(previous, submitted, result = {}) {
     const object = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
     const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
     const next = { ...object(previous), ...object(submitted) };
+    if (own(object(submitted), 'homeEntry') && own(object(result), 'homeEntry')) next.homeEntry = result.homeEntry;
     if (own(object(submitted), 'radioShadows')) {
         const confirmed = own(object(result), 'radioShadows') ? object(result.radioShadows) : object(submitted.radioShadows);
         // A full confirmation can arrive late with stale values for another

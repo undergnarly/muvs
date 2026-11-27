@@ -55,7 +55,7 @@ function published(data, key) {
         .slice(0, 1000).sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
 }
 
-function releaseEntries(data) {
+export function releaseEntries(data) {
     const used = new Set();
     return published(data, 'releases').filter(item => {
         const slug = releaseSlug(item);
