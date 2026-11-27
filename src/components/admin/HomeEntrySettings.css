@@ -1,0 +1,8 @@
+.home-entry-settings form { margin-top: 24px; }
+.home-entry-settings .he-enabled-toggle { margin-top: 0; }
+.home-entry-settings .he-release-field { max-width: 660px; }
+.home-entry-settings select[aria-invalid="true"] { border-color: #ffb5af; }
+.home-entry-settings .he-note { margin: 10px 0 0; color: #ddd; font-size: 13px; line-height: 1.5; }
+.home-entry-settings .he-preview { margin-top: 22px; }
+.home-entry-settings .he-preview > p { margin: 0 0 12px; color: #ccc; font-size: 13px; line-height: 1.5; }
+.home-entry-settings .he-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

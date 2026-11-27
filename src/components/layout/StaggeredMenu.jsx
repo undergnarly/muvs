@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { FaInstagram, FaSoundcloud, FaBandcamp, FaTelegramPlane } from 'react-icons/fa';
 import { ROUTES } from '../../utils/constants';
 import { RADIO_STATIONS } from '../../data/radio';
+import { HOME_MENU_PATH } from '../../utils/homeEntry';
 import { useData } from '../../context/DataContext';
 import { isPlainMenuClick, menuFocusables, menuTabTarget } from '../../utils/menuAccessibility';
 import './StaggeredMenu.css';
@@ -177,13 +178,13 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
         logoAccentUntil = Date.now() + 3000;
         setLogoAccentEnd(logoAccentUntil);
 
-        const homePath = ROUTES.HOME || '/';
+        const homePath = HOME_MENU_PATH;
 
         if (open) {
             toggleMenu();
         }
 
-        if (window.location.pathname !== homePath || window.location.search) {
+        if (`${window.location.pathname}${window.location.search}` !== homePath) {
             navigate(homePath);
         }
     };
@@ -216,7 +217,7 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
 
             <header className="staggered-menu-header" aria-label="Main navigation header">
                 <a
-                    href={ROUTES.HOME || '/'}
+                    href={HOME_MENU_PATH}
                     className={`sm-logo${logoAccentEnd > Date.now() ? ' is-animating' : ''}`}
                     aria-label="MUVS home"
                     onClick={handleLogoClick}

@@ -1,11 +1,11 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ROUTES } from '../../utils/constants';
+import { HOME_MENU_PATH } from '../../utils/homeEntry';
 import './Logo.css';
 
 const Logo = () => {
     return (
-        <Link to={ROUTES.HOME} className="logo">
+        <Link to={HOME_MENU_PATH} className="logo">
             MUVS
         </Link>
     );

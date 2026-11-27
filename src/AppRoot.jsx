@@ -1,5 +1,5 @@
 import React, { Suspense } from 'react';
-import { Routes, Route, useLocation, useParams } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
 
 // Keep the main 3D world and its static recovery routes immediately available.
 import MusicPage from './components/pages/MusicPage';
@@ -50,6 +50,8 @@ import { cancelSplashDrawing, completeSplashDrawing } from './utils/splashProgre
 import { departSplash, finishStartupDive, guardStartupInput } from './utils/startupDive';
 import { MENU_ARTWORK, getObjectFallbackSrc } from './data/menuArtwork';
 import { RADIO_STATIONS } from './data/radio';
+import { resolveInitialHomeEntry } from './utils/homeEntryNavigation';
+import { HOME_MENU_PATH } from './utils/homeEntry';
 
 const StartupFallback = () => (
     <main style={{ position: 'fixed', inset: 0, zIndex: 9998, overflow: 'auto', display: 'grid', placeItems: 'center', padding: 24, textAlign: 'center', color: '#222', background: 'linear-gradient(to bottom, #696969, #a3a3a3 22%, #d8d8d8 46%, #fff 64%)' }}>
@@ -68,7 +70,7 @@ const StartupFallback = () => (
                     <li key={station.id} style={{ margin: '12px 0' }}><strong>{station.title}</strong> · {station.era}<br />{station.genres.join(' · ')}</li>
                 ))}</ul>
             </section>
-            <a href="/" style={{ display: 'inline-block', padding: '12px 20px', border: '1px solid currentColor', borderRadius: 30 }}>Reload 3D menu</a>
+            <a href={HOME_MENU_PATH} style={{ display: 'inline-block', padding: '12px 20px', border: '1px solid currentColor', borderRadius: 30 }}>Reload 3D menu</a>
         </div>
     </main>
 );
@@ -109,8 +111,12 @@ const ReleasePermalinkRoute = () => {
 };
 
 function AppRoot() {
-    const { siteSettings, releases, mixes, projects, news, about, siteSettingsReady } = useData();
+    const { siteSettings, releases, mixes, projects, news, about, isLoaded, siteSettingsReady } = useData();
     const location = useLocation();
+    const initialHomeLocation = React.useRef({ key: location.key, pathname: location.pathname,
+        search: location.search, hash: location.hash });
+    const homeEntry = resolveInitialHomeEntry({ initialLocation: initialHomeLocation.current, location,
+        isLoaded, siteSettingsReady, homeEntry: siteSettings?.homeEntry, releases });
     const filmPath = normalizeSceneFilmPath(location.pathname);
     const filmPrivate = /^\/(?:admin|login)(?:\/|$)/.test(filmPath);
     const previousFilmPath = React.useRef(filmPath);
@@ -236,7 +242,8 @@ function AppRoot() {
             {!hideOverlays && <PageGradient />}
             <MenuSceneBoundary onFailure={() => setStartupFailed(true)}><Routes>
                 <Route path="/dubplates" element={<Suspense fallback={<LoadingFallback />}><DubplatesPage /></Suspense>} />
-                <Route path={ROUTES.HOME} element={<Suspense fallback={null}><HomeNewPage /></Suspense>} />
+                <Route path={ROUTES.HOME} element={homeEntry.pending ? null : homeEntry.target
+                    ? <Navigate replace to={homeEntry.target} /> : <Suspense fallback={null}><HomeNewPage /></Suspense>} />
                 <Route path={ROUTES.MUSIC} element={<MusicNewPage />} />
                 <Route path={ROUTES.ABOUT} element={<AboutHubPage />} />
                 <Route path={ROUTES.NEWS} element={<NewsPage3D />} />

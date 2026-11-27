@@ -7,6 +7,7 @@ import { RADIO_MENU_CAPTION } from '../../data/radio';
 import MediaGallery from './MediaGallery';
 import RichTextEditor from './RichTextEditor';
 import VisualEffectsSettings from './VisualEffectsSettings';
+import HomeEntrySettings from './HomeEntrySettings';
 import './AdminSettings.css';
 
 const MENU_CAPTION_DEFAULTS = {
@@ -175,6 +176,7 @@ const AdminSettings = () => {
             const nextSettings = { ...siteSettings, ...siteFormData };
             delete nextSettings.visualEffects;
             delete nextSettings.radioShadows;
+            delete nextSettings.homeEntry;
             await updateSiteSettings(nextSettings);
             setSuccess(true);
             setTimeout(() => setSuccess(false), 2000);
@@ -188,6 +190,7 @@ const AdminSettings = () => {
         <div>
             <h1 style={{ fontSize: '32px', marginBottom: '32px', color: 'var(--color-text-light)' }}>Settings</h1>
 
+            <HomeEntrySettings />
             <VisualEffectsSettings />
 
             {/* Site Settings Section */}
