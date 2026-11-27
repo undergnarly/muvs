@@ -1,5 +1,12 @@
 # Roadmap
 
+## Phase 08 — EP launch preparation (2026-11-29)
+
+- [x] Optional first/pinned release homepage with native admin confirmed save, root-only no-store302, initial-entry client fallback and menu escape.
+- [x] Phone-safe Music title and redirect-compatible ops health;548fulltests/544pass/4existing skips plus4finaltitle checks, native320/390/1440/recovery and live exact resources/data verified.
+- [ ] Confirm Vault vs existing Veiled target; apply short prepared description/date to confirmed release, final4tracklist/audio and SoundCloud/Bandcamp links from owner. Current content/premaster preserved, entry stilloff. See08-01-SUMMARY / CONTENT-DRAFT.
+- [ ] Separate RU/EN localization/manual switch; browser-language vs country detection and immediate vs next-phase scope question pending. Not implemented.
+
 - [x]07-07 — Whole-Radio profile plus optional menu/era overrides; complete shadow style and extended placement limits, safe virtual legacy migration/strict sparse persistence.529tests/525pass/4existing skips, native responsive/admin/recovery/API/review/build and guarded live resource/data verification. See07-07 plan/summary.
 - [x]07-08 — Frontal Roots/Y2K/New Era with personal jungle stickers/calligraphic tags, aligned baseline and matching preload/inline/SEO/admin; menu uses same modernv3. Built-in generation/provenance, mobile+desktop/fallback/native and exact live assets verified. See07-08 plan/summary and docs/RADIO-ASSETS.
 - [x]07-06 — Minimal white/graphite/lime modernv2 published and verified; subsequent07-08 supersedes its angled artwork. See07-06 summary.
