@@ -1,5 +1,10 @@
 # State
 
+2026-11-28 08-06: removed the menu ambient track, transition cues, sound
+toggle and public menu-audio files. Veiled playback, floating mini-player
+and pitch-wave visuals remain available after the visitor presses Play.
+See 08-06-SUMMARY.
+
 2026-11-28 08-05: album audio now survives public in-site navigation and the
 glass speaker opens the full player outside Music. Clearer refractive glass
 and a mobile white pitch-locked line are implemented. The four Veiled contours
