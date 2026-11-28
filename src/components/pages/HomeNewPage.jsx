@@ -21,6 +21,8 @@ import { sampleSceneCameraStops as sampleStops } from '../../utils/sceneCameraSt
 import { phoneTextFitScale } from '../../utils/phoneTextFit';
 import { observeAtmosphereMotion } from '../../utils/atmosphere';
 import AlbumPlayer from '../media/AlbumPlayer';
+import ReleaseGalleryVideo from '../media/ReleaseGalleryVideo';
+import { releaseGalleryItems } from '../../utils/releaseGalleryMedia';
 import MenuSound from '../media/MenuSound';
 import { CYRILLIC_DISPLAY, localizedField, russianMenuCaptions, sceneFont } from '../../utils/siteLanguage';
 import { useSiteLanguage } from '../../utils/useSiteLanguage';
@@ -64,7 +66,8 @@ const stripHtml = (html) =>
 
 const RELEASE_SPACING = 14;
 const ownsSceneGesture = event => !document.querySelector('.staggered-menu-panel[aria-hidden="false"]')
-    && !event.target?.closest?.('.hn-player, .ap, .menu-sound-control, input, textarea, select, [contenteditable], [role="slider"]');
+    && !document.querySelector('.release-video-dialog[open]')
+    && !event.target?.closest?.('.hn-player, .ap, .menu-sound-control, .release-gallery-play, input, textarea, select, [contenteditable], [role="slider"]');
 // Matches body font-family (Urbanist). Same family at multiple weights so
 // drei Text renders with the same look as DOM elements.
 const FONT_HANDWRITTEN = '/fonts/yuliana.ttf';
@@ -742,13 +745,13 @@ const CodeShortDescription = ({ release, x, codeCaption = DEFAULT_CODE_CAPTION }
 };
 
 // Polaroid card geometry (lying on the floor inside a parent group rotated -π/2 around X).
-// Card is portrait when rotated up: width 1.55, height 1.85 (slightly taller than wide for the caption strip).
+// Slightly portrait preview with the original paper caption strip below.
 const POLAROID_W = 1.55;
-const POLAROID_H = 1.85;
+const POLAROID_H = 2.16;
 const POLAROID_PHOTO_W = 1.35;
-const POLAROID_PHOTO_H = 1.35;
+const POLAROID_PHOTO_H = 1.65;
 const POLAROID_PHOTO_OFFSET_Y = 0.18; // photo sits above center, leaving caption room below
-const POLAROID_CAPTION_Y = -0.7;
+const POLAROID_CAPTION_Y = -0.86;
 
 const FLOOR_PHOTO_BASE = [
     { x: -2.4, y: -0.3, r: -0.22 },
@@ -769,9 +772,14 @@ const aabbOverlap = (a, b) => {
 };
 
 const generateFloorSheets = (gallery, seed) => {
-    const rand = () => Math.random();
+    let state = (seed + 1) >>> 0;
+    const rand = () => {
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+        return state / 0x100000000;
+    };
     const placed = [];
-    return FLOOR_PHOTO_BASE.map((base, i) => {
+    return releaseGalleryItems(gallery).map((item, i) => {
+        const base = FLOOR_PHOTO_BASE[i];
         let candidate;
         for (let attempt = 0; attempt < 30; attempt++) {
             candidate = {
@@ -782,13 +790,10 @@ const generateFloorSheets = (gallery, seed) => {
             if (worst <= FLOOR_MAX_OVERLAP) break;
         }
         placed.push(candidate);
-        const item = gallery?.[i];
         return {
+            ...item,
             ...candidate,
             r: base.r + (rand() - 0.5) * 0.5,
-            image: typeof item === 'string' ? item : (item?.image || ''),
-            caption: typeof item === 'string' ? '' : (item?.text || item?.caption || ''),
-            seed: seed + i,
         };
     });
 };
@@ -797,9 +802,21 @@ const tmpVec = new THREE.Vector3();
 
 const PolaroidPhoto = ({ image, loadFull }) => {
     const tex = useProgressiveTexture(image, { loadFull, previewWidth: 160 });
+    const geometry = useMemo(() => {
+        const plane = new THREE.PlaneGeometry(POLAROID_PHOTO_W, POLAROID_PHOTO_H);
+        const { width, height } = tex?.image || {};
+        if (width > 0 && height > 0) {
+            const ratio = (POLAROID_PHOTO_W / POLAROID_PHOTO_H) / (width / height);
+            const sx = Math.min(1, ratio);
+            const sy = Math.min(1, 1 / ratio);
+            const uv = plane.getAttribute('uv');
+            for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5 + (uv.getX(i) - 0.5) * sx, 0.5 + (uv.getY(i) - 0.5) * sy);
+        }
+        return plane;
+    }, [tex]);
+    useEffect(() => () => geometry.dispose(), [geometry]);
     return (
-        <mesh position={[0, POLAROID_PHOTO_OFFSET_Y, 0.008]}>
-            <planeGeometry args={[POLAROID_PHOTO_W, POLAROID_PHOTO_H]} />
+        <mesh position={[0, POLAROID_PHOTO_OFFSET_Y, 0.008]} geometry={geometry}>
             <meshBasicMaterial key={tex?.uuid || 'empty'} map={tex || null} color={tex ? '#ffffff' : '#d8dcde'} toneMapped={false} />
         </mesh>
     );
@@ -823,10 +840,11 @@ const PaperCard = () => {
     );
 };
 
-const FloorPhotoSheet = ({ sheet, index, loadFull }) => {
+const FloorPhotoSheet = ({ sheet, index, loadFull, onOpenVideo, ru }) => {
     const groupRef = useRef(null);
     const [active, setActive] = useState(false);
     const { camera } = useThree();
+    const hasVideo = Boolean(sheet.video || sheet.instagram);
 
     const restPos = useMemo(() => new THREE.Vector3(sheet.x, sheet.y, index * 0.01), [sheet.x, sheet.y, index]);
     const restQuat = useMemo(() => new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, sheet.r)), [sheet.r]);
@@ -854,6 +872,10 @@ const FloorPhotoSheet = ({ sheet, index, loadFull }) => {
 
     const onClick = (e) => {
         e.stopPropagation();
+        if (hasVideo) {
+            onOpenVideo?.(sheet);
+            return;
+        }
         setActive((v) => !v);
     };
 
@@ -877,6 +899,18 @@ const FloorPhotoSheet = ({ sheet, index, loadFull }) => {
                     <meshStandardMaterial color="#d8dcde" roughness={0.86} metalness={0} />
                 </mesh>
             )}
+            {hasVideo && onOpenVideo && (
+                <Html transform center position={[0, POLAROID_PHOTO_OFFSET_Y, 0.016]} distanceFactor={3}
+                    pointerEvents="none" zIndexRange={[3, 1]}>
+                    <button type="button" className="release-gallery-play" aria-haspopup="dialog"
+                        aria-label={sheet.caption
+                            ? (ru ? `Смотреть: ${sheet.caption}` : `Watch: ${sheet.caption}`)
+                            : (ru ? 'Смотреть видео релиза' : 'Watch release video')}
+                        onClick={(event) => { event.stopPropagation(); onOpenVideo(sheet); }}>
+                        <span aria-hidden="true">▶</span>
+                    </button>
+                </Html>
+            )}
             {/* caption */}
             {sheet.caption && (
                 <Text
@@ -888,7 +922,7 @@ const FloorPhotoSheet = ({ sheet, index, loadFull }) => {
                     maxWidth={POLAROID_W - 0.2}
                     textAlign="center"
                     lineHeight={1.15}
-                    font={FONT_HANDWRITTEN}
+                    font={sceneFont(sheet.caption, FONT_HANDWRITTEN)}
                 >
                     {sheet.caption}
                 </Text>
@@ -897,13 +931,14 @@ const FloorPhotoSheet = ({ sheet, index, loadFull }) => {
     );
 };
 
-const FloorPhotoSheets = ({ x, z, seed, gallery, loadFull }) => {
+const FloorPhotoSheets = ({ x, z, seed, gallery, loadFull, onOpenVideo, ru }) => {
     const sheets = useMemo(() => generateFloorSheets(gallery, seed), [gallery, seed]);
     return (
         <group>
         <group position={[x, 0.018, z]} rotation={[-Math.PI / 2, 0, 0]}>
             {sheets.map((sheet, index) => (
-                <FloorPhotoSheet key={index} sheet={sheet} index={index} loadFull={loadFull} />
+                <FloorPhotoSheet key={sheet.id} sheet={sheet} index={index} loadFull={loadFull}
+                    onOpenVideo={onOpenVideo} ru={ru} />
             ))}
         </group>
         </group>
@@ -1416,7 +1451,7 @@ const PortfolioItems = ({ items }) => (
     </>
 );
 
-const Scene = ({ releases, activeItemIndex = 0, activeItemOnly = false, sectionApproached = true, cfgRef, progressRef, releaseOffsetRef, floorTextZ, photoZ, billboard, stack, support, codeCaption, showCodeCaption, fullDescriptionOnly, simple, portfolio, richText, tvMix, tvPlaying, tv, tvComingSoon, dollyRestZRef, dollyPlayZ, dollyEnabled, hideBillboard = false, hub = null, artworkMotion = false, floorView = false, visualEffectsRef, shadowSettings, radioShadowProfiles, radioSection = false }) => {
+const Scene = ({ releases, activeItemIndex = 0, activeItemOnly = false, sectionApproached = true, cfgRef, progressRef, releaseOffsetRef, floorTextZ, photoZ, billboard, stack, support, codeCaption, showCodeCaption, fullDescriptionOnly, simple, portfolio, richText, tvMix, tvPlaying, tv, tvComingSoon, dollyRestZRef, dollyPlayZ, dollyEnabled, hideBillboard = false, hub = null, artworkMotion = false, floorView = false, visualEffectsRef, shadowSettings, radioShadowProfiles, radioSection = false, onOpenGalleryVideo, ru }) => {
     const visibleReleaseEntries = releases
         .map((release, index) => ({ release, index }))
         .filter(({ index }) => !activeItemOnly || index === activeItemIndex);
@@ -1451,7 +1486,9 @@ const Scene = ({ releases, activeItemIndex = 0, activeItemOnly = false, sectionA
                     ))}
                     {visibleReleaseEntries.map(({ release, index }) => (
                         <React.Fragment key={release.id ?? index}>
-                            <FloorPhotoSheets x={index * RELEASE_SPACING} z={photoZ} seed={index * 7} gallery={release.gallery} loadFull={Math.abs(index - activeItemIndex) <= 1} />
+                            <FloorPhotoSheets x={index * RELEASE_SPACING} z={photoZ} seed={index * 7} gallery={release.gallery}
+                                loadFull={Math.abs(index - activeItemIndex) <= 1}
+                                onOpenVideo={index === activeItemIndex ? onOpenGalleryVideo : undefined} ru={ru} />
                             <FloorText release={release} x={index * RELEASE_SPACING} z={floorTextZ} richText={richText} fullDescriptionOnly={fullDescriptionOnly} startupReady={hideBillboard} />
                             {showCodeCaption && <CodeShortDescription release={release} x={index * RELEASE_SPACING} codeCaption={codeCaption} />}
                             {!simple && <SupportFloorText x={index * RELEASE_SPACING} support={support} />}
@@ -2530,6 +2567,7 @@ export const Scene3DShell = ({
     );
     const jumpSectionItem = releaseSwitcher.jumpTo;
     const currentRelease = effectiveItems[Math.min(releaseSwitcher.current, effectiveItems.length - 1)];
+    const [galleryVideo, setGalleryVideo] = useState(null);
     const selectStop = useCallback((index, immediate = false, minOverride = null) => {
         const floor = minOverride ?? (hub ? sectionEntryStop : 0);
         const next = Math.max(floor, Math.min(activeStopCount - 1, index));
@@ -2953,6 +2991,8 @@ export const Scene3DShell = ({
                             releaseOffsetRef={releaseSwitcher.offsetRef}
                             floorTextZ={cfg.floorTextZ}
                             photoZ={cfg.photoZ}
+                            onOpenGalleryVideo={sectionControls && currentIndex > 0 ? setGalleryVideo : undefined}
+                            ru={ru}
                             billboard={cfg.billboard}
                             stack={cfg.stack}
                             support={cfg.support}
@@ -3088,8 +3128,13 @@ export const Scene3DShell = ({
                     currentReleaseIndex={releaseSwitcher.current}
                     onReleaseSelect={releaseSwitcher.select}
                     compact={currentIndex > 0}
+                    suspendPlayback={Boolean(galleryVideo)}
                 />
             ))}
+
+            {galleryVideo && (
+                <ReleaseGalleryVideo clip={galleryVideo} ru={ru} onClose={() => setGalleryVideo(null)} />
+            )}
 
             {(showDebug || siteSettings?.cameraTunerEnabled) && createPortal(
                 <DebugPanel

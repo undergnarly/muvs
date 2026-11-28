@@ -1,0 +1,62 @@
+.release-video-dialog {
+    box-sizing: border-box;
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: min(34rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 2rem);
+    padding: 3.5rem 1rem 1.1rem;
+    border: 0;
+    border-radius: .5rem;
+    color: #181814;
+    background: #f7f4ea;
+    overflow: auto;
+    overscroll-behavior: contain;
+    text-align: center;
+    box-shadow: 0 22px 75px #0008;
+}
+
+.release-video-dialog::backdrop { background: #151511cc; }
+.release-video-dialog h2 { margin: .75rem 0 0; font-size: clamp(1.05rem, 4vw, 1.35rem); overflow-wrap: anywhere; }
+.release-video-dialog a { display: inline-block; margin-top: .5rem; color: #182800; text-decoration: underline; }
+.release-video-media { display: block; margin: 0 auto; width: 100%; max-height: 64dvh; object-fit: contain; background: #1a1a1a; }
+.release-video-close {
+    position: absolute;
+    inset: .4rem .5rem auto auto;
+    display: grid;
+    place-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    border: 0;
+    border-radius: 50%;
+    background: #1a1a1a;
+    color: white;
+    font: 1.6rem / 1 system-ui;
+    cursor: pointer;
+}
+.release-video-close:focus-visible { outline: 2px solid #1a1a1a; outline-offset: 3px; }
+
+.release-gallery-play {
+    display: grid;
+    place-items: center;
+    width: 180px;
+    height: 220px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: white;
+    cursor: pointer;
+    pointer-events: auto;
+    touch-action: manipulation;
+}
+.release-gallery-play span {
+    display: grid;
+    place-items: center;
+    width: 70px;
+    height: 70px;
+    border-radius: 50%;
+    background: #141411de;
+    font: 700 30px / 1 system-ui;
+    box-shadow: 0 2px 10px #0006;
+}
+.release-gallery-play:focus-visible { outline: 4px solid #131310; outline-offset: 0; background: #f7f4ea22; }

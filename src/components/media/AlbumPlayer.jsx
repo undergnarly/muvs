@@ -48,7 +48,7 @@ const BurgerIcon = () => (
     </svg>
 );
 
-const AlbumPlayer = ({ release, releases = [], currentReleaseIndex = 0, onReleaseSelect, compact = false }) => {
+const AlbumPlayer = ({ release, releases = [], currentReleaseIndex = 0, onReleaseSelect, compact = false, suspendPlayback = false }) => {
     const ru = useSiteLanguage() === 'ru';
     const audioRef = useRef(null);
     const playOnLoadRef = useRef(false);
@@ -74,6 +74,12 @@ const AlbumPlayer = ({ release, releases = [], currentReleaseIndex = 0, onReleas
     useEffect(() => {
         if (collapsed && expandableRef.current?.contains(document.activeElement)) collapseRef.current?.focus({ preventScroll: true });
     }, [collapsed]);
+
+    useEffect(() => {
+        if (!suspendPlayback) return;
+        playOnLoadRef.current = false;
+        audioRef.current?.pause();
+    }, [suspendPlayback]);
 
     const count = tracks.length;
     const track = count ? tracks[Math.min(index, count - 1)] : null;

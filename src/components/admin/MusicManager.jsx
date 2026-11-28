@@ -713,11 +713,11 @@ const MusicManager = () => {
                         {/* Gallery Section */}
                         <div style={{ marginTop: '24px', padding: '20px', background: 'rgba(0,0,0,0.2)', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.05)' }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-                                <h4 style={{ color: 'var(--color-text-light)', fontSize: '16px', margin: 0 }}>Gallery (Circular Gallery)</h4>
+                                <h4 style={{ color: 'var(--color-text-light)', fontSize: '16px', margin: 0 }}>Карточки релиза</h4>
                                 <button
                                     type="button"
                                     onClick={() => {
-                                        const newGalleryItem = { id: Date.now(), image: '', text: '' };
+                                        const newGalleryItem = { id: Date.now(), image: '', text: '', videoUrl: '' };
                                         setFormData({ ...formData, gallery: [...(formData.gallery || []), newGalleryItem] });
                                     }}
                                     style={{
@@ -733,7 +733,7 @@ const MusicManager = () => {
                                         gap: '6px'
                                     }}
                                 >
-                                    <FaPlus /> Add Image
+                                    <FaPlus /> Добавить карточку
                                 </button>
                             </div>
                             {formData.gallery && formData.gallery.length > 0 ? (
@@ -818,11 +818,27 @@ const MusicManager = () => {
                                             )}
                                             <input
                                                 type="text"
-                                                placeholder="Image caption/text"
+                                                placeholder="Подпись к карточке"
+                                                aria-label={`Подпись к карточке ${index + 1}`}
                                                 value={item.text || ''}
                                                 onChange={e => {
                                                     const updatedGallery = [...formData.gallery];
                                                     updatedGallery[index] = { ...item, text: e.target.value };
+                                                    setFormData({ ...formData, gallery: updatedGallery });
+                                                }}
+                                                style={inputStyle}
+                                            />
+                                            <label htmlFor={`gallery-video-${index}`} style={{ display: 'block', margin: '12px 0 4px' }}>
+                                                Видео карточки {index + 1}
+                                            </label>
+                                            <input
+                                                id={`gallery-video-${index}`}
+                                                type="text"
+                                                placeholder="/uploads/videos/clip.mp4 или ссылка на Instagram"
+                                                value={item.videoUrl || ''}
+                                                onChange={e => {
+                                                    const updatedGallery = [...formData.gallery];
+                                                    updatedGallery[index] = { ...item, videoUrl: e.target.value };
                                                     setFormData({ ...formData, gallery: updatedGallery });
                                                 }}
                                                 style={inputStyle}
@@ -832,7 +848,7 @@ const MusicManager = () => {
                                 </div>
                             ) : (
                                 <div style={{ textAlign: 'center', padding: '20px', color: 'var(--color-text-dim)', fontSize: '14px' }}>
-                                    No gallery images added yet. Click "Add Image" to start.
+                                    Карточек пока нет. Добавь превью, подпись и видео — пустые карточки не появятся на странице.
                                 </div>
                             )}
                         </div>
