@@ -1,5 +1,10 @@
 # State
 
+2026-11-28 08-07: an unlisted Reels Studio at /reels builds circular,
+pitch-locked waveform overlays from local audio. Portrait 1080×1920,
+editable captions/site and local fonts, rotation/trim/placement, chroma
+preview, guides and local MP4/WebM export. See 08-07-SUMMARY.
+
 2026-11-28 08-06: removed the menu ambient track, transition cues, sound
 toggle and public menu-audio files. Veiled playback, floating mini-player
 and pitch-wave visuals remain available after the visitor presses Play.
