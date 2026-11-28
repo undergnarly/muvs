@@ -86,7 +86,6 @@ const AlbumPlayer = ({ release, releases = [], currentReleaseIndex = 0, onReleas
 
     useEffect(() => {
         if (!suspendPlayback) return;
-        setDrawer(null);
         playOnLoadRef.current = false;
         audioRef.current?.pause();
     }, [suspendPlayback]);
