@@ -1,4 +1,5 @@
 import { RADIO_STATIONS } from '../data/radio.js';
+import { localizedField, sectionLabel } from './siteLanguage.js';
 
 export const PUBLIC_ORIGIN = 'https://muvs.dev';
 export const PUBLIC_ROBOTS = 'index, follow, max-image-preview:large';
@@ -65,19 +66,20 @@ export function releaseEntries(data) {
     });
 }
 
-function entry(item, url) {
-    return { title: publicPlainText(item.title || item.name || 'Untitled', 140),
-        description: publicPlainText(item.description || item.fullDescription || item.content, 700), url };
+function entry(item, url, language) {
+    return { title: publicPlainText(localizedField(item, 'title', language) || item.name || (language === 'ru' ? 'Без названия' : 'Untitled'), 140),
+        description: publicPlainText(localizedField(item, 'description', language) || localizedField(item, 'fullDescription', language) || localizedField(item, 'content', language), 700), url };
 }
 
 const cleanImage = value => safePublicUrl(value) || absolute(DEFAULT_IMAGE);
 
-export function buildPublicSeo({ pathname = '/', search = '', data = {} } = {}) {
+export function buildPublicSeo({ pathname = '/', search = '', data = {}, language = 'en' } = {}) {
     data = object(data);
+    const ru = language === 'ru';
     const settings = object(data.siteSettings);
     const brand = publicPlainText(settings.siteName, 64) || 'MUVS';
-    const siteDescription = publicPlainText(settings.siteDescription, 220) || 'Music, mixes and code.';
-    const navigation = CORE_NAVIGATION.map(item => ({ ...item }));
+    const siteDescription = publicPlainText(ru ? settings.siteDescriptionRu : settings.siteDescription, 220) || (ru ? 'Музыка, миксы и код.' : 'Music, mixes and code.');
+    const navigation = CORE_NAVIGATION.map(item => ({ ...item, title: item.url === '/' && ru ? 'Главная' : sectionLabel(item.url.slice(1), item.title, language) }));
     let path;
     try { path = decodeURIComponent(string(pathname).split(/[?#]/, 1)[0]); } catch { path = ''; }
     if (path.length > 1) path = path.replace(/\/+$/, '');
@@ -85,14 +87,17 @@ export function buildPublicSeo({ pathname = '/', search = '', data = {} } = {}) 
     const safePath = path.startsWith('/') && !path.startsWith('//') && !/[\s\\]/.test(path) && !hasControl(path) && path.length <= 2048;
     const result = {
         status: 200, kind: 'page', indexable: true, robots: PUBLIC_ROBOTS,
-        brand, title: `${brand} — ${siteDescription}`, description: siteDescription, heading: brand,
+        brand, language, title: `${brand} — ${siteDescription}`, description: siteDescription, heading: brand,
+        labels: ru ? { tracks: 'Треки', work: 'Работы', listen: 'Слушать', navigation: 'Навигация по сайту' }
+            : { tracks: 'Tracks', work: 'Published work', listen: 'Listen', navigation: 'Site navigation' },
         canonical: absolute('/'), image: cleanImage(settings.socialImage || settings.ogImage || DEFAULT_IMAGE),
         paragraphs: [siteDescription], items: [], navigation, links: [], schema: null,
     };
     const makePrivate = (heading, kind = 'private') => ({ ...result, kind, heading, title: `${heading} — ${brand}`,
         description: heading, paragraphs: [], indexable: false, robots: PRIVATE_ROBOTS, canonical: null, image: null, schema: null });
-    const notFound = () => ({ ...makePrivate('Page not found', 'notFound'), status: 404,
-        description: 'This page is not available.', paragraphs: ['This page is not available. Use the site navigation to find music, mixes and projects.'] });
+    const notFound = () => ({ ...makePrivate(ru ? 'Страница не найдена' : 'Page not found', 'notFound'), status: 404,
+        description: ru ? 'Эта страница недоступна.' : 'This page is not available.',
+        paragraphs: [ru ? 'Эта страница недоступна. Откройте меню, чтобы найти музыку, миксы и проекты.' : 'This page is not available. Use the site navigation to find music, mixes and projects.'] });
     if (!safePath) return notFound();
     if (/^\/(?:admin|login|projects|dubplates)(?:\/|$)/i.test(path)) {
         if (!PRIVATE_PATHS.has(path)) return notFound();
@@ -113,17 +118,18 @@ export function buildPublicSeo({ pathname = '/', search = '', data = {} } = {}) 
     const selectedRelease = path === '/music' ? releases[0] : releases.find(item => `/${releaseSlug(item)}` === path);
     if (selectedRelease) {
         const release = selectedRelease;
-        const releaseTitle = publicPlainText(release.title, 140) || 'Untitled release';
+        const releaseTitle = publicPlainText(release.title, 140) || (ru ? 'Релиз без названия' : 'Untitled release');
         const artist = publicPlainText(release.artists, 120) || brand;
-        const description = publicPlainText(release.description || release.fullDescription, 1600);
+        const description = publicPlainText(localizedField(release, 'description', language) || localizedField(release, 'fullDescription', language), 1600);
+        const releaseSummary = ru ? `${artist} — ${releaseTitle}.` : `${releaseTitle} by ${artist}.`;
         const tracks = (Array.isArray(release.tracks) ? release.tracks : []).slice(0, 200).filter(track => track && typeof track === 'object');
         Object.assign(result, { kind: 'release', heading: releaseTitle, title: `${releaseTitle} — ${artist}`,
-            description: (description || `${releaseTitle} by ${artist}.`).slice(0, 220), paragraphs: description ? [description] : [`${releaseTitle} by ${artist}.`],
+            description: (description || releaseSummary).slice(0, 220), paragraphs: description ? [description] : [releaseSummary],
             canonical: absolute(`/${releaseSlug(release)}`), image: cleanImage(release.coverImage),
-            items: tracks.map(track => ({ title: publicPlainText(track.title || track.name || 'Untitled track', 140), description: '', url: null })) });
+            items: tracks.map(track => ({ title: publicPlainText(track.title || track.name || (ru ? 'Трек без названия' : 'Untitled track'), 140), description: '', url: null })) });
         for (const [field, label] of [['spotifyUrl', 'Spotify'], ['soundcloudUrl', 'SoundCloud'], ['bandcampUrl', 'Bandcamp'], ['youtubeUrl', 'YouTube']]) {
             const url = safePublicUrl(release[field]);
-            if (url) result.links.push({ title: `Listen on ${label}`, url });
+            if (url) result.links.push({ title: `${ru ? 'Слушать на' : 'Listen on'} ${label}`, url });
         }
         result.schema = { '@context': 'https://schema.org', '@type': 'MusicAlbum', name: releaseTitle,
             url: result.canonical, description: result.description, image: result.image,
@@ -133,38 +139,41 @@ export function buildPublicSeo({ pathname = '/', search = '', data = {} } = {}) 
     }
 
     if (path === '/') {
-        result.items = releases.map(item => entry(item, `/${releaseSlug(item)}`));
+        result.items = releases.map(item => entry(item, `/${releaseSlug(item)}`, language));
     } else if (path === '/music') {
-        Object.assign(result, { heading: 'Music', title: `Music — ${brand}`, canonical: absolute('/music'), paragraphs: [] });
+        const heading = sectionLabel('music', 'Music', language);
+        Object.assign(result, { heading, title: `${heading} — ${brand}`, canonical: absolute('/music'), paragraphs: [] });
     } else if (path === '/code' || path === '/mixes') {
         const isCode = path === '/code';
         const items = isCode ? projects : mixes;
         const requested = new URLSearchParams(string(search)).get('item');
         const selected = requested ? items.find(item => itemSlug(item) === normalizePublicSlug(requested)) : null;
-        const heading = selected ? publicPlainText(selected.title, 140) : isCode ? 'Code' : 'Mixes';
-        const description = selected ? publicPlainText(selected.description || selected.fullDescription, 1600) : '';
+        const heading = selected ? publicPlainText(localizedField(selected, 'title', language), 140) : sectionLabel(path.slice(1), isCode ? 'Code' : 'Mixes', language);
+        const description = selected ? publicPlainText(localizedField(selected, 'description', language) || localizedField(selected, 'fullDescription', language), 1600) : '';
         Object.assign(result, { kind: selected ? 'item' : 'collection', heading, title: `${heading} — ${brand}`,
             canonical: absolute(path + (selected ? `?item=${encodeURIComponent(itemSlug(selected))}` : '')),
             image: cleanImage(selected?.coverImage || selected?.thumbnail || (isCode ? '/images/menu/code2.webp' : '/images/menu/mixes-trans.webp')),
-            description: (description || `${heading} by ${brand}.`).slice(0, 220), paragraphs: description ? [description] : [],
-            items: selected ? [] : items.map(item => entry(item, `${path}?item=${encodeURIComponent(itemSlug(item))}`)) });
+            description: (description || (ru ? `${heading} — ${brand}.` : `${heading} by ${brand}.`)).slice(0, 220), paragraphs: description ? [description] : [],
+            items: selected ? [] : items.map(item => entry(item, `${path}?item=${encodeURIComponent(itemSlug(item))}`, language)) });
     } else if (path === '/radio') {
         const requested = new URLSearchParams(string(search)).get('item');
         const selected = requested ? RADIO_STATIONS.find(station => station.slug === normalizePublicSlug(requested)) : null;
-        const heading = selected ? selected.title : 'Radio';
-        const description = selected ? publicPlainText(selected.description, 700)
-            : 'Three eras. One frequency. Roots reggae, dub, dancehall, old-school jungle and modern bass. Coming soon.';
+        const heading = selected ? selected.title : sectionLabel('radio', 'Radio', language);
+        const description = selected ? publicPlainText(localizedField(selected, 'description', language), 700)
+            : (ru ? 'Три эпохи. Одна частота. Рутс-регги, даб, дэнсхолл, олдскульный джангл и современный бас. Скоро.'
+                : 'Three eras. One frequency. Roots reggae, dub, dancehall, old-school jungle and modern bass. Coming soon.');
         Object.assign(result, { kind: selected ? 'item' : 'collection', heading, title: `${heading} — ${brand}`,
             canonical: absolute(`/radio${selected ? `?item=${selected.slug}` : ''}`),
             image: cleanImage(selected?.coverImage || RADIO_STATIONS[2].coverImage),
             description: description.slice(0, 220), paragraphs: [description],
-            items: selected ? [] : RADIO_STATIONS.map(station => entry(station, `/radio?item=${station.slug}`)) });
+            items: selected ? [] : RADIO_STATIONS.map(station => entry(station, `/radio?item=${station.slug}`, language)) });
     } else if (path === '/about') {
         const about = object(data.about);
-        const heading = publicPlainText(about.title, 140) || `About ${brand}`;
-        const description = publicPlainText(about.content, 2000);
-        Object.assign(result, { heading, title: `About — ${brand}`, canonical: absolute('/about'), image: cleanImage(about.backgroundImage),
-            description: (description || `About ${brand}.`).slice(0, 220), paragraphs: description ? [description] : [] });
+        const label = sectionLabel('about', 'About', language);
+        const heading = publicPlainText(localizedField(about, 'title', language), 140) || `${label} — ${brand}`;
+        const description = publicPlainText(localizedField(about, 'content', language), 2000);
+        Object.assign(result, { heading, title: `${label} — ${brand}`, canonical: absolute('/about'), image: cleanImage(about.backgroundImage),
+            description: (description || `${label} — ${brand}.`).slice(0, 220), paragraphs: description ? [description] : [] });
     } else if (['/news', '/cv', '/lecture', '/lecture-text'].includes(path)) {
         const heading = { '/news': 'News', '/cv': 'CV', '/lecture': 'Lecture', '/lecture-text': 'Lecture notes' }[path];
         Object.assign(result, { kind: 'auxiliary', heading, title: `${heading} — ${brand}`, canonical: absolute(path),
@@ -196,9 +205,10 @@ export function renderPublicSeoHead(page) {
 export function renderPublicFallback(page) {
     const link = item => `<a href="${escapeHtml(item.url)}">${escapeHtml(item.title)}</a>`;
     const paragraphs = page.paragraphs.map(paragraph => `<p>${escapeHtml(paragraph)}</p>`).join('\n');
-    const items = page.items.length ? `<section aria-label="${page.kind === 'release' ? 'Tracks' : 'Published work'}"><h2>${page.kind === 'release' ? 'Tracks' : 'Published work'}</h2><ul>${page.items.map(item => `<li>${item.url ? link(item) : escapeHtml(item.title)}${item.description ? `<p>${escapeHtml(item.description)}</p>` : ''}</li>`).join('')}</ul></section>` : '';
-    const links = page.links.length ? `<nav aria-label="Listen">${page.links.map(link).join(' · ')}</nav>` : '';
-    return `<main id="public-document-fallback" aria-labelledby="public-document-heading"><h1 id="public-document-heading">${escapeHtml(page.heading)}</h1>${paragraphs}${items}${links}<nav aria-label="Site navigation">${page.navigation.map(link).join(' · ')}</nav></main>`;
+    const itemLabel = escapeHtml(page.kind === 'release' ? page.labels.tracks : page.labels.work);
+    const items = page.items.length ? `<section aria-label="${itemLabel}"><h2>${itemLabel}</h2><ul>${page.items.map(item => `<li>${item.url ? link(item) : escapeHtml(item.title)}${item.description ? `<p>${escapeHtml(item.description)}</p>` : ''}</li>`).join('')}</ul></section>` : '';
+    const links = page.links.length ? `<nav aria-label="${escapeHtml(page.labels.listen)}">${page.links.map(link).join(' · ')}</nav>` : '';
+    return `<main id="public-document-fallback" aria-labelledby="public-document-heading"><h1 id="public-document-heading">${escapeHtml(page.heading)}</h1>${paragraphs}${items}${links}<nav aria-label="${escapeHtml(page.labels.navigation)}">${page.navigation.map(link).join(' · ')}</nav></main>`;
 }
 
 export function renderPublicRobots() {

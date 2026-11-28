@@ -67,6 +67,7 @@ const MusicManager = () => {
         soundcloudTrackUrl: '',
         bandcampUrl: '',
         description: '',
+        descriptionRu: '',
         bassReactive: true,
         bassIntensity: 5,
         tracks: [],
@@ -670,9 +671,18 @@ const MusicManager = () => {
                         </div>
 
                         <textarea
-                            placeholder="Description (supports HTML for links)"
-                            value={formData.description}
+                            placeholder="Description (English, supports HTML)"
+                            aria-label="Release description in English"
+                            value={formData.description || ''}
                             onChange={e => setFormData({ ...formData, description: e.target.value })}
+                            rows={4}
+                            style={{ ...inputStyle, resize: 'vertical' }}
+                        />
+                        <textarea
+                            placeholder="Описание релиза (русский, поддерживает HTML)"
+                            aria-label="Описание релиза на русском"
+                            value={formData.descriptionRu || ''}
+                            onChange={e => setFormData({ ...formData, descriptionRu: e.target.value })}
                             rows={4}
                             style={{ ...inputStyle, resize: 'vertical' }}
                         />

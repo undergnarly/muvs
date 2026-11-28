@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router-dom';
 import { buildPublicSeo } from '../../utils/publicSeo';
+import { useSiteLanguage } from '../../utils/useSiteLanguage';
 
 const readableOnly = {
     position: 'absolute', width: 1, height: 1, padding: 0, margin: -1,
@@ -19,11 +20,13 @@ const subscribeRoute = listener => {
 
 export default function PublicSeo({ data, ready = true }) {
     useLocation();
+    const language = useSiteLanguage();
     const route = useSyncExternalStore(subscribeRoute, currentRoute, serverRoute);
     const page = useMemo(() => {
         const url = new URL(route, 'https://muvs.dev');
-        return buildPublicSeo({ pathname: url.pathname, search: url.search, data });
-    }, [route, data]);
+        return buildPublicSeo({ pathname: url.pathname, search: url.search, data, language });
+    }, [route, data, language]);
+    const itemsLabel = page.kind === 'release' ? page.labels.tracks : page.labels.work;
 
     useEffect(() => {
         if (!ready) return undefined;
@@ -61,14 +64,14 @@ export default function PublicSeo({ data, ready = true }) {
     return <main id="public-page-information" aria-labelledby="public-page-heading" style={readableOnly}>
         <h1 id="public-page-heading">{page.heading}</h1>
         {page.paragraphs.map((paragraph, index) => <p key={index}>{paragraph}</p>)}
-        {page.items.length > 0 && <section aria-label={page.kind === 'release' ? 'Tracks' : 'Published work'}>
-            <h2>{page.kind === 'release' ? 'Tracks' : 'Published work'}</h2>
+        {page.items.length > 0 && <section aria-label={itemsLabel}>
+            <h2>{itemsLabel}</h2>
             <ul>{page.items.map((item, index) => <li key={`${item.url || item.title}:${index}`}>
                 {item.url ? <a href={item.url} tabIndex={-1}>{item.title}</a> : item.title}
                 {item.description && <p>{item.description}</p>}
             </li>)}</ul>
         </section>}
-        {page.links.length > 0 && <nav aria-label="Listen">{page.links.map(link => <a key={link.url} href={link.url} tabIndex={-1}>{link.title}</a>)}</nav>}
-        <nav aria-label="Site navigation">{page.navigation.map(link => <a key={link.url} href={link.url} tabIndex={-1}>{link.title}</a>)}</nav>
+        {page.links.length > 0 && <nav aria-label={page.labels.listen}>{page.links.map(link => <a key={link.url} href={link.url} tabIndex={-1}>{link.title}</a>)}</nav>}
+        <nav aria-label={page.labels.navigation}>{page.navigation.map(link => <a key={link.url} href={link.url} tabIndex={-1}>{link.title}</a>)}</nav>
     </main>;
 }

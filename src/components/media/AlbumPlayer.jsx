@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { keyboardSeek } from '../../utils/playerSeek';
 import './AlbumPlayer.css';
+import { useSiteLanguage } from '../../utils/useSiteLanguage';
 
 const getTrackUrl = (t) => t?.audioFile || t?.audioUrl || t?.audio || t?.url || '';
 const getTrackTitle = (t, i) => t?.title || `TRACK ${String(i + 1).padStart(2, '0')}`;
@@ -48,6 +49,7 @@ const BurgerIcon = () => (
 );
 
 const AlbumPlayer = ({ release, releases = [], currentReleaseIndex = 0, onReleaseSelect, compact = false }) => {
+    const ru = useSiteLanguage() === 'ru';
     const audioRef = useRef(null);
     const playOnLoadRef = useRef(false);
     const expandableRef = useRef(null);
@@ -217,12 +219,12 @@ const AlbumPlayer = ({ release, releases = [], currentReleaseIndex = 0, onReleas
             className="ap-seek"
             role="slider"
             tabIndex={0}
-            aria-label="Track position"
+            aria-label={ru ? 'Позиция в треке' : 'Track position'}
             aria-orientation="horizontal"
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={Math.round(progress * 100)}
-            aria-valuetext={`${fmt(current)} of ${fmt(duration)}`}
+            aria-valuetext={`${fmt(current)} ${ru ? 'из' : 'of'} ${fmt(duration)}`}
             aria-disabled={!Number.isFinite(duration) || duration <= 0}
             onClick={seek}
             onKeyDown={seekKey}
@@ -236,26 +238,26 @@ const AlbumPlayer = ({ release, releases = [], currentReleaseIndex = 0, onReleas
 
     const controls = (
         <div className="ap-controls">
-            <button className="ap-btn ap-play" onClick={toggle} disabled={!url} aria-label={playing ? 'Pause' : 'Play'}>
+            <button className="ap-btn ap-play" onClick={toggle} disabled={!url} aria-label={playing ? (ru ? 'Пауза' : 'Pause') : (ru ? 'Воспроизвести' : 'Play')}>
                 {playing ? <PauseIcon /> : <PlayIcon />}
             </button>
-            <button className="ap-btn" onClick={prev} disabled={count < 2} aria-label="Previous track"><PrevIcon /></button>
-            <button className="ap-btn" onClick={next} disabled={count < 2} aria-label="Next track"><NextIcon /></button>
-            <button className="ap-btn" onClick={toggleMute} aria-label={muted ? 'Unmute' : 'Mute'}><VolIcon muted={muted} /></button>
+            <button className="ap-btn" onClick={prev} disabled={count < 2} aria-label={ru ? 'Предыдущий трек' : 'Previous track'}><PrevIcon /></button>
+            <button className="ap-btn" onClick={next} disabled={count < 2} aria-label={ru ? 'Следующий трек' : 'Next track'}><NextIcon /></button>
+            <button className="ap-btn" onClick={toggleMute} aria-label={muted ? (ru ? 'Включить звук' : 'Unmute') : (ru ? 'Выключить звук' : 'Mute')}><VolIcon muted={muted} /></button>
             <span className="ap-time">{fmt(current)} / {fmt(duration)}</span>
             {hasBurger && (
                 <button
                     ref={browseRef}
                     className={`ap-btn ap-btn--sm${showReleases ? ' ap-btn--active' : ''}`}
                     onClick={toggleBurger}
-                    aria-label="Browse releases"
+                    aria-label={ru ? 'Открыть список релизов' : 'Browse releases'}
                     aria-expanded={showReleases && !collapsed}
                     aria-controls={detailsId}
                 >
                     <BurgerIcon />
                 </button>
             )}
-            <button ref={collapseRef} className="ap-btn ap-btn--sm" onClick={toggleCollapsed} aria-label={collapsed ? 'Expand player' : 'Collapse player'} aria-expanded={!collapsed} aria-controls={detailsId}>
+            <button ref={collapseRef} className="ap-btn ap-btn--sm" onClick={toggleCollapsed} aria-label={collapsed ? (ru ? 'Развернуть плеер' : 'Expand player') : (ru ? 'Свернуть плеер' : 'Collapse player')} aria-expanded={!collapsed} aria-controls={detailsId}>
                 {collapsed ? <ExpandIcon /> : <CollapseIcon />}
             </button>
         </div>
@@ -272,7 +274,7 @@ const AlbumPlayer = ({ release, releases = [], currentReleaseIndex = 0, onReleas
                             </div>
                         )}
                         {showReleases ? (
-                            <ul className="ap-list" aria-label="Releases">
+                            <ul className="ap-list" aria-label={ru ? 'Релизы' : 'Releases'}>
                                 {releases.map((r, i) => (
                                     <li key={r.id || i}>
                                     <button
@@ -288,7 +290,7 @@ const AlbumPlayer = ({ release, releases = [], currentReleaseIndex = 0, onReleas
                                 ))}
                             </ul>
                         ) : (
-                            <ul className="ap-list" aria-label="Tracks">
+                            <ul className="ap-list" aria-label={ru ? 'Треки' : 'Tracks'}>
                                 {tracks.map((t, i) => {
                                     const active = i === index;
                                     return (

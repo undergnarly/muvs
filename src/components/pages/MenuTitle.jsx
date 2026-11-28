@@ -8,7 +8,7 @@ import {
     titleStretchStrength, warpTitleCoordinate,
 } from '../../utils/menuTitleStretch';
 
-export default function MenuTitle({ label, logicalIndex, timeline, hub, onAfterRender }) {
+export default function MenuTitle({ label, logicalIndex, timeline, hub, onAfterRender, font = FONT_MENU_TITLE }) {
     const meshRef = useRef(null);
     const glyphs = useRef(null);
     const applied = useRef(0);
@@ -57,7 +57,7 @@ export default function MenuTitle({ label, logicalIndex, timeline, hub, onAfterR
             anchorX="center"
             anchorY="middle"
             letterSpacing={-0.02}
-            font={FONT_MENU_TITLE}
+            font={font}
             material-side={THREE.FrontSide}
         >
             {label}

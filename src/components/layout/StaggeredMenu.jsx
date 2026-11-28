@@ -7,6 +7,9 @@ import { RADIO_STATIONS } from '../../data/radio';
 import { HOME_MENU_PATH } from '../../utils/homeEntry';
 import { useData } from '../../context/DataContext';
 import { isPlainMenuClick, menuFocusables, menuTabTarget } from '../../utils/menuAccessibility';
+import { localizedField, sectionLabel } from '../../utils/siteLanguage';
+import { useSiteLanguage } from '../../utils/useSiteLanguage';
+import LanguageSwitch from './LanguageSwitch';
 import './StaggeredMenu.css';
 
 const toSlug = (value) => String(value || '')
@@ -20,6 +23,9 @@ let logoAccentUntil = 0;
 
 export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
     const location = useLocation();
+    const language = useSiteLanguage();
+    const ru = language === 'ru';
+    const openLabel = ru ? 'Открыть меню' : 'Open menu';
     const { siteSettings, releases = [], mixes = [], projects = [] } = useData();
     const [open, setOpen] = useState(false);
     const [expandedItem, setExpandedItem] = useState(null);
@@ -95,7 +101,7 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
                 .filter((release) => release.active !== false)
                 .map((release) => ({
                     key: String(release.id ?? itemSlug(release)),
-                    label: release.title || 'UNTITLED RELEASE',
+                    label: release.title || (ru ? 'РЕЛИЗ БЕЗ НАЗВАНИЯ' : 'UNTITLED RELEASE'),
                     meta: release.artists || '',
                     path: `/${encodeURIComponent(itemSlug(release))}`,
                 })),
@@ -108,7 +114,7 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
                 .sort((a, b) => (a.order || 0) - (b.order || 0))
                 .map((mix) => ({
                     key: String(mix.id ?? itemSlug(mix)),
-                    label: mix.title || 'UNTITLED MIX',
+                    label: mix.title || (ru ? 'МИКС БЕЗ НАЗВАНИЯ' : 'UNTITLED MIX'),
                     meta: mix.recordDate || mix.date || '',
                     path: `${ROUTES.MIXES}?item=${encodeURIComponent(itemSlug(mix))}`,
                 })),
@@ -121,8 +127,8 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
                 .sort((a, b) => (a.order || 0) - (b.order || 0))
                 .map((project) => ({
                     key: String(project.id ?? itemSlug(project)),
-                    label: project.title || 'UNTITLED PROJECT',
-                    meta: project.type || '',
+                    label: localizedField(project, 'title', language) || (ru ? 'ПРОЕКТ БЕЗ НАЗВАНИЯ' : 'UNTITLED PROJECT'),
+                    meta: localizedField(project, 'type', language) || '',
                     path: `${ROUTES.CODE}?item=${encodeURIComponent(itemSlug(project))}`,
                 })),
         },
@@ -130,11 +136,11 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
         {
             key: 'radio', label: 'RADIO', path: ROUTES.RADIO,
             children: RADIO_STATIONS.map((station) => ({
-                key: station.id, label: station.title, meta: station.era,
+                key: station.id, label: station.title, meta: localizedField(station, 'era', language),
                 path: `${ROUTES.RADIO}?item=${station.slug}`,
             })),
         },
-    ], [mixes, projects, releases]);
+    ], [mixes, projects, releases, language, ru]);
 
     const handleLinkClick = (e, path) => {
         if (!isPlainMenuClick(e)) return;
@@ -215,11 +221,11 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
                 ))}
             </div>
 
-            <header className="staggered-menu-header" aria-label="Main navigation header">
+            <header className="staggered-menu-header" aria-label={ru ? 'Верхняя панель навигации' : 'Main navigation header'}>
                 <a
                     href={HOME_MENU_PATH}
                     className={`sm-logo${logoAccentEnd > Date.now() ? ' is-animating' : ''}`}
-                    aria-label="MUVS home"
+                    aria-label={ru ? 'MUVS — главная' : 'MUVS home'}
                     onClick={handleLogoClick}
                 >
                     <div className="sm-logo-img" />
@@ -228,7 +234,7 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
                     <motion.button
                         ref={toggleRef}
                         className="sm-toggle"
-                        aria-label={open ? 'Close menu' : 'Open menu'}
+                        aria-label={open ? (ru ? 'Закрыть меню' : 'Close menu') : openLabel}
                         aria-expanded={open}
                         aria-controls={panelId}
                         onClick={toggleMenu}
@@ -242,8 +248,8 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
                                 animate={{ y: open ? '-50%' : '0%' }}
                                 transition={{ duration: 0.5, ease: [0.76, 0, 0.24, 1] }}
                             >
-                                <span className="sm-toggle-line">Menu</span>
-                                <span className="sm-toggle-line">Close</span>
+                                <span className="sm-toggle-line">{ru ? 'Меню' : 'Menu'}</span>
+                                <span className="sm-toggle-line">{ru ? 'Закрыть' : 'Close'}</span>
                             </motion.span>
                         </span>
                         <motion.span
@@ -270,7 +276,7 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
                                 key={swipeHintTarget}
                                 className={`sm-swipe-label${swipeHintTarget === 'MENU' ? ' is-clickable' : ''}`}
                                 type="button"
-                                aria-label={swipeHintTarget === 'MENU' ? 'Open menu' : undefined}
+                                aria-label={swipeHintTarget === 'MENU' ? openLabel : undefined}
                                 aria-controls={swipeHintTarget === 'MENU' ? panelId : undefined}
                                 disabled={swipeHintTarget !== 'MENU'}
                                 onClick={swipeHintTarget === 'MENU' ? toggleMenu : undefined}
@@ -286,8 +292,8 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
                                     </svg>
                                 </span>
                                 <span className="sm-swipe-label-copy">
-                                    <span>SWIPE UP</span>
-                                    <span>{`TO ${swipeHintTarget}`}</span>
+                                    <span>{ru ? 'СВАЙП ВВЕРХ' : 'SWIPE UP'}</span>
+                                    <span>{ru ? (swipeHintTarget === 'MENU' ? 'К МЕНЮ' : 'К РЕЛИЗУ') : `TO ${swipeHintTarget}`}</span>
                                 </span>
                             </motion.button>
                         )}
@@ -299,7 +305,7 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
                 ref={panelRef}
                 id={panelId}
                 className="staggered-menu-panel"
-                aria-label="Main navigation"
+                aria-label={ru ? 'Основная навигация' : 'Main navigation'}
                 aria-hidden={!open}
                 inert={!open}
                 initial={{ x: '100%' }}
@@ -311,6 +317,7 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
                 }}
             >
                 <div className="sm-panel-inner">
+                    <LanguageSwitch />
                     <ul className="sm-panel-list" role="list">
                         {menuItems.map((it, idx) => {
                             const expandable = it.children.length > 0;
@@ -318,7 +325,7 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
                             const active = location.pathname === it.path
                                 || it.children.some((child) => child.path === `${location.pathname}${location.search}`);
                             return (
-                            <li className={`sm-panel-itemWrap${expanded ? ' is-expanded' : ''}`} key={it.label}>
+                            <li className={`sm-panel-itemWrap${expanded ? ' is-expanded' : ''}`} key={it.key}>
                                 <a
                                     className={`sm-panel-item${active ? ' active' : ''}`}
                                     href={it.path}
@@ -340,7 +347,7 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
                                             delay: open ? 0.4 + (idx * 0.05) : 0
                                         }}
                                     >
-                                        {it.label}
+                                        {sectionLabel(it.key, it.label, language).toUpperCase()}
                                     </motion.span>
                                     {expandable && (
                                         <motion.span
@@ -403,7 +410,7 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
                             animate={{ opacity: open ? 1 : 0 }}
                             transition={{ duration: 0.5, delay: open ? 0.6 : 0 }}
                         >
-                            Socials
+                            {ru ? 'Соцсети' : 'Socials'}
                         </motion.h3>
                         <ul className="sm-socials-list" role="list">
                             {socialItems.map((s, idx) => (

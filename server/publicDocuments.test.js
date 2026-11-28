@@ -52,6 +52,23 @@ test('unknown routes have true 404 HTML and private routes have raw noindex with
     }
 });
 
+test('HTML and fallback share the selected locale without changing the release URL', async t => {
+    const h = await harness(t);
+    h.state.data.releases[0].descriptionRu = 'Четыре трека.';
+    const fromRussia = await h.get('/veiled', { headers: { 'CF-IPCountry': 'RU', 'Accept-Language': 'en' } });
+    assert.equal(fromRussia.headers.get('content-language'), 'ru');
+    assert.match(fromRussia.headers.get('vary'), /CF-IPCountry, Accept-Language/);
+    const ru = await fromRussia.text();
+    assert.match(ru, /<html lang="ru" data-site-language="ru">/);
+    assert.match(ru, /Четыре трека\./);
+    assert.match(ru, /https:\/\/muvs.dev\/veiled/);
+    const elsewhere = await h.get('/veiled', { headers: { 'CF-IPCountry': 'ID', 'Accept-Language': 'ru' } });
+    assert.equal(elsewhere.headers.get('content-language'), 'en');
+    assert.match(await elsewhere.text(), /Four tracks\./);
+    const missingCountry = await h.get('/veiled', { headers: { 'Accept-Language': 'ru' } });
+    assert.equal(missingCountry.headers.get('content-language'), 'ru');
+});
+
 test('robots and sitemap have correct formats, active URLs only, and do not advertise hidden listening routes', async t => {
     const h = await harness(t);
     const robots = await h.get('/robots.txt'); const text = await robots.text();

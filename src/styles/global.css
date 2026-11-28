@@ -94,3 +94,36 @@ ol {
         background: rgba(255, 255, 255, 0.2);
     }
 }
+.site-language-switch {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: fit-content;
+    padding: 2px;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    color: inherit;
+}
+
+.site-language-switch button {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    font: 650 0.75rem/1 system-ui, sans-serif;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+}
+
+.site-language-switch button[aria-pressed="true"] {
+    background: #ccff00;
+    color: #151515;
+}
+
+.site-language-switch button:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -4px;
+}

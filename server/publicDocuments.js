@@ -2,6 +2,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 
 const publicSeo = import('../src/utils/publicSeo.js');
+const siteLanguage = import('../src/utils/siteLanguage.js');
 const homeEntryHelpers = import('../src/utils/homeEntry.js');
 const NOINDEX = 'noindex, nofollow, noarchive';
 const NO_CACHE = 'no-store, max-age=0';
@@ -21,12 +22,14 @@ function renderPublicDocument(template, page, helpers) {
     const closingHead = template.toLowerCase().indexOf('</head>');
     if (closingHead < 0 || !/<div\b[^>]*\bid=["']root["'][^>]*>\s*<\/div>/i.test(template)) throw new Error('Public document template is incomplete');
     const originalHead = template.slice(0, closingHead);
+    const language = page.language === 'ru' ? 'ru' : 'en';
     const head = originalHead
         .replace(/<title\b[^>]*>[\s\S]*?<\/title>/gi, '')
         .replace(/<meta\b(?=[^>]*\b(?:name|property)=["'](?:description|robots|og:[^"']+|twitter:[^"']+)["'])[^>]*>/gi, '')
         .replace(/<link\b(?=[^>]*\brel=["']canonical["'])[^>]*>/gi, '')
         .replace(/<script\b(?=[^>]*\btype=["']application\/ld\+json["'])[^>]*>[\s\S]*?<\/script>/gi, '');
     return `${head}${helpers.renderPublicSeoHead(page)}\n${FALLBACK_STYLE}\n${template.slice(closingHead)}`
+        .replace(/<html\b([^>]*)>/i, (_, attributes) => `<html${attributes.replace(/\s+(?:lang|data-site-language)=["'][^"']*["']/gi, '')} lang="${language}" data-site-language="${language}">`)
         .replace(/(<div\b[^>]*\bid=["']root["'][^>]*>)\s*(<\/div>)/i,
             (_, opening, closing) => `${opening}${helpers.renderPublicFallback(page)}${closing}`);
 }
@@ -52,7 +55,10 @@ function installPublicDocuments(app, { getPublicData, distDir } = {}) {
             const { resolveHomeEntryTarget } = await homeEntryHelpers;
             const target = resolveHomeEntryTarget(data.siteSettings?.homeEntry, data.releases, original);
             if (target) return res.redirect(302, target);
-            const page = helpers.buildPublicSeo({ pathname: original.pathname, search: original.search, data });
+            const { defaultSiteLanguage } = await siteLanguage;
+            const language = defaultSiteLanguage(req.get('CF-IPCountry'), req.get('Accept-Language'));
+            res.vary('CF-IPCountry').vary('Accept-Language').set('Content-Language', language);
+            const page = helpers.buildPublicSeo({ pathname: original.pathname, search: original.search, data, language });
             if (!page.indexable) res.set('X-Robots-Tag', NOINDEX);
             const html = renderPublicDocument(await getTemplate(), page, helpers);
             return res.status(page.status).type('text/html').send(html);

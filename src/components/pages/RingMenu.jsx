@@ -19,6 +19,8 @@ import SpriteShadow from '../media/SpriteShadow';
 import { resolveRadioShadow } from '../../utils/radioShadows';
 import { FONT_REGULAR } from '../../data/menuFonts';
 import MenuTitle from './MenuTitle';
+import { CYRILLIC_DISPLAY, sceneFont, sectionLabel } from '../../utils/siteLanguage';
+import { useSiteLanguage } from '../../utils/useSiteLanguage';
 import './RingMenu.css';
 
 // 3D menu that lives inside the Scene3DShell canvas. Items share the same
@@ -216,6 +218,7 @@ const RingItem = ({ item, index, logicalIndex, titleTimeline, decorationTimeline
                 <MenuTitle
                     onAfterRender={motionEnabled && item.key === 'about' && !cover ? markMenuArtworkRendered : undefined}
                     label={item.label}
+                    font={sceneFont(item.label, undefined, CYRILLIC_DISPLAY)}
                     logicalIndex={logicalIndex}
                     timeline={titleTimeline}
                     hub={hub}
@@ -288,6 +291,7 @@ const RingItem = ({ item, index, logicalIndex, titleTimeline, decorationTimeline
 const LOOP_COPIES = [-1, 0, 1];
 
 export const RingMenu = ({ hub, covers, captions, particleSettings, onSelect, activeIndex = 0, activeOnly = false, captionsVisible = true, particlesVisible = true, videosEnabled = false, decorationsEnabled = videosEnabled, stateRef, shadowSettings, radioShadowProfiles }) => {
+    const language = useSiteLanguage();
     const radioShadow = useMemo(() => resolveRadioShadow(radioShadowProfiles, 'menu', shadowSettings), [radioShadowProfiles, shadowSettings]);
     const titleTimeline = useMemo(() => ({ current: createMenuTitleStretch(HUB_COUNT) }), []);
     const decorationTimeline = useMemo(() => createMenuDecorationTimeline(), []);
@@ -315,7 +319,7 @@ export const RingMenu = ({ hub, covers, captions, particleSettings, onSelect, ac
             (!activeOnly || i === activeIndex) &&
             <RingItem
                 key={`${copy}-${item.key}`}
-                item={item}
+                item={language === 'ru' ? { ...item, label: sectionLabel(item.key, item.label, language).toUpperCase() } : item}
                 index={i + (copy + 1) * HUB_COUNT}
                 logicalIndex={i}
                 titleTimeline={titleTimeline}

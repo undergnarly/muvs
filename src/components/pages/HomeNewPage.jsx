@@ -22,6 +22,8 @@ import { phoneTextFitScale } from '../../utils/phoneTextFit';
 import { observeAtmosphereMotion } from '../../utils/atmosphere';
 import AlbumPlayer from '../media/AlbumPlayer';
 import MenuSound from '../media/MenuSound';
+import { CYRILLIC_DISPLAY, localizedField, russianMenuCaptions, sceneFont } from '../../utils/siteLanguage';
+import { useSiteLanguage } from '../../utils/useSiteLanguage';
 import { dispatchMenuSoundNavigation } from '../../audio/menuSoundEvents';
 import ArtworkMaterial from '../media/ArtworkMaterial';
 import SpriteShadow from '../media/SpriteShadow';
@@ -45,6 +47,8 @@ import {
     hubMod, hubDisplayIndex, hubSmoothstep, hubMenuPose, hubCameraDistance, lerpPose,
 } from './RingMenu';
 import './HomeNewPage.css';
+
+const hubActionRu = Object.freeze({ music: 'К МУЗЫКЕ', mixes: 'К МИКСАМ', code: 'ОТКРЫТЬ КОД', about: 'ОБО МНЕ', radio: 'К РАДИО' });
 
 const stripHtml = (html) =>
     (html || '')
@@ -539,6 +543,9 @@ const usePhoneTextFit = (fits, enabled = true) => {
 };
 
 const Billboard = ({ release, x, billboard, hideCover = false, loadFull = true, motionEnabled = false, isMotionSettled, shadowSettings, radioShadowProfiles, radioShadowTarget, fitPhoneText = false }) => {
+    const language = useSiteLanguage();
+    const title = localizedField(release, 'title', language) || (language === 'ru' ? 'Без названия' : 'Untitled');
+    const artist = localizedField(release, 'artists', language) || '';
     const shadow = resolveRadioShadow(radioShadowProfiles, radioShadowTarget, shadowSettings);
     const meshRef = useRef(null);
     const textFits = useRef([0, 1].map(() => ({ object: null, bounds: new Float32Array(4), ready: false })));
@@ -578,9 +585,9 @@ const Billboard = ({ release, x, billboard, hideCover = false, loadFull = true, 
                     maxWidth={9}
                     textAlign="center"
                     letterSpacing={-0.02}
-                    font={releaseFontUrl(release.title3dFont || billboard.titleFont, FONT_BOLD)}
+                    font={sceneFont(title, releaseFontUrl(release.title3dFont || billboard.titleFont, FONT_BOLD), CYRILLIC_DISPLAY)}
                 >
-                    {release.title || 'Untitled'}
+                    {title}
                 </Text>
 
                 <Text
@@ -591,9 +598,9 @@ const Billboard = ({ release, x, billboard, hideCover = false, loadFull = true, 
                     anchorX="center"
                     anchorY="middle"
                     letterSpacing={0.15}
-                    font={releaseFontUrl(release.artist3dFont || billboard.artistFont, FONT_REGULAR)}
+                    font={sceneFont(artist, releaseFontUrl(release.artist3dFont || billboard.artistFont, FONT_REGULAR))}
                 >
-                    {release.artists || ''}
+                    {artist}
                 </Text>
             </group>
 
@@ -613,11 +620,16 @@ const Billboard = ({ release, x, billboard, hideCover = false, loadFull = true, 
 };
 
 const FloorText = ({ release, x, z, richText = false, fullDescriptionOnly = false, startupReady = false }) => {
-    const meta = release.releaseDate ? `RELEASED · ${release.releaseDate}` : '';
+    const language = useSiteLanguage();
+    const description = localizedField(release, 'description', language);
+    const fullDescription = language === 'ru'
+        ? release.fullDescriptionRu || (fullDescriptionOnly ? release.fullDescription : release.descriptionRu || release.fullDescription)
+        : release.fullDescription;
+    const meta = release.releaseDate ? `${language === 'ru' ? 'ДАТА РЕЛИЗА' : 'RELEASE DATE'} · ${release.releaseDate}` : '';
     const html = richText
-        ? (fullDescriptionOnly ? (release.fullDescription || '') : (release.fullDescription || release.description || ''))
+        ? (fullDescriptionOnly ? (fullDescription || '') : (fullDescription || description || ''))
         : '';
-    const plain = richText ? '' : stripHtml(release.description);
+    const plain = richText ? '' : stripHtml(description);
 
     return (
         <group>
@@ -629,7 +641,7 @@ const FloorText = ({ release, x, z, richText = false, fullDescriptionOnly = fals
                 anchorX="center"
                 anchorY="top"
                 letterSpacing={0.18}
-                font={FONT_REGULAR}
+                font={sceneFont(meta, FONT_REGULAR)}
             >
                 {meta}
             </Text>
@@ -658,7 +670,7 @@ const FloorText = ({ release, x, z, richText = false, fullDescriptionOnly = fals
                     maxWidth={6.5}
                     textAlign="center"
                     lineHeight={1.55}
-                    font={FONT_REGULAR}
+                    font={sceneFont(plain, FONT_REGULAR)}
                 >
                     {plain}
                 </Text>
@@ -669,6 +681,7 @@ const FloorText = ({ release, x, z, richText = false, fullDescriptionOnly = fals
 };
 
 const CodeShortDescription = ({ release, x, codeCaption = DEFAULT_CODE_CAPTION }) => {
+    const description = localizedField(release, 'description', useSiteLanguage());
     const caption = {
         ...DEFAULT_CODE_CAPTION,
         ...codeCaption,
@@ -696,7 +709,7 @@ const CodeShortDescription = ({ release, x, codeCaption = DEFAULT_CODE_CAPTION }
     }, [caption.scale]);
     useEffect(() => () => captionObserver.current?.disconnect(), []);
     usePhoneTextFit(fits);
-    if (!release.description) return null;
+    if (!description) return null;
     return (
         <group>
         <group position={[x + caption.pos.x, caption.pos.y, caption.pos.z]}>
@@ -719,7 +732,7 @@ const CodeShortDescription = ({ release, x, codeCaption = DEFAULT_CODE_CAPTION }
                             lineHeight: caption.lineHeight,
                             letterSpacing: '0.035em',
                         }}
-                        dangerouslySetInnerHTML={{ __html: sanitizeCaptionHtml(release.description) }}
+                        dangerouslySetInnerHTML={{ __html: sanitizeCaptionHtml(description) }}
                     />
                 </Html>
             </group>
@@ -954,7 +967,11 @@ const PlatformStack = ({ release, x, stackCfg }) => {
     });
 };
 
-const SupportFloorText = ({ x, support }) => (
+const SupportFloorText = ({ x, support }) => {
+    const ru = useSiteLanguage() === 'ru';
+    const label = ru ? 'ПОДДЕРЖАТЬ РЕЛИЗ' : 'SUPPORT THE RELEASE';
+    const action = ru ? 'СЛУШАТЬ' : 'LISTEN';
+    return (
     <group>
     <group position={[x + support.pos.x, support.pos.y, support.pos.z]} rotation={[-Math.PI / 2, 0, 0]}>
         <Text
@@ -964,9 +981,9 @@ const SupportFloorText = ({ x, support }) => (
             anchorX="center"
             anchorY="top"
             letterSpacing={0.18}
-            font={FONT_REGULAR}
+            font={sceneFont(label, FONT_REGULAR)}
         >
-            SUPPORT THE RELEASE
+            {label}
         </Text>
         <Text
             position={[0, -0.28, 0]}
@@ -975,13 +992,14 @@ const SupportFloorText = ({ x, support }) => (
             anchorX="center"
             anchorY="top"
             letterSpacing={0.04}
-            font={FONT_BOLD}
+            font={sceneFont(action, FONT_BOLD, CYRILLIC_DISPLAY)}
         >
-            LISTEN
+            {action}
         </Text>
     </group>
     </group>
-);
+    );
+};
 
 const useCameraHandheld = () => {
     const rig = useMemo(() => createHandheldCamera(), []);
@@ -1186,6 +1204,7 @@ const TV_STATIC_FRAGMENT = `
 `;
 
 const TVStaticScreen = ({ position, width, height }) => {
+    const title = useSiteLanguage() === 'ru' ? 'СКОРО' : 'COMING SOON';
     const materialRef = useRef(null);
     const uniforms = useMemo(() => ({ uTime: { value: 0 } }), []);
     useFrame(({ clock }) => {
@@ -1210,11 +1229,11 @@ const TVStaticScreen = ({ position, width, height }) => {
                 anchorX="center"
                 anchorY="middle"
                 letterSpacing={0.16}
-                font={FONT_BOLD}
+                font={sceneFont(title, FONT_BOLD, CYRILLIC_DISPLAY)}
                 outlineWidth={Math.min(width, height) * 0.004}
                 outlineColor="#000000"
             >
-                COMING SOON
+                {title}
             </Text>
         </group>
     );
@@ -1697,6 +1716,7 @@ const PlayingPulse = () => (
 );
 
 const Player = ({ release }) => {
+    const ru = useSiteLanguage() === 'ru';
     const tracks = useMemo(() => (release?.tracks?.length ? release.tracks : []), [release]);
     const releaseTitle = release ? `${release.artists || ''} — ${release.title || ''}`.replace(/^—\s*|\s*—\s*$/g, '') : '';
     const player = usePlaylistPlayer(tracks);
@@ -1733,8 +1753,8 @@ const Player = ({ release }) => {
                     >
                         <div className="hn-player-drawer-inner">
                             <div className="hn-player-drawer-head">
-                                <span>NOW PLAYING</span>
-                                <span>{tracks.length} {tracks.length === 1 ? 'TRACK' : 'TRACKS'}</span>
+                                <span>{ru ? 'ПЛЕЙЛИСТ' : 'NOW PLAYING'}</span>
+                                <span>{ru ? `ТРЕКИ: ${tracks.length}` : `${tracks.length} ${tracks.length === 1 ? 'TRACK' : 'TRACKS'}`}</span>
                             </div>
                             <ul className="hn-player-tracks">
                                 {tracks.map((t, i) => {
@@ -1768,7 +1788,7 @@ const Player = ({ release }) => {
                     className="hn-player-nav"
                     onClick={player.prev}
                     disabled={tracks.length < 2}
-                    aria-label="Previous track"
+                    aria-label={ru ? 'Предыдущий трек' : 'Previous track'}
                 >
                     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
                         <path d="M15 6 L9 12 L15 18" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
@@ -1776,13 +1796,13 @@ const Player = ({ release }) => {
                 </button>
 
                 <div className="hn-player-pill">
-                    <div className="hn-player-title">{title || 'NO TRACK'}</div>
+                    <div className="hn-player-title">{title || (ru ? 'НЕТ АУДИО' : 'NO TRACK')}</div>
                     <div className="hn-player-row">
                         <button
                             className="hn-player-play"
                             onClick={player.toggle}
                             disabled={!player.currentUrl}
-                            aria-label={player.playing ? 'Pause' : 'Play'}
+                            aria-label={player.playing ? (ru ? 'Пауза' : 'Pause') : (ru ? 'Воспроизвести' : 'Play')}
                         >
                             <PlayPauseIcon playing={player.playing} />
                         </button>
@@ -1790,11 +1810,11 @@ const Player = ({ release }) => {
                         <div
                             className="hn-player-wave"
                             role="slider"
-                            aria-label="Track position"
+                            aria-label={ru ? 'Позиция в треке' : 'Track position'}
                             aria-valuemin={0}
                             aria-valuemax={1}
                             aria-valuenow={player.progress}
-                            aria-valuetext={`${formatTime(player.progress * player.duration)} of ${formatTime(player.duration)}`}
+                            aria-valuetext={`${formatTime(player.progress * player.duration)} ${ru ? 'из' : 'of'} ${formatTime(player.duration)}`}
                             tabIndex={player.currentUrl ? 0 : -1}
                             aria-disabled={!player.currentUrl}
                             onClick={player.currentUrl ? onWaveClick : undefined}
@@ -1817,7 +1837,7 @@ const Player = ({ release }) => {
                             className="hn-player-expand"
                             onClick={() => setExpanded((v) => !v)}
                             disabled={!hasTracks}
-                            aria-label={expanded ? 'Collapse playlist' : 'Expand playlist'}
+                            aria-label={expanded ? (ru ? 'Свернуть плейлист' : 'Collapse playlist') : (ru ? 'Развернуть плейлист' : 'Expand playlist')}
                             aria-expanded={expanded}
                         >
                             <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" style={{ transform: expanded ? 'rotate(180deg)' : 'rotate(0)', transition: 'transform 0.25s ease' }}>
@@ -1831,7 +1851,7 @@ const Player = ({ release }) => {
                     className="hn-player-nav"
                     onClick={player.next}
                     disabled={tracks.length < 2}
-                    aria-label="Next track"
+                    aria-label={ru ? 'Следующий трек' : 'Next track'}
                 >
                     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
                         <path d="M9 6 L15 12 L9 18" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
@@ -1889,6 +1909,7 @@ const MixSwitcher = ({ mixes, currentIndex, onIndex, playing, onTogglePlay }) =>
 // ================ bottom action ================
 
 const BottomAction = ({ label, href, onPrev, onNext, canPrev, canNext, light = false, disabled = false, status = null }) => {
+    const ru = useSiteLanguage() === 'ru';
     const onClick = () => {
         if (href) window.open(href, '_blank', 'noopener,noreferrer');
     };
@@ -1896,7 +1917,7 @@ const BottomAction = ({ label, href, onPrev, onNext, canPrev, canNext, light = f
         <div className={`hn-player${light ? ' hn-player-light' : ''}`}>
             {status && <span className="hn-a11y-status" role="status">{status}</span>}
             <div className="hn-player-bar-row">
-                <button className="hn-player-nav" onClick={onPrev} disabled={!canPrev} aria-label="Previous">
+                <button className="hn-player-nav" onClick={onPrev} disabled={!canPrev} aria-label={ru ? 'Назад' : 'Previous'}>
                     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
                         <path d="M15 6 L9 12 L15 18" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
                     </svg>
@@ -1907,7 +1928,7 @@ const BottomAction = ({ label, href, onPrev, onNext, canPrev, canNext, light = f
                     {label}
                 </button>
 
-                <button className="hn-player-nav" onClick={onNext} disabled={!canNext} aria-label="Next">
+                <button className="hn-player-nav" onClick={onNext} disabled={!canNext} aria-label={ru ? 'Далее' : 'Next'}>
                     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
                         <path d="M9 6 L15 12 L9 18" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
                     </svg>
@@ -2296,6 +2317,8 @@ export const Scene3DShell = ({
     initialItemSlug = null,
 }) => {
     const { releases, mixes, projects, about, siteSettings, updateSiteSettings, isLoaded } = useData();
+    const language = useSiteLanguage();
+    const ru = language === 'ru';
     const navigate = useNavigate();
     const filmLocation = useLocation();
     const visualEffects = useMemo(() => normalizeVisualEffects(siteSettings?.visualEffects), [siteSettings?.visualEffects]);
@@ -2400,6 +2423,7 @@ export const Scene3DShell = ({
             .map((project) => ({
                 ...project,
                 artists: project.artists || project.type || 'PROJECT',
+                artistsRu: project.artistsRu || project.typeRu,
                 releaseDate: project.releaseDate || project.date || '',
                 coverImage: project.coverImage || project.thumbnail || '',
                 description: project.description || '',
@@ -2414,6 +2438,7 @@ export const Scene3DShell = ({
                 title: about.title || '',
                 artists: 'MUVS',
                 description: about.content || '',
+                descriptionRu: about.contentRu,
                 releaseDate: '',
                 coverImage: about.backgroundImage || '',
             }]
@@ -2440,7 +2465,7 @@ export const Scene3DShell = ({
             richText: true,
             showCodeCaption: true,
             fullDescriptionOnly: true,
-            bottomAction: { label: 'MAKE REQUEST', href: requestUrl },
+            bottomAction: { label: ru ? 'НАПИСАТЬ' : 'MAKE REQUEST', href: requestUrl },
         },
         about: {
             items: aboutItems,
@@ -2448,7 +2473,7 @@ export const Scene3DShell = ({
             tvMixes: null,
             portfolio: null,
             richText: false,
-            bottomAction: { label: 'MAKE REQUEST', href: requestUrl },
+            bottomAction: { label: ru ? 'НАПИСАТЬ' : 'MAKE REQUEST', href: requestUrl },
             entryStop: 1,
             hideBillboard: true,
         },
@@ -2461,9 +2486,9 @@ export const Scene3DShell = ({
             showCodeCaption: true,
             fullDescriptionOnly: true,
             comingSoon: true,
-            bottomAction: { label: 'COMING SOON', disabled: true },
+            bottomAction: { label: ru ? 'СКОРО' : 'COMING SOON', disabled: true },
         },
-    }), [musicSection, mixesItems, codeItems, aboutItems, requestUrl]);
+    }), [musicSection, mixesItems, codeItems, aboutItems, requestUrl, ru]);
     const activeSection = hub ? (hubSections[activeKey] || musicSection) : musicSection;
     const effectiveItems = activeSection.items;
     const sectionEntryStop = activeSection.entryStop ?? 0;
@@ -2780,7 +2805,7 @@ export const Scene3DShell = ({
     const hubProps = hub ? {
         cfg: cfg.hub || DEFAULT_HUB,
         covers: hubCovers,
-        captions: { radio: RADIO_MENU_CAPTION, ...siteSettings?.menuCaptions },
+        captions: ru ? { ...russianMenuCaptions, ...siteSettings?.menuCaptionsRu } : { radio: RADIO_MENU_CAPTION, ...siteSettings?.menuCaptions },
         particleSettings: siteSettings?.menuParticles,
         phase: hubPhase,
         activeIndex: ringIndex,
@@ -2963,13 +2988,13 @@ export const Scene3DShell = ({
             )}
 
             {sectionControls && activeKey === 'music' && currentIndex === 0 && effectiveItems.length > 1 && (
-                <div className="hn-release-edge-nav" aria-label="Release navigation">
+                <div className="hn-release-edge-nav" aria-label={ru ? 'Навигация по релизам' : 'Release navigation'}>
                     <button
                         type="button"
                         className="mp3d-nav hn-release-edge-button hn-release-edge-button-left"
                         onClick={releaseSwitcher.prev}
                         disabled={releaseSwitcher.current === 0}
-                        aria-label="Previous release"
+                        aria-label={ru ? 'Предыдущий релиз' : 'Previous release'}
                     >
                         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
                             <path d="M15 6 L9 12 L15 18" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
@@ -2980,7 +3005,7 @@ export const Scene3DShell = ({
                         className="mp3d-nav hn-release-edge-button hn-release-edge-button-right"
                         onClick={releaseSwitcher.next}
                         disabled={releaseSwitcher.current >= effectiveItems.length - 1}
-                        aria-label="Next release"
+                        aria-label={ru ? 'Следующий релиз' : 'Next release'}
                     >
                         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
                             <path d="M9 6 L15 12 L9 18" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
@@ -3000,13 +3025,13 @@ export const Scene3DShell = ({
                         </svg>
                     </div>
                     <div className="mp3d-ui">
-                        <button className="mp3d-nav" onClick={() => hubRotateByButton(1)} aria-label={window.matchMedia('(min-width: 769px)').matches ? 'Previous section' : 'Next section'}>
+                        <button className="mp3d-nav" onClick={() => hubRotateByButton(1)} aria-label={window.matchMedia('(min-width: 769px)').matches ? (ru ? 'Предыдущий раздел' : 'Previous section') : (ru ? 'Следующий раздел' : 'Next section')}>
                             <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
                                 <path d="M15 6 L9 12 L15 18" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
                             </svg>
                         </button>
-                        <button className="mp3d-pill" onClick={hubEnter}>{`OPEN ${HUB_ITEMS[ringIndex].label}`}</button>
-                        <button className="mp3d-nav" onClick={() => hubRotateByButton(-1)} aria-label={window.matchMedia('(min-width: 769px)').matches ? 'Next section' : 'Previous section'}>
+                        <button className="mp3d-pill" onClick={hubEnter}>{ru ? hubActionRu[HUB_ITEMS[ringIndex].key] : `OPEN ${HUB_ITEMS[ringIndex].label}`}</button>
+                        <button className="mp3d-nav" onClick={() => hubRotateByButton(-1)} aria-label={window.matchMedia('(min-width: 769px)').matches ? (ru ? 'Следующий раздел' : 'Next section') : (ru ? 'Предыдущий раздел' : 'Previous section')}>
                             <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
                                 <path d="M9 6 L15 12 L9 18" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
                             </svg>
@@ -3019,8 +3044,8 @@ export const Scene3DShell = ({
                             </svg>
                         </span>
                         <span className="mp3d-mobile-gesture-copy">
-                            <span>SWIPE TO CHOOSE</span>
-                            <span>DOWN TO DIVE IN</span>
+                            <span>{ru ? 'ВЛЕВО / ВПРАВО — ВЫБОР' : 'SWIPE TO CHOOSE'}</span>
+                            <span>{ru ? 'ВНИЗ — В РАЗДЕЛ' : 'DOWN TO DIVE IN'}</span>
                         </span>
                         <span className="mp3d-mobile-gesture-arrow is-right">
                             <svg viewBox="0 0 24 24" width="21" height="21">
@@ -3033,7 +3058,7 @@ export const Scene3DShell = ({
                             </svg>
                         </span>
                     </div>
-                    <div className="mp3d-hint" aria-hidden="true">scroll down to enter · swipe to switch</div>
+                    <div className="mp3d-hint" aria-hidden="true">{ru ? 'вниз — в раздел · влево / вправо — выбор' : 'scroll down to enter · swipe to switch'}</div>
                 </>
             )}
             {sectionControls && effectiveMixes && effectiveMixes.length > 0 && !activeSection.comingSoon ? (
@@ -3049,7 +3074,7 @@ export const Scene3DShell = ({
                     label={activeSection.bottomAction.label}
                     href={activeSection.bottomAction.href}
                     disabled={activeSection.bottomAction.disabled}
-                    status={activeKey === 'radio' ? `${currentRelease?.title}. ${currentRelease?.era}. ${releaseSwitcher.current + 1} of ${effectiveItems.length}. Coming soon.` : null}
+                    status={activeKey === 'radio' ? `${currentRelease?.title}. ${localizedField(currentRelease, 'era', language)}. ${releaseSwitcher.current + 1} ${ru ? 'из' : 'of'} ${effectiveItems.length}. ${ru ? 'Скоро.' : 'Coming soon.'}` : null}
                     onPrev={releaseSwitcher.prev}
                     onNext={releaseSwitcher.next}
                     canPrev={releaseSwitcher.current > 0}

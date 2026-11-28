@@ -67,7 +67,7 @@ test('Radio uses its own one-stop scene, a genuinely disabled future Play and no
     assert.match(scene, /export const RadioHubPage = \(\) => <HubSectionPage initialKey="radio"/);
     assert.match(scene, /activeStopCount = hub && activeKey === 'radio' \? 1/);
     assert.match(scene, /radio: \{\s*items: RADIO_STATIONS,\s*simple: true,\s*tvMixes: null/);
-    assert.match(scene, /bottomAction: \{ label: 'COMING SOON', disabled: true \}/);
+    assert.match(scene, /bottomAction: \{ label: ru \? 'СКОРО' : 'COMING SOON', disabled: true \}/);
     assert.match(scene, /className="hn-action-pill" onClick=\{onClick\} disabled=\{disabled\}/);
     assert.match(scene, /!activeSection\.simple && currentRelease && sectionControls/);
     assert.match(scene, /cfgContext === 'radio' \? hydrateCfg\(DEFAULT_RADIO_CFG, stopCount\)/);
