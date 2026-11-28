@@ -1,5 +1,4 @@
 let view = { scene: null, revision: 0 };
-let retained = false;
 let owner;
 const listeners = new Set();
 const notify = () => listeners.forEach(listener => listener());
@@ -10,7 +9,6 @@ export const albumSession = {
         return () => listeners.delete(listener);
     },
     view: () => view,
-    retained: () => retained,
     show(scene) {
         const token = Symbol();
         owner = token;
@@ -22,11 +20,6 @@ export const albumSession = {
             view = { scene: null, revision: view.revision + 1 };
             notify();
         };
-    },
-    setRetained(next) {
-        if (next === retained) return;
-        retained = next;
-        notify();
     },
 };
 

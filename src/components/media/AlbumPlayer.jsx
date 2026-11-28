@@ -90,11 +90,6 @@ const AlbumPlayer = ({ releases = [], disabled = false }) => {
         transport.followScene(disabled ? null : scene?.release ?? null);
         if (disabled) transport.dismiss();
     }, [transport, disabled, scene]);
-    useLayoutEffect(() => {
-        albumSession.setRetained(retained && !disabled);
-        return () => albumSession.setRetained(false);
-    }, [retained, disabled]);
-
     useEffect(() => onAudioFocus(source => {
         if (source !== 'album') transport.pause();
     }), [transport]);

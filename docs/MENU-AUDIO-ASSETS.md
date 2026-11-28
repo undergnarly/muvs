@@ -1,8 +1,10 @@
 # Menu audio draft: source and processing record
 
-The site uses five small, self-hosted MP3 files. They are loaded only after
-the visitor enables interface sound; no third-party audio service runs in
-the browser. Existing uploaded tracks and masters are not modified.
+Historical record. The menu sound feature and its five published files were
+removed on 2026-11-28. This record preserves provenance for the prior version;
+the artist's release player and uploaded tracks were not changed.
+The files, preparation script and tooling tests below refer to Git revision
+`c6ccb00c9645`, not the current working tree.
 
 ## Source permissions (checked 2026-10-25)
 

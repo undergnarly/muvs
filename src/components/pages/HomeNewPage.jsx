@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
+import React, { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
@@ -23,10 +23,8 @@ import { observeAtmosphereMotion } from '../../utils/atmosphere';
 import { albumSession, claimAudioFocus, onAudioFocus } from '../../audio/albumSession';
 import ReleaseGalleryVideo from '../media/ReleaseGalleryVideo';
 import { releaseGalleryItems } from '../../utils/releaseGalleryMedia';
-import MenuSound from '../media/MenuSound';
 import { CYRILLIC_DISPLAY, localizedField, russianMenuCaptions, sceneFont } from '../../utils/siteLanguage';
 import { useSiteLanguage } from '../../utils/useSiteLanguage';
-import { dispatchMenuSoundNavigation } from '../../audio/menuSoundEvents';
 import ArtworkMaterial from '../media/ArtworkMaterial';
 import SpriteShadow from '../media/SpriteShadow';
 import { resolveRadioShadow } from '../../utils/radioShadows';
@@ -67,7 +65,7 @@ const stripHtml = (html) =>
 const RELEASE_SPACING = 14;
 const ownsSceneGesture = event => !document.querySelector('.staggered-menu-panel[aria-hidden="false"]')
     && !document.querySelector('.release-video-dialog[open]')
-    && !event.target?.closest?.('.hn-player, .ap-wrap, .menu-sound-control, input, textarea, select, [contenteditable], [role="slider"], .release-gallery-play');
+    && !event.target?.closest?.('.hn-player, .ap-wrap, input, textarea, select, [contenteditable], [role="slider"], .release-gallery-play');
 // Matches body font-family (Urbanist). Same family at multiple weights so
 // drei Text renders with the same look as DOM elements.
 const FONT_HANDWRITTEN = '/fonts/yuliana.ttf';
@@ -2572,7 +2570,6 @@ export const Scene3DShell = ({
     const jumpSectionItem = releaseSwitcher.jumpTo;
     const currentRelease = effectiveItems[Math.min(releaseSwitcher.current, effectiveItems.length - 1)];
     const [galleryVideo, setGalleryVideo] = useState(null);
-    const albumRetained = useSyncExternalStore(albumSession.subscribe, albumSession.retained);
     const albumRelease = cfgReady && sectionControls && !activeSection.simple && activeKey === 'music' ? currentRelease : null;
     const selectAlbumRelease = releaseSwitcher.select;
     useLayoutEffect(() => {
@@ -2657,8 +2654,7 @@ export const Scene3DShell = ({
         const st = hubStateRef.current;
         if (!st || st.phase !== 'menu') return;
         approachSection('enter');
-        const motionId = beginSceneMotion('hub-entry');
-        dispatchMenuSoundNavigation({ id: motionId, section: HUB_ITEMS[hubMod(st.menuIndex)].key });
+        beginSceneMotion('hub-entry');
         captureHubTravelLane(st);
         goTo(entryStop, true, entryStop);
         st.phase = 'travel';
@@ -2670,8 +2666,7 @@ export const Scene3DShell = ({
     const startForeign = useCallback((item) => {
         const st = hubStateRef.current;
         if (!st || st.phase !== 'menu') return;
-        const motionId = beginSceneMotion('hub-route');
-        dispatchMenuSoundNavigation({ id: motionId, section: item.key });
+        beginSceneMotion('hub-route');
         captureHubTravelLane(st);
         st.phase = 'foreign';
         st.dir = 1;
@@ -2698,8 +2693,7 @@ export const Scene3DShell = ({
     const hubRotateBy = useCallback((d) => {
         const st = hubStateRef.current;
         if (!st || st.phase !== 'menu' || !Number.isFinite(d) || d === 0) return;
-        const motionId = beginSceneMotion('hub-item');
-        dispatchMenuSoundNavigation({ id: motionId, section: HUB_ITEMS[hubMod(st.menuIndex + d)].key, direction: d });
+        beginSceneMotion('hub-item');
         st.menuIndex += d;
         setRingIndex(hubMod(st.menuIndex));
     }, []);
@@ -2985,7 +2979,6 @@ export const Scene3DShell = ({
     return (
         <div className="home-new-page" style={{ '--menu-caption-color': visualEffects.menuCaptions.color }}>
             <FilmLeakOverlay routeKey={filmLocation.pathname} settings={visualEffects} />
-            {hub && <MenuSound active={hubPhase === 'menu'} section={HUB_ITEMS[ringIndex].key} playerActive={sectionControls || mixPlaying || albumRetained} />}
             {(hub || effectiveItems.length > 0) && (
                 <div className="home-new-canvas">
                     <Canvas
