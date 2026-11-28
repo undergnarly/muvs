@@ -67,7 +67,7 @@ const stripHtml = (html) =>
 const RELEASE_SPACING = 14;
 const ownsSceneGesture = event => !document.querySelector('.staggered-menu-panel[aria-hidden="false"]')
     && !document.querySelector('.release-video-dialog[open]')
-    && !event.target?.closest?.('.hn-player, .ap, .menu-sound-control, .release-gallery-play, input, textarea, select, [contenteditable], [role="slider"]');
+    && !event.target?.closest?.('.hn-player, .ap-wrap, .menu-sound-control, input, textarea, select, [contenteditable], [role="slider"], .release-gallery-play');
 // Matches body font-family (Urbanist). Same family at multiple weights so
 // drei Text renders with the same look as DOM elements.
 const FONT_HANDWRITTEN = '/fonts/yuliana.ttf';
@@ -3131,7 +3131,6 @@ export const Scene3DShell = ({
                     releases={effectiveItems}
                     currentReleaseIndex={releaseSwitcher.current}
                     onReleaseSelect={releaseSwitcher.select}
-                    compact={currentIndex > 0}
                     suspendPlayback={Boolean(galleryVideo)}
                 />
             ))}

@@ -62,13 +62,16 @@ test('production menu and login source preserve crawlable links and accessible s
     assert.doesNotMatch(contact, /addMessage|setTimeout|fetch\(|<form|sent successfully/i);
 });
 
-test('the actual album player has keyboard seeking native row buttons and an inert collapsed playlist', () => {
+test('the album player has keyboard seeking, native row buttons and labelled disclosures', () => {
     const source = readFileSync(new URL('../components/media/AlbumPlayer.jsx', import.meta.url), 'utf8');
     assert.match(source, /import \{ keyboardSeek \}/);
     assert.match(source, /tabIndex=\{0\}/);
     assert.match(source, /onKeyDown=\{seekKey\}/);
     assert.match(source, /aria-valuetext=/);
-    assert.match(source, /inert=\{collapsed\}/);
+    assert.match(source, /aria-expanded=\{drawer === kind\}/);
+    assert.match(source, /aria-controls=\{detailsId\}/);
+    assert.match(source, /hidden=\{!drawer\}/);
+    assert.match(source, /event.key === 'Escape'/);
     assert.doesNotMatch(source, /role="listbox"|role="option"/);
-    assert.match(source, /<button\s+type="button"\s+className=\{`ap-row/);
+    assert.match(source, /<button\s+type="button"\s+className="ap-row"/);
 });
