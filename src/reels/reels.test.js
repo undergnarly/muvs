@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ANALYSIS_RATE, POINT_COUNT, createScopeSampler, detectPeriod, prepareScope } from './waveform.js';
-import { clipRange, framePlan, outputSize, formatSeconds, fileStem } from './reelSettings.js';
-import { ringGeometry } from './reelCanvas.js';
+import { DEFAULT_REEL, clipRange, framePlan, outputSize, formatSeconds, fileStem } from './reelSettings.js';
+import { reelPainter, ringGeometry } from './reelCanvas.js';
 import { buildPublicSeo, renderPublicSitemap } from '../utils/publicSeo.js';
 
 test('pitch locking finds the fundamental and returns a stable seam without inventing sound in silence', () => {
@@ -38,6 +38,54 @@ test('trim, frame count, export dimensions and file labels are bounded', () => {
     assert.equal(fileStem('A / Name.mp3'), 'A-Name');
     const max = ringGeometry(1080, 1920, 90, 20);
     assert.ok(max.radius < max.y && max.radius < max.x);
+});
+
+function captureRing(options, time) {
+    const vertices = [];
+    const letters = [];
+    let closed = false, stroked = false, anchor;
+    const ctx = {
+        fillRect() {}, save() {}, restore() {}, rotate() {}, beginPath() {},
+        translate(x, y) { anchor = [x, y]; },
+        measureText(character) { return { width: character.length * 24, actualBoundingBoxAscent: 32 }; },
+        moveTo(x, y) { vertices.push([x, y]); },
+        lineTo(x, y) { vertices.push([x, y]); },
+        closePath() { closed = true; },
+        stroke() { stroked = closed; },
+        strokeText() {},
+        fillText(character) { letters.push({ character, anchor, afterRing: stroked }); },
+    };
+    const canvas = { width: 1080, height: 1920, getContext: () => ctx };
+    reelPainter(canvas, { ...DEFAULT_REEL, top: 'TOP', bottom: 'LOW', ...options }, null, 'Arial')(0, time);
+    return { vertices, letters, closed };
+}
+
+function liesOnEdge(vertices, [x, y]) {
+    return vertices.some(([ax, ay], i) => {
+        const [bx, by] = vertices[(i + 1) % vertices.length];
+        const dx = bx - ax, dy = by - ay;
+        const t = ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy);
+        return t >= -1e-9 && t <= 1 + 1e-9 && Math.hypot(x - ax - t * dx, y - ay - t * dy) < 1e-7;
+    });
+}
+
+test('arc letters follow exact wave segments while the ring stays closed and bottom reads left to right', () => {
+    const { vertices, letters, closed } = captureRing({ rotation: 71 }, .65);
+    assert.ok(closed);
+    assert.equal(vertices.length, POINT_COUNT);
+    assert.equal(letters.map(glyph => glyph.character).join(''), 'TOPLOW');
+    for (const { anchor, afterRing } of letters) {
+        assert.ok(afterRing);
+        assert.ok(liesOnEdge(vertices, anchor));
+    }
+    assert.ok(letters[3].anchor[0] < letters[4].anchor[0] && letters[4].anchor[0] < letters[5].anchor[0]);
+    assert.ok(letters[1].anchor[1] < 0 && letters[4].anchor[1] > 0);
+});
+
+test('rotating the lettering moves both captions along the same connected wave', () => {
+    const { vertices, letters } = captureRing({ rotation: 90, rotateText: true }, 1);
+    assert.ok(letters[1].anchor[0] > 0 && letters[4].anchor[0] < 0);
+    assert.ok(letters.every(glyph => liesOnEdge(vertices, glyph.anchor)));
 });
 
 test('the studio is a direct, non-indexed route, not a release or sitemap entry', () => {

@@ -291,7 +291,7 @@ export default function ReelsPage() {
                                 {[...fonts, ...localFonts].map(f => <option key={f.key} value={f.key}>{f.label}</option>)}
                             </select></label>
                             <label className="rw-field">Расположение<select value={settings.textLayout} onChange={e => edit('textLayout', e.target.value)}>
-                                <option value="arc">По дуге</option><option value="straight">Прямо</option>
+                                <option value="arc">По контуру</option><option value="straight">Прямо внутри</option>
                             </select></label>
                         </div>
                         <label className="rw-filefont" htmlFor={selection}>+ Свой шрифт
