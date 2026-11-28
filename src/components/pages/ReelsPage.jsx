@@ -308,7 +308,7 @@ export default function ReelsPage() {
 
                     <fieldset disabled={busy} className="rw-panel">
                         <legend>Кольцо</legend>
-                        <Slider label="Масштаб" value={settings.size} suffix="%" min={35} max={90} onChange={v => edit('size', v)} />
+                        <Slider label="Масштаб" value={settings.size} suffix="%" min={35} max={200} onChange={v => edit('size', v)} />
                         <Slider label="По вертикали" value={settings.centerY} suffix="%" min={20} max={80} onChange={v => edit('centerY', v)} />
                         <Slider label="Глубина волны" value={settings.intensity} suffix="%" min={0} max={240} onChange={v => edit('intensity', v)} />
                         <Slider label="Скорость вращения" value={settings.rotation} suffix="°/с" min={-90} max={90} onChange={v => edit('rotation', v)} />

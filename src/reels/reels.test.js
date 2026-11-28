@@ -40,52 +40,88 @@ test('trim, frame count, export dimensions and file labels are bounded', () => {
     assert.ok(max.radius < max.y && max.radius < max.x);
 });
 
-function captureRing(options, time) {
-    const vertices = [];
+function captureRing(options, clipTime, sourceTime = 0, samples = null) {
+    const arcs = [];
     const letters = [];
     let closed = false, stroked = false, anchor;
     const ctx = {
         fillRect() {}, save() {}, restore() {}, rotate() {}, beginPath() {},
         translate(x, y) { anchor = [x, y]; },
         measureText(character) { return { width: character.length * 24, actualBoundingBoxAscent: 32 }; },
-        moveTo(x, y) { vertices.push([x, y]); },
-        lineTo(x, y) { vertices.push([x, y]); },
+        moveTo(x, y) { arcs.push([[x, y]]); },
+        lineTo(x, y) { arcs.at(-1).push([x, y]); },
         closePath() { closed = true; },
-        stroke() { stroked = closed; },
-        strokeText() {},
+        stroke() { stroked = true; },
         fillText(character) { letters.push({ character, anchor, afterRing: stroked }); },
     };
     const canvas = { width: 1080, height: 1920, getContext: () => ctx };
-    reelPainter(canvas, { ...DEFAULT_REEL, top: 'TOP', bottom: 'LOW', ...options }, null, 'Arial')(0, time);
-    return { vertices, letters, closed };
+    reelPainter(canvas, { ...DEFAULT_REEL, top: 'TOP', bottom: 'LOW', ...options }, samples, 'Arial')(sourceTime, clipTime);
+    return { arcs, letters, closed };
 }
 
-function liesOnEdge(vertices, [x, y]) {
-    return vertices.some(([ax, ay], i) => {
-        const [bx, by] = vertices[(i + 1) % vertices.length];
-        const dx = bx - ax, dy = by - ay;
-        const t = ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy);
-        return t >= -1e-9 && t <= 1 + 1e-9 && Math.hypot(x - ax - t * dx, y - ay - t * dy) < 1e-7;
+function insideCut(arcs, [x, y], clearance) {
+    const angle = Math.atan2(y, x);
+    return arcs.flatMap(arc => arc.slice(1).map((to, i) => [arc[i], to])).every(([from, to]) => {
+        const turn = a => Math.atan2(Math.sin(a - angle), Math.cos(a - angle));
+        const a = turn(Math.atan2(from[1], from[0])), b = turn(Math.atan2(to[1], to[0]));
+        return Math.abs(a) > clearance && Math.abs(b) > clearance && !(a <= 0 && b >= 0);
     });
 }
 
-test('arc letters follow exact wave segments while the ring stays closed and bottom reads left to right', () => {
-    const { vertices, letters, closed } = captureRing({ rotation: 71 }, .65);
-    assert.ok(closed);
-    assert.equal(vertices.length, POINT_COUNT);
-    assert.equal(letters.map(glyph => glyph.character).join(''), 'TOPLOW');
+test('arc captions sit on a fixed circle and cut the entire wave underneath, including spaces', () => {
+    const opts = { rotation: 71, top: 'T P' };
+    const { arcs, letters, closed } = captureRing(opts, .65);
+    assert.equal(closed, false);
+    assert.equal(arcs.length, 2);
+    assert.equal(letters.map(glyph => glyph.character).join(''), 'T PLOW');
+    const { radius } = ringGeometry(1080, 1920, DEFAULT_REEL.size, DEFAULT_REEL.centerY);
     for (const { anchor, afterRing } of letters) {
         assert.ok(afterRing);
-        assert.ok(liesOnEdge(vertices, anchor));
+        assert.ok(Math.abs(Math.hypot(...anchor) - radius) < 1e-8);
+        assert.ok(insideCut(arcs, anchor, 12 / radius));
+    }
+    for (const arc of arcs) {
+        assert.ok(Math.abs(Math.hypot(...arc[0]) - radius) < 1e-8);
+        assert.ok(Math.abs(Math.hypot(...arc.at(-1)) - radius) < 1e-8);
     }
     assert.ok(letters[3].anchor[0] < letters[4].anchor[0] && letters[4].anchor[0] < letters[5].anchor[0]);
     assert.ok(letters[1].anchor[1] < 0 && letters[4].anchor[1] > 0);
+    const silence = captureRing(opts, .65, 0, new Float32Array(4000));
+    assert.deepEqual(silence.letters, letters);
+    assert.notDeepEqual(silence.arcs, arcs);
+    assert.deepEqual(captureRing(opts, .91).letters, letters);
 });
 
-test('rotating the lettering moves both captions along the same connected wave', () => {
-    const { vertices, letters } = captureRing({ rotation: 90, rotateText: true }, 1);
+test('optional caption rotation moves the cutouts with the lettering', () => {
+    const { arcs, letters } = captureRing({ rotation: -90, rotateText: true }, 3);
     assert.ok(letters[1].anchor[0] > 0 && letters[4].anchor[0] < 0);
-    assert.ok(letters.every(glyph => liesOnEdge(vertices, glyph.anchor)));
+    assert.ok(letters.every(glyph => insideCut(arcs, glyph.anchor, .03)));
+});
+
+test('single captions cut only one arc; blank and straight layouts keep a closed ring', () => {
+    for (const missing of ['top', 'bottom']) {
+        const { arcs, letters, closed } = captureRing({ [missing]: ' ' }, .3);
+        assert.equal(closed, false);
+        assert.equal(arcs.length, 1);
+        assert.ok(letters.every(glyph => insideCut(arcs, glyph.anchor, .03)));
+    }
+    for (const options of [{ top: '', bottom: ' ' }, { textLayout: 'straight' }]) {
+        const { arcs, closed } = captureRing(options, .3);
+        assert.equal(closed, true);
+        assert.equal(arcs.length, 1);
+        assert.equal(arcs[0].length, POINT_COUNT);
+    }
+});
+
+test('200 percent really doubles the ring and does not flatten audio motion past the frame', () => {
+    const base = captureRing({ size: 100, top: '', bottom: '' }, .3).arcs[0];
+    const zoomed = captureRing({ size: 200, top: '', bottom: '' }, .3).arcs[0];
+    const radius = ringGeometry(1080, 1920, 200, 50).radius;
+    assert.ok(radius > 540);
+    assert.ok(zoomed.some(point => Math.abs(Math.hypot(...point) - radius) > 5));
+    for (let i = 0; i < POINT_COUNT; i++) {
+        assert.ok(Math.hypot(zoomed[i][0] - 2 * base[i][0], zoomed[i][1] - 2 * base[i][1]) < 1e-8);
+    }
 });
 
 test('the studio is a direct, non-indexed route, not a release or sitemap entry', () => {

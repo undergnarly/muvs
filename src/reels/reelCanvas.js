@@ -1,9 +1,9 @@
 import { createScopeSampler, POINT_COUNT } from './waveform.js';
 
 const TAU = 2 * Math.PI;
+const STEP = TAU / POINT_COUNT;
 const TOP = -Math.PI / 2;
 const BOTTOM = Math.PI / 2;
-const wrapTurn = angle => ((angle % TAU) + TAU) % TAU;
 const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
 const demo = Float32Array.from({ length: POINT_COUNT }, (_, i) => {
     const angle = i * TAU / POINT_COUNT;
@@ -16,7 +16,7 @@ export function ringGeometry(width, height, size, placement) {
     return { x: width / 2, y: centerY, radius: span * size / 220 };
 }
 
-function lettering(ctx, value, fontFamily, radius, size, lower, arc) {
+function lettering(ctx, value, fontFamily, radius, size, lower, arc, strokeWidth) {
     const text = value.trim();
     if (!text) return null;
     const glyphs = segmenter ? [...segmenter.segment(text)].map(entry => entry.segment) : Array.from(text);
@@ -36,33 +36,24 @@ function lettering(ctx, value, fontFamily, radius, size, lower, arc) {
     const centerAngle = lower ? BOTTOM : TOP;
     const { actualBoundingBoxAscent = fontSize * .7, actualBoundingBoxDescent = 0 } = ctx.measureText('H');
     const baseline = (actualBoundingBoxAscent - actualBoundingBoxDescent) / 2;
-    const halfAngle = arc ? total() / (2 * radius) : 0;
+    const gap = arc ? (total() / 2 + fontSize * .15 + strokeWidth) / radius : 0;
     let cursor = -(total() + spacing()) / 2;
     const points = widths.map(w => {
         const start = cursor + (w + spacing()) / 2;
         cursor += w + spacing();
         return { start, offset: (lower ? -1 : 1) * start / radius };
     });
-    return { centerAngle, halfAngle, draw(contourX, contourY, rotation, textTurn, background, outline) {
+    return { gap, draw(textTurn) {
         ctx.font = chosenFont;
         ctx.textAlign = 'center';
         ctx.textBaseline = arc ? 'alphabetic' : 'middle';
-        if (arc) {
-            ctx.strokeStyle = background;
-            ctx.lineWidth = Math.min(outline, fontSize * .065);
-        }
         for (let i = 0; i < glyphs.length; i++) {
             const { start, offset } = points[i];
             ctx.save();
             if (arc) {
-                const phase = wrapTurn(centerAngle + offset + textTurn - rotation - TOP) * POINT_COUNT / TAU;
-                const low = Math.floor(phase) % POINT_COUNT;
-                const high = (low + 1) % POINT_COUNT;
-                const mix = phase - Math.floor(phase);
-                ctx.translate(contourX[low] + (contourX[high] - contourX[low]) * mix,
-                    contourY[low] + (contourY[high] - contourY[low]) * mix);
+                const angle = centerAngle + offset + textTurn;
+                ctx.translate(radius * Math.cos(angle), radius * Math.sin(angle));
                 ctx.rotate(offset + textTurn);
-                if (glyphs[i].trim()) ctx.strokeText(glyphs[i], 0, baseline);
                 ctx.fillText(glyphs[i], 0, baseline);
             } else {
                 ctx.rotate(textTurn);
@@ -73,11 +64,22 @@ function lettering(ctx, value, fontFamily, radius, size, lower, arc) {
     } };
 }
 
-function letterDamping(angle, caption, textTurn) {
-    if (!caption?.halfAngle) return 1;
-    const distance = Math.abs(wrapTurn(angle - caption.centerAngle - textTurn + Math.PI) - Math.PI);
-    const t = Math.max(0, Math.min(1, (distance - caption.halfAngle - .05) / .19));
-    return .28 + .72 * t * t * (3 - 2 * t);
+function traceWave(ctx, scope, phase, radius, amplitude, level, start, end) {
+    const open = start !== undefined;
+    const first = open ? Math.floor((start - phase) / STEP) + 1 : 0;
+    const limit = open ? Math.ceil((end - phase) / STEP) : POINT_COUNT;
+    if (open) ctx.moveTo(radius * Math.cos(start), radius * Math.sin(start));
+    for (let i = first; i < limit; i++) {
+        const angle = phase + i * STEP;
+        const edge = open ? Math.max(0, Math.min(1, Math.min(angle - start, end - angle) / .19)) : 1;
+        const index = ((i % POINT_COUNT) + POINT_COUNT) % POINT_COUNT;
+        const r = radius + Math.max(-1, Math.min(1, scope[index] * level)) * amplitude * edge * edge * (3 - 2 * edge);
+        const x = r * Math.cos(angle), y = r * Math.sin(angle);
+        if (!open && i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+    }
+    if (open) ctx.lineTo(radius * Math.cos(end), radius * Math.sin(end));
+    else ctx.closePath();
 }
 
 export function reelPainter(canvas, settings, samples, fontFamily) {
@@ -86,12 +88,14 @@ export function reelPainter(canvas, settings, samples, fontFamily) {
     const { width, height } = canvas;
     const { x, y, radius } = ringGeometry(width, height, settings.size, settings.centerY);
     const readScope = createScopeSampler(samples);
-    const upper = lettering(ctx, settings.top, fontFamily, radius, settings.textSize, false, settings.textLayout === 'arc');
-    const lower = lettering(ctx, settings.bottom, fontFamily, radius, settings.textSize, true, settings.textLayout === 'arc');
-    const amplitude = Math.min(radius * .245, Math.max(0, Math.min(x, y, height - y) - radius) * .8);
     const widthOfStroke = Math.max(.85, settings.lineWidth * Math.min(width, height) / 1080);
-    const contourX = new Float64Array(POINT_COUNT);
-    const contourY = new Float64Array(POINT_COUNT);
+    const arc = settings.textLayout === 'arc';
+    const upper = lettering(ctx, settings.top, fontFamily, radius, settings.textSize, false, arc, widthOfStroke);
+    const lower = lettering(ctx, settings.bottom, fontFamily, radius, settings.textSize, true, arc, widthOfStroke);
+    const zoom = Math.max(1, settings.size / 100);
+    const baseRadius = radius / zoom;
+    const amplitude = zoom * Math.min(baseRadius * .245, Math.max(0, Math.min(x, y, height - y) - baseRadius) * .8);
+    const level = settings.intensity / 100;
     return (sourceTime, clipTime, monochrome = false) => {
         const background = monochrome ? '#252b2b' : settings.background;
         ctx.fillStyle = background;
@@ -105,19 +109,21 @@ export function reelPainter(canvas, settings, samples, fontFamily) {
         ctx.lineJoin = ctx.lineCap = 'round';
         ctx.lineWidth = widthOfStroke;
         ctx.beginPath();
-        for (let i = 0; i < POINT_COUNT; i++) {
-            const angle = i * TAU / POINT_COUNT + rotation + TOP;
-            const damping = Math.min(letterDamping(angle, upper, textTurn), letterDamping(angle, lower, textTurn));
-            const r = radius + Math.max(-1, Math.min(1, scope[i] * settings.intensity / 100)) * amplitude * damping;
-            contourX[i] = r * Math.cos(angle);
-            contourY[i] = r * Math.sin(angle);
-            if (i === 0) ctx.moveTo(contourX[i], contourY[i]);
-            else ctx.lineTo(contourX[i], contourY[i]);
+        const phase = TOP + rotation;
+        const top = TOP + textTurn, bottom = BOTTOM + textTurn;
+        if (upper?.gap && lower?.gap) {
+            traceWave(ctx, scope, phase, radius, amplitude, level, top + upper.gap, bottom - lower.gap);
+            traceWave(ctx, scope, phase, radius, amplitude, level, bottom + lower.gap, top + TAU - upper.gap);
+        } else if (upper?.gap || lower?.gap) {
+            const center = upper?.gap ? top : bottom;
+            const gap = upper?.gap || lower.gap;
+            traceWave(ctx, scope, phase, radius, amplitude, level, center + gap, center + TAU - gap);
+        } else {
+            traceWave(ctx, scope, phase, radius, amplitude, level);
         }
-        ctx.closePath();
         ctx.stroke();
-        upper?.draw(contourX, contourY, rotation, textTurn, background, widthOfStroke * 1.15);
-        lower?.draw(contourX, contourY, rotation, textTurn, background, widthOfStroke * 1.15);
+        upper?.draw(textTurn);
+        lower?.draw(textTurn);
         ctx.restore();
     };
 }
