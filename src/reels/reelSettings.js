@@ -32,9 +32,9 @@ export function outputSize(preset, width, height) {
     return [side(width, 1080), side(height, 1920)];
 }
 
-export function framePlan(length, requestedFps) {
+export function framePlan(length, requestedFps, maxDuration = MAX_CLIP_SECONDS) {
     const fps = [24, 25, 30].includes(Number(requestedFps)) ? Number(requestedFps) : 30;
-    return { fps, count: Math.max(1, Math.round(Math.min(MAX_CLIP_SECONDS, length) * fps)) };
+    return { fps, count: Math.max(1, Math.round(Math.min(maxDuration, length) * fps)) };
 }
 
 export function fileStem(name) {

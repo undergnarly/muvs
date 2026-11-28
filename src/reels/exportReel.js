@@ -1,16 +1,12 @@
-import { reelPainter } from './reelCanvas.js';
-import { framePlan } from './reelSettings.js';
-
-export async function exportReel({ width, height, clip, settings, samples, font, signal, onProgress }) {
+export async function exportReel({ width, height, frames: { fps, count }, makePainter, signal, onProgress }) {
     const { BufferTarget, CanvasSource, Mp4OutputFormat, WebMOutputFormat, Output, Quality, canEncodeVideo } =
         await import('mediabunny');
     signal.throwIfAborted();
-    const { fps, count } = framePlan(clip.length, settings.fps);
     const quality = new Quality({ bitrate: Math.round(12_000_000 * width * height / (1080 * 1920)) });
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
-    const paint = reelPainter(canvas, settings, samples, font);
+    const paint = makePainter(canvas);
     const formats = [
         { codec: 'avc', extension: 'mp4', format: Mp4OutputFormat },
         { codec: 'vp9', extension: 'webm', format: WebMOutputFormat },
@@ -32,7 +28,7 @@ export async function exportReel({ width, height, clip, settings, samples, font,
             for (let i = 0; i < count; i++) {
                 signal.throwIfAborted();
                 const time = i / fps;
-                paint(clip.start + time, time);
+                paint(time);
                 await source.add(time, 1 / fps);
                 if (i % 6 === 0) {
                     onProgress(Math.floor(i / count * 98), extension);

@@ -1,15 +1,17 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ArrowDownToLine, ArrowLeft, AudioLines, Circle, Grid2X2, Music2, Pause, Play, Upload } from 'lucide-react';
+import { ArrowDownToLine, ArrowLeft, AudioLines, Grid2X2, Music2, Pause, Play, Timer, Upload } from 'lucide-react';
 import siteFonts from 'virtual:reels-fonts';
 import studioFont from '../../assets/fonts/BebasNeue-Regular.ttf?url';
 import { claimAudioFocus, onAudioFocus } from '../../audio/albumSession';
-import { DEFAULT_REEL, MAX_AUDIO_BYTES, MAX_AUDIO_SECONDS, MAX_CLIP_SECONDS, clipRange, fileStem, formatSeconds, outputSize } from '../../reels/reelSettings';
+import { DEFAULT_REEL, MAX_AUDIO_BYTES, MAX_AUDIO_SECONDS, MAX_CLIP_SECONDS, clipRange, fileStem, formatSeconds, framePlan, outputSize } from '../../reels/reelSettings';
 import { prepareScope } from '../../reels/waveform';
 import { reelPainter } from '../../reels/reelCanvas';
+import { COUNTDOWN_LIMITS, DEFAULT_COUNTDOWN, barsRemaining, countdownFrames, countdownPainter, countdownTiming } from '../../reels/countdown';
 import './ReelsPage.css';
 
 const fonts = [{ key: 'Reel-Arial', label: 'Arial', family: 'Arial' }, { key: 'Reel-0', label: 'Bebas Neue', url: studioFont },
     ...siteFonts.map((entry, i) => ({ ...entry, key: 'Reel-' + (i + 1) }))];
+const secondsFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3 });
 
 function Slider({ label, suffix = '', value, min, max, onChange }) {
     return <label className="rw-slider">
@@ -37,6 +39,8 @@ function NumberField({ label, min, max, step = 1, value, onChange }) {
 
 export default function ReelsPage() {
     const [settings, setSettings] = useState(DEFAULT_REEL);
+    const [template, setTemplate] = useState('wave');
+    const [countdown, setCountdown] = useState(DEFAULT_COUNTDOWN);
     const [track, setTrack] = useState(null);
     const [loading, setLoading] = useState(false);
     const [font, setFont] = useState(fonts[0]);
@@ -44,6 +48,8 @@ export default function ReelsPage() {
     const [fontLoading, setFontLoading] = useState(false);
     const [playing, setPlaying] = useState(false);
     const [position, setPosition] = useState(0);
+    const [timerPosition, setTimerPosition] = useState(0);
+    const [timerPlaying, setTimerPlaying] = useState(false);
     const [guides, setGuides] = useState(true);
     const [chroma, setChroma] = useState(false);
     const [error, setError] = useState('');
@@ -51,6 +57,7 @@ export default function ReelsPage() {
     const [download, setDownload] = useState(null);
     const selection = useId();
     const audio = useRef(null);
+    const timerAnchor = useRef(0);
     const preview = useRef(null);
     const request = useRef(0);
     const renderAbort = useRef(null);
@@ -59,7 +66,11 @@ export default function ReelsPage() {
     const [width, height] = outputSize(settings.preset, settings.width, settings.height);
     const clip = useMemo(() => clipRange(settings.start, settings.length, track?.duration),
         [settings.start, settings.length, track?.duration]);
+    const timing = useMemo(() => countdownTiming(countdown.bpm, countdown.bars), [countdown.bpm, countdown.bars]);
+    const isTimer = template === 'timer';
     const busy = Boolean(exporting);
+    const switchingBlocked = busy || fontLoading || loading;
+    const canExport = isTimer ? timing.duration <= COUNTDOWN_LIMITS.durationMax : Boolean(track);
     const edit = (field, value) => {
         setSettings(s => ({ ...s, [field]: value }));
         setDownload(null);
@@ -80,22 +91,31 @@ export default function ReelsPage() {
     useEffect(() => onAudioFocus(source => { if (source !== 'reels') audio.current?.pause(); }), []);
 
     const painter = useRef(null);
-    const readTime = useRef(position);
-    useEffect(() => { readTime.current = position; }, [position]);
+    const shownPosition = isTimer ? timerPosition : position;
+    const shownLength = isTimer ? timing.duration : clip.length;
+    const shownPlaying = isTimer ? timerPlaying : playing;
+    const readTime = useRef(shownPosition);
+    useEffect(() => { readTime.current = shownPosition; }, [shownPosition]);
     useEffect(() => {
         const canvas = preview.current;
         canvas.width = Math.max(2, Math.round(width * Math.min(.8, 700 / Math.max(width, height))));
         canvas.height = Math.max(2, Math.round(height * Math.min(.8, 700 / Math.max(width, height))));
-        const paint = reelPainter(canvas, settings, track?.samples, font.family || font.key);
-        painter.current = (t) => paint(clip.start + t, t, !chroma);
+        const family = font.family || font.key;
+        if (isTimer) {
+            const paint = countdownPainter(canvas, countdown, timing, family);
+            painter.current = t => paint(t, !chroma);
+        } else {
+            const paint = reelPainter(canvas, settings, track?.samples, family);
+            painter.current = t => paint(clip.start + t, t, !chroma);
+        }
         painter.current(readTime.current);
-    }, [settings, track?.samples, font, width, height, clip.start, chroma]);
+    }, [isTimer, countdown, timing, settings, track?.samples, font, width, height, clip.start, chroma]);
     useEffect(() => {
-        if (playing) return;
-        painter.current?.(position);
-    }, [position, playing]);
+        if (isTimer ? timerPlaying : playing) return;
+        painter.current?.(shownPosition);
+    }, [shownPosition, playing, isTimer, timerPlaying]);
     useEffect(() => {
-        if (!playing) return;
+        if (!playing || isTimer) return;
         let frame;
         let last = 0;
         const tick = (ms) => {
@@ -115,7 +135,49 @@ export default function ReelsPage() {
         };
         frame = requestAnimationFrame(tick);
         return () => cancelAnimationFrame(frame);
-    }, [clip, playing]);
+    }, [clip, playing, isTimer]);
+
+    useEffect(() => {
+        if (!isTimer || !timerPlaying) return;
+        let frame, last = -Infinity;
+        const tick = now => {
+            const elapsed = Math.max(0, (now - timerAnchor.current) / 1000);
+            if (elapsed >= timing.duration) {
+                setTimerPosition(timing.duration);
+                setTimerPlaying(false);
+                return;
+            }
+            painter.current?.(elapsed);
+            if (now - last >= 29) {
+                setTimerPosition(elapsed);
+                last = now;
+            }
+            frame = requestAnimationFrame(tick);
+        };
+        frame = requestAnimationFrame(tick);
+        return () => cancelAnimationFrame(frame);
+    }, [isTimer, timerPlaying, timing.duration]);
+
+    function selectTemplate(next) {
+        if (next === template || switchingBlocked) return;
+        audio.current?.pause();
+        setTimerPlaying(false);
+        setTemplate(next);
+        setError('');
+        setDownload(null);
+    }
+
+    function editCountdown(field, value) {
+        if (field === 'bpm' || field === 'bars') {
+            value = countdownTiming(field === 'bpm' ? value : countdown.bpm, field === 'bars' ? value : countdown.bars)[field];
+            if (value !== countdown[field]) {
+                setTimerPlaying(false);
+                setTimerPosition(0);
+            }
+        }
+        setCountdown(s => ({ ...s, [field]: value }));
+        setDownload(null);
+    }
 
     async function loadTrack(file) {
         if (!file || busy || loading) return;
@@ -183,6 +245,13 @@ export default function ReelsPage() {
     }
 
     function scrub(next) {
+        if (isTimer) {
+            if (next >= timing.duration - 1e-9) next = timing.duration;
+            timerAnchor.current = performance.now() - next * 1000;
+            setTimerPosition(next);
+            if (next >= timing.duration) setTimerPlaying(false);
+            return;
+        }
         if (audio.current?.readyState) audio.current.currentTime = clip.start + next;
         setPosition(next);
     }
@@ -195,6 +264,19 @@ export default function ReelsPage() {
     }
 
     function togglePreview() {
+        if (isTimer) {
+            const now = performance.now();
+            if (timerPlaying) {
+                setTimerPosition(Math.min(timing.duration, Math.max(0, (now - timerAnchor.current) / 1000)));
+                setTimerPlaying(false);
+            } else {
+                const start = timerPosition >= timing.duration ? 0 : timerPosition;
+                setTimerPosition(start);
+                timerAnchor.current = now - start * 1000;
+                setTimerPlaying(true);
+            }
+            return;
+        }
         const media = audio.current;
         if (!track || !media) return;
         if (!media.paused) { media.pause(); return; }
@@ -204,8 +286,9 @@ export default function ReelsPage() {
     }
 
     async function render() {
-        if (!track || renderAbort.current || fontLoading) return;
+        if (!canExport || renderAbort.current || fontLoading || loading) return;
         audio.current?.pause();
+        setTimerPlaying(false);
         setError('');
         setDownload(null);
         const controller = new AbortController();
@@ -213,10 +296,19 @@ export default function ReelsPage() {
         setExporting({ percent: 0, format: '' });
         try {
             const { exportReel } = await import('../../reels/exportReel');
-            const { blob, extension } = await exportReel({ width, height, clip, settings, font: font.family || font.key,
-                samples: track.samples, signal: controller.signal, onProgress: (percent, format) => setExporting({ percent, format }) });
+            const family = font.family || font.key;
+            const frames = isTimer ? countdownFrames(timing, settings.fps) : framePlan(clip.length, settings.fps);
+            const makePainter = isTimer
+                ? canvas => countdownPainter(canvas, countdown, timing, family)
+                : canvas => {
+                    const paint = reelPainter(canvas, settings, track.samples, family);
+                    return time => paint(clip.start + time, time);
+                };
+            const { blob, extension } = await exportReel({ width, height, frames, makePainter,
+                signal: controller.signal, onProgress: (percent, format) => setExporting({ percent, format }) });
+            const name = isTimer ? `do-dropa-${timing.bars}bars-${timing.bpm}bpm` : `${fileStem(track.name)}-waveform`;
             if (!controller.signal.aborted) setDownload({ url: URL.createObjectURL(blob),
-                filename: `${fileStem(track.name)}-waveform-${width}x${height}.${extension}`,
+                filename: `${name}-${width}x${height}.${extension}`,
                 format: extension.toUpperCase(), bytes: blob.size });
         } catch (failure) {
             if (!controller.signal.aborted) setError(failure.message || 'Экспорт не завершился. Попробуйте снова.');
@@ -226,6 +318,21 @@ export default function ReelsPage() {
         }
     }
 
+    const fontPicker = <label className="rw-field">Шрифт<select value={font.key} disabled={fontLoading}
+        onChange={e => chooseFont([...fonts, ...localFonts].find(f => f.key === e.target.value))}>
+        {[...fonts, ...localFonts].map(f => <option key={f.key} value={f.key}>{f.label}</option>)}
+    </select></label>;
+    const uploadFont = <label className="rw-filefont" htmlFor={selection}>+ Свой шрифт
+        <input id={selection} className="rw-sr" aria-label="Добавить свой шрифт" type="file" disabled={fontLoading}
+            accept=".ttf,.otf,.woff,.woff2" onChange={e => {
+                const file = e.target.files[0]; e.target.value = '';
+                if (!file) return;
+                if (file.size > 10 * 1024 * 1024) { setError('Шрифт должен быть меньше 10 МБ.'); return; }
+                chooseFont({ key: 'Reel-Local-' + localFonts.length, label: fileStem(file.name) }, file);
+            }} />
+    </label>;
+    const previewCount = isTimer ? barsRemaining(timing, timerPosition) : 0;
+
     return <main className="rw">
         <header className="rw-header">
             <a className="rw-back" href="/?menu=1"><ArrowLeft size={17} aria-hidden="true" /> MUVS</a>
@@ -234,9 +341,17 @@ export default function ReelsPage() {
         </header>
         <div className="rw-shell">
             <div className="rw-intro">
-                <p className="rw-kicker"><Circle size={13} aria-hidden="true" /> Шаблон 01</p>
-                <h1>Круговая волноформа</h1>
-                <p>Соберите звуковое кольцо для рилса и скачайте его отдельным слоем на хромакее.</p>
+                <div className="rw-templates" role="group" aria-label="Шаблон видео">
+                    <button type="button" aria-pressed={!isTimer} disabled={switchingBlocked} onClick={() => selectTemplate('wave')}>
+                        <AudioLines size={16} aria-hidden="true" /> Волноформа
+                    </button>
+                    <button type="button" aria-pressed={isTimer} disabled={switchingBlocked} onClick={() => selectTemplate('timer')}>
+                        <Timer size={16} aria-hidden="true" /> До дропа
+                    </button>
+                </div>
+                <h1>{isTimer ? 'Отсчёт до дропа' : 'Круговая волноформа'}</h1>
+                <p>{isTimer ? 'Задайте темп и число тактов. Совместите конец скачанного видео с первым ударом дропа.'
+                    : 'Соберите звуковое кольцо для рилса и скачайте его отдельным слоем на хромакее.'}</p>
             </div>
             <div className="rw-workspace">
                 <section className="rw-stage" aria-label="Предпросмотр">
@@ -249,18 +364,44 @@ export default function ReelsPage() {
                         </div>
                     </div>
                     <div className="rw-monitor" style={{ '--rw-ratio': width / height }}>
-                        <canvas ref={preview} aria-label={track ? 'Превью звукового кольца' : 'Демонстрация звукового кольца'} role="img" />
+                        <canvas ref={preview} aria-label={isTimer ? (previewCount ? `Тактов до дропа: ${previewCount}` : 'Отсчёт завершён')
+                            : (track ? 'Превью звукового кольца' : 'Демонстрация звукового кольца')} role="img" />
                         {guides && <div className="rw-guide" aria-hidden="true"><i /><i /><i /><i /></div>}
                     </div>
                     <div className="rw-transport">
-                        <button type="button" aria-label={playing ? 'Пауза' : 'Воспроизвести'} disabled={!track || busy}
-                            onClick={togglePreview}>{playing ? <Pause size={17} aria-hidden="true" /> : <Play size={17} aria-hidden="true" />}</button>
-                        <input type="range" aria-label="Позиция во фрагменте" min="0" max={clip.length || 1}
-                            step=".01" value={position} onChange={e => scrub(Number(e.target.value))} disabled={!track || busy} />
-                        <span>{formatSeconds(position)} <small>/ {formatSeconds(clip.length)}</small></span>
+                        <button type="button" aria-label={shownPlaying ? 'Пауза' : 'Воспроизвести'} disabled={(!isTimer && !track) || busy}
+                            onClick={togglePreview}>{shownPlaying ? <Pause size={17} aria-hidden="true" /> : <Play size={17} aria-hidden="true" />}</button>
+                        <input type="range" aria-label="Позиция во фрагменте" min="0" max={shownLength || 1}
+                            step={isTimer ? 'any' : '.01'} value={shownPosition} onChange={e => scrub(Number(e.target.value))} disabled={(!isTimer && !track) || busy} />
+                        <span>{formatSeconds(shownPosition)} <small>/ {formatSeconds(shownLength)}</small></span>
                     </div>
                 </section>
                 <section className="rw-controls" aria-label="Настройки шаблона">
+                    {isTimer ? <>
+                        <fieldset disabled={busy} className="rw-panel">
+                            <legend>Темп и такты</legend>
+                            <div className="rw-two"><NumberField label="Темп, BPM" value={timing.bpm} step=".01"
+                                min={COUNTDOWN_LIMITS.bpmMin} max={COUNTDOWN_LIMITS.bpmMax} onChange={v => editCountdown('bpm', v)} />
+                                <NumberField label="Тактов до дропа" value={timing.bars}
+                                    min={1} max={COUNTDOWN_LIMITS.barsMax} onChange={v => editCountdown('bars', v)} /></div>
+                            <p className="rw-timing">4/4 · <strong>{secondsFormat.format(timing.duration)} с</strong>
+                                <span>Цифра меняется каждые 4 доли.</span></p>
+                        </fieldset>
+                        <fieldset disabled={busy} className="rw-panel">
+                            <legend>Цифры</legend>
+                            {fontPicker}
+                            {uploadFont}
+                            <Slider label="Размер текста" value={countdown.textSize} suffix="%" min={25} max={200} onChange={v => editCountdown('textSize', v)} />
+                            <Slider label="По вертикали" value={countdown.centerY} suffix="%" min={15} max={85} onChange={v => editCountdown('centerY', v)} />
+                            <label className="rw-check"><input type="checkbox" checked={countdown.ring}
+                                onChange={e => editCountdown('ring', e.target.checked)} /> Кольцо прогресса</label>
+                            <div className="rw-two">
+                                <label className="rw-field rw-color">Цвет цифр<input type="color" value={countdown.stroke} onChange={e => editCountdown('stroke', e.target.value)} /></label>
+                                <label className="rw-field rw-color">Фон экспорта<input type="color" value={countdown.background}
+                                    onChange={e => { editCountdown('background', e.target.value); setChroma(true); }} /></label>
+                            </div>
+                        </fieldset>
+                    </> : <>
                     <fieldset disabled={busy || loading} className="rw-panel">
                         <legend>Трек</legend>
                         <label className="rw-drop"
@@ -286,23 +427,12 @@ export default function ReelsPage() {
                         <label className="rw-field">Снизу<input type="text" maxLength={64} value={settings.bottom}
                             onChange={e => edit('bottom', e.target.value)} /></label>
                         <div className="rw-two">
-                            <label className="rw-field">Шрифт<select value={font.key} disabled={fontLoading}
-                                onChange={e => chooseFont([...fonts, ...localFonts].find(f => f.key === e.target.value))}>
-                                {[...fonts, ...localFonts].map(f => <option key={f.key} value={f.key}>{f.label}</option>)}
-                            </select></label>
+                            {fontPicker}
                             <label className="rw-field">Расположение<select value={settings.textLayout} onChange={e => edit('textLayout', e.target.value)}>
                                 <option value="arc">По контуру</option><option value="straight">Прямо внутри</option>
                             </select></label>
                         </div>
-                        <label className="rw-filefont" htmlFor={selection}>+ Свой шрифт
-                            <input id={selection} className="rw-sr" aria-label="Добавить свой шрифт" type="file" disabled={fontLoading}
-                                accept=".ttf,.otf,.woff,.woff2" onChange={e => {
-                                    const file = e.target.files[0]; e.target.value = '';
-                                    if (!file) return;
-                                    if (file.size > 10 * 1024 * 1024) { setError('Шрифт должен быть меньше 10 МБ.'); return; }
-                                    chooseFont({ key: 'Reel-Local-' + localFonts.length, label: fileStem(file.name) }, file);
-                                }} />
-                        </label>
+                        {uploadFont}
                         <Slider label="Размер текста" value={settings.textSize} suffix="%" min={45} max={150} onChange={v => edit('textSize', v)} />
                     </fieldset>
 
@@ -319,6 +449,7 @@ export default function ReelsPage() {
                         </div>
                         <Slider label="Толщина линии" value={settings.lineWidth} suffix=" px" min={1} max={16} onChange={v => edit('lineWidth', v)} />
                     </fieldset>
+                    </>}
 
                     <fieldset disabled={busy} className="rw-panel">
                         <legend>Видео</legend>
@@ -346,10 +477,11 @@ export default function ReelsPage() {
                             <button type="button" onClick={() => renderAbort.current?.abort()}>Отменить</button>
                         </div> : download ? <a className="rw-primary" href={download.url} download={download.filename}>
                             <ArrowDownToLine size={18} aria-hidden="true" /> Скачать {download.format} · {(download.bytes / 1048576).toFixed(1)} МБ
-                        </a> : <button type="button" className="rw-primary" disabled={!track || loading || fontLoading} onClick={render}>
+                        </a> : <button type="button" className="rw-primary" disabled={!canExport || loading || fontLoading} onClick={render}>
                             <ArrowDownToLine size={18} aria-hidden="true" /> Рендер видео
                         </button>}
-                        <p>{track ? 'Без звука и направляющих. Готовый слой для хромакея.' : 'Добавьте аудио, чтобы включить превью и экспорт.'}</p>
+                        <p>{isTimer && !canExport ? 'Для экспорта уменьшите число тактов или увеличьте BPM: видео должно быть не длиннее 2 минут.'
+                            : isTimer || track ? 'Без звука и направляющих. Готовый слой для хромакея.' : 'Добавьте аудио, чтобы включить превью и экспорт.'}</p>
                     </div>
                 </section>
             </div>

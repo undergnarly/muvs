@@ -40,7 +40,22 @@
 .rw-intro { margin-bottom: 25px; }
 .rw-intro h1 { font-size: clamp(28px, 4.1vw, 53px); line-height: 1.05; letter-spacing: -.055em; margin: 6px 0 8px; }
 .rw-intro p { margin: 0; color: var(--rw-muted); font-size: 14px; max-width: 58ch; }
-.rw-intro .rw-kicker { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--rw-fern); font-weight: 700; }
+.rw-templates { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 9px; }
+.rw-templates button {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding-inline: 11px;
+    border: 1px solid #9da99f;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--rw-ink);
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.rw-templates button[aria-pressed="true"] { border-color: var(--rw-fern); background: var(--rw-fern); color: #fff; }
 .rw-workspace { display: grid; grid-template-columns: minmax(0, 1.33fr) minmax(335px, 1fr); gap: 24px; align-items: start; }
 
 .rw-stage {
@@ -104,6 +119,8 @@
     min-width: 0;
 }
 .rw-panel legend { padding: 0 5px; font-size: 15px; font-weight: 700; }
+.rw-timing { display: flex; flex-wrap: wrap; column-gap: 8px; margin: 0; color: var(--rw-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.rw-timing strong { color: var(--rw-fern); }
 .rw-drop {
     position: relative;
     display: flex;
