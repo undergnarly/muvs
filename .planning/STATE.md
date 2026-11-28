@@ -1,5 +1,9 @@
 # State
 
+2026-11-29 08-10: Reels Studio adds a silent «До дропа» video template:
+4/4 bars at editable BPM, selectable or uploaded fonts, and an optional
+smooth clockwise ring. Shared preview/export leave no zero card. See 08-10-SUMMARY.
+
 2026-11-28 08-09: Reels Studio now cuts the waveform around the entire
 upper/lower caption, each fixed to a nominal circle unless rotation is
 enabled. Zoom reaches 200% without losing wave motion. See 08-09-SUMMARY.
