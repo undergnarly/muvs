@@ -6,7 +6,7 @@ import { claimAudioFocus, onAudioFocus } from '../../audio/albumSession';
 import { DEFAULT_REEL, MAX_AUDIO_BYTES, MAX_AUDIO_SECONDS, MAX_CLIP_SECONDS, clipRange, fileStem, formatSeconds, framePlan, outputSize } from '../../reels/reelSettings';
 import { prepareScope } from '../../reels/waveform';
 import { reelPainter } from '../../reels/reelCanvas';
-import { COUNTDOWN_LIMITS, DEFAULT_COUNTDOWN, barsRemaining, countdownFrames, countdownPainter, countdownTiming } from '../../reels/countdown';
+import { COUNTDOWN_LIMITS, COUNTDOWN_RING_WIDTH, DEFAULT_COUNTDOWN, barsRemaining, countdownFrames, countdownPainter, countdownTiming } from '../../reels/countdown';
 import './ReelsPage.css';
 
 const fonts = [{ key: 'Reel-Arial', label: 'Arial', family: 'Arial' }, { key: 'Reel-0', label: 'Bebas Neue', url: studioFont },
@@ -395,6 +395,8 @@ export default function ReelsPage() {
                             <Slider label="По вертикали" value={countdown.centerY} suffix="%" min={15} max={85} onChange={v => editCountdown('centerY', v)} />
                             <label className="rw-check"><input type="checkbox" checked={countdown.ring}
                                 onChange={e => editCountdown('ring', e.target.checked)} /> Кольцо прогресса</label>
+                            {countdown.ring && <Slider label="Толщина линии" value={countdown.ringWidth} suffix=" px"
+                                min={COUNTDOWN_RING_WIDTH.min} max={COUNTDOWN_RING_WIDTH.max} onChange={v => editCountdown('ringWidth', v)} />}
                             <div className="rw-two">
                                 <label className="rw-field rw-color">Цвет цифр<input type="color" value={countdown.stroke} onChange={e => editCountdown('stroke', e.target.value)} /></label>
                                 <label className="rw-field rw-color">Фон экспорта<input type="color" value={countdown.background}

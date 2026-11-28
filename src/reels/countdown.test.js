@@ -72,3 +72,30 @@ test('the ring drains clockwise from the top independently of the bar number', (
     assert.deepEqual(arcs.map(({ start }) => start / Math.PI), [-.5, -.25, 0, .5, 1]);
     assert.ok(arcs.every(({ x, y, radius, end }) => x === 160 && y === 120 && radius > 0 && end === 1.5 * Math.PI));
 });
+
+test('ring thickness matches its output scale, leaves digits alone and still tapers at the drop', () => {
+    function paintAt(width, height, ringWidth) {
+        const lines = [], text = [];
+        const ctx = {
+            measureText: value => ({ width: value.length * 24, actualBoundingBoxAscent: 36 }),
+            fillRect() {}, beginPath() {}, arc() {},
+            stroke() { lines.push(this.lineWidth); },
+            fillText(value, x, y) { text.push([value, x, y, this.font]); },
+        };
+        const timing = countdownTiming(140, 16);
+        const paint = countdownPainter({ width, height, getContext: () => ctx }, { ...DEFAULT_COUNTDOWN, ringWidth }, timing, 'Example');
+        paint(0);
+        paint(timing.duration - .00001);
+        paint(timing.duration);
+        return { lines, text };
+    }
+    const thin = paintAt(1080, 1920, 1);
+    const thick = paintAt(1080, 1920, 32);
+    assert.equal(thin.lines[0], 1);
+    assert.equal(thick.lines[0], 32);
+    assert.deepEqual(thin.text, thick.text);
+    assert.equal(paintAt(540, 960, 32).lines[0], 16);
+    assert.equal(paintAt(1920, 1080, 24).lines[0], 24);
+    assert.equal(thick.lines.length, 2);
+    assert.ok(thick.lines[1] < 1 && thick.lines[1] > 0);
+});

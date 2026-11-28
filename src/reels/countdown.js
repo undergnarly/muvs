@@ -1,7 +1,8 @@
 import { framePlan } from './reelSettings.js';
 
 export const COUNTDOWN_LIMITS = { bpmMin: 30, bpmMax: 300, barsMax: 64, durationMax: 120 };
-export const DEFAULT_COUNTDOWN = { bpm: 140, bars: 16, textSize: 100, centerY: 50, stroke: '#ffffff', background: '#7fff00', ring: true };
+export const COUNTDOWN_RING_WIDTH = { min: 1, max: 32 };
+export const DEFAULT_COUNTDOWN = { bpm: 140, bars: 16, textSize: 100, centerY: 50, stroke: '#ffffff', background: '#7fff00', ring: true, ringWidth: 9 };
 
 const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
 const numeric = (value, fallback) => Number.isFinite(Number(value)) ? Number(value) : fallback;
@@ -34,6 +35,9 @@ export function countdownPainter(canvas, settings, timing, fontFamily) {
     const digits = String(timing.bars).length;
     const availableHeight = 2 * Math.min(y, height - y);
     const radius = settings.ring ? Math.min(width * .45, availableHeight * .44, size * (digits > 1 ? .97 : .74)) : 0;
+    const unit = Math.min(width, height) / 1080;
+    const strokeWidth = clamp(numeric(settings.ringWidth, DEFAULT_COUNTDOWN.ringWidth), COUNTDOWN_RING_WIDTH.min, COUNTDOWN_RING_WIDTH.max) * unit;
+    const innerRadius = radius - COUNTDOWN_RING_WIDTH.max * unit / 2;
     const font = () => `600 ${Number(size.toFixed(3))}px "${fontFamily}", Arial, sans-serif`;
     ctx.font = font();
     ctx.textAlign = 'center';
@@ -41,8 +45,8 @@ export function countdownPainter(canvas, settings, timing, fontFamily) {
     const figures = Array.from('0123456789', digit => ctx.measureText(digit));
     const widest = Math.max(...figures.map(m => Math.max(m.width, (m.actualBoundingBoxLeft || 0) + (m.actualBoundingBoxRight || 0))));
     const tallest = Math.max(...figures.map(m => (m.actualBoundingBoxAscent || size * .72) + (m.actualBoundingBoxDescent || 0)));
-    size *= Math.min(1, (radius ? radius * 1.53 : width * .88) / (widest * digits),
-        (radius ? radius * 1.05 : availableHeight * .87) / tallest);
+    size *= Math.min(1, (radius ? innerRadius * 1.53 : width * .88) / (widest * digits),
+        (radius ? innerRadius * 1.05 : availableHeight * .87) / tallest);
     ctx.font = font();
     const { actualBoundingBoxAscent, actualBoundingBoxDescent } = ctx.measureText('8');
     const baseline = y + ((actualBoundingBoxAscent || size * .72) - (actualBoundingBoxDescent || 0)) / 2;
@@ -71,7 +75,7 @@ export function countdownPainter(canvas, settings, timing, fontFamily) {
                 ctx.arc(width / 2, y, radius, top + turn * elapsed, top + turn);
                 ctx.strokeStyle = settings.stroke;
                 ctx.lineCap = 'round';
-                ctx.lineWidth = Math.min(Math.max(.75, radius * .023), radius * turn * (1 - elapsed));
+                ctx.lineWidth = Math.min(strokeWidth, radius * turn * (1 - elapsed));
                 ctx.stroke();
             }
         }
