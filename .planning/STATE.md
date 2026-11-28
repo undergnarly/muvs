@@ -1,5 +1,13 @@
 # State
 
+2026-11-28 08-03: Veiled's public page now streams the four confirmed masters as
+192 kb/s CBR stereo MP3 in order: Shanti Koto, Veiled, Oud 2810, Javanese Dub.
+Square release artwork is separate from the original 3D scene. Gallery video
+support has been built and exercised with a loopback-only fixture; production
+gallery content waits for the owner's clips and captions. See 08-03-SUMMARY.
+No SoundCloud or Bandcamp publication in this step. The owner handles old
+Bandcamp releases. Do not change their visibility or delete them.
+
 2026-11-28 08-02: owner's final correction is **Veiled** (no EP suffix).
 Live /veiled record title corrected, with Shanti Koto and every other release
 field verified unchanged. EN/RU switch and translated public scenes deployed
