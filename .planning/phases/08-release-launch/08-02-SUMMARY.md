@@ -1,5 +1,11 @@
 # 08-02 — Vault EP and EN/RU
 
+Owner's later correction supersedes the working title below: the official
+release title is **Veiled**. The live CMS title and public document were
+corrected and verified, with all other release fields unchanged. Use Veiled
+for future Bandcamp and SoundCloud publication. The old preparation script is
+historical and should not be rerun.
+
 - 092390e adds a persisted manual language switch in the main menu, locale-aware
   main scenes and accessible document copy, and a Russian release description
   field in the media manager. The document uses Cloudflare visitor country when

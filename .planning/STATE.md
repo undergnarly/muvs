@@ -1,8 +1,9 @@
 # State
 
-2026-11-28 08-02: owner confirmed Vault EP and Shanti Koto. EN/RU switch and
-translated public scenes deployed in 1e705b134a35. Existing /veiled record
-prepared in both languages for 29/11/26 with old artwork/audio preserved and
+2026-11-28 08-02: owner's final correction is **Veiled** (no EP suffix).
+Live /veiled record title corrected, with Shanti Koto and every other release
+field verified unchanged. EN/RU switch and translated public scenes deployed
+in 1e705b134a35. Existing record prepared in both languages for 29/11/26 with old artwork/audio preserved and
 home entry still off. Google Drive masters, original cover and final track
 order were not supplied yet. Do not post placeholders to Bandcamp/SoundCloud.
 See 08-02-SUMMARY for checks and publication handoff. No work in OneDrive.
