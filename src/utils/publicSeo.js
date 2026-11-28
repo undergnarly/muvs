@@ -125,7 +125,7 @@ export function buildPublicSeo({ pathname = '/', search = '', data = {}, languag
         const tracks = (Array.isArray(release.tracks) ? release.tracks : []).slice(0, 200).filter(track => track && typeof track === 'object');
         Object.assign(result, { kind: 'release', heading: releaseTitle, title: `${releaseTitle} — ${artist}`,
             description: (description || releaseSummary).slice(0, 220), paragraphs: description ? [description] : [releaseSummary],
-            canonical: absolute(`/${releaseSlug(release)}`), image: cleanImage(release.coverImage),
+            canonical: absolute(`/${releaseSlug(release)}`), image: safePublicUrl(release.albumCoverImage) || cleanImage(release.coverImage),
             items: tracks.map(track => ({ title: publicPlainText(track.title || track.name || (ru ? 'Трек без названия' : 'Untitled track'), 140), description: '', url: null })) });
         for (const [field, label] of [['spotifyUrl', 'Spotify'], ['soundcloudUrl', 'SoundCloud'], ['bandcampUrl', 'Bandcamp'], ['youtubeUrl', 'YouTube']]) {
             const url = safePublicUrl(release[field]);

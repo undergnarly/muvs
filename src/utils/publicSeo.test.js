@@ -27,6 +27,18 @@ test('canonical release and /music use the same actual active CMS record without
     assert.equal(JSON.stringify(data), before);
 });
 
+test('square album artwork is used in release previews without replacing scene art', () => {
+    const data = catalog();
+    const [release] = data.releases;
+    release.albumCoverImage = '/uploads/veiled-album.jpg';
+    const page = buildPublicSeo({ pathname: '/veiled', data });
+    assert.equal(page.schema.image, 'https://muvs.dev/uploads/veiled-album.jpg');
+    assert.match(renderPublicSeoHead(page), /property="og:image" content="https:\/\/muvs\.dev\/uploads\/veiled-album\.jpg"/);
+    assert.equal(release.coverImage, '/uploads/veiled.webp');
+    release.albumCoverImage = 'javascript:alert(1)';
+    assert.equal(buildPublicSeo({ pathname: '/veiled', data }).image, 'https://muvs.dev/uploads/veiled.webp');
+});
+
 test('private, legacy and test pages stay unlisted with raw noindex; unknown pages are true 404 descriptors', () => {
     const data = catalog();
     for (const pathname of ['/dubplates', '/dubplates/', '/admin', '/admin/music', '/login', '/projects', '/projects/meditation', '/test', '/music-old']) {

@@ -58,7 +58,7 @@ const AlbumPlayer = ({ release, releases = [], currentReleaseIndex = 0, onReleas
     const detailsId = `${useId()}-playlist`;
 
     const tracks = (release?.tracks || []).filter((track) => Boolean(getTrackUrl(track)));
-    const cover = release?.coverImage || release?.cover || '';
+    const cover = release?.albumCoverImage || release?.coverImage || release?.cover || '';
     const releaseId = release?.id ?? release?.title ?? '';
 
     const [index, setIndex] = useState(0);
