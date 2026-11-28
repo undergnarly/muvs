@@ -1,5 +1,8 @@
 # EP content — pending identity / track-list confirmation
 
+Historical draft. Identity and Shanti Koto spelling were confirmed in 08-02.
+See 08-02-SUMMARY for the current launch state.
+
 Not published. Public and private DB inspection found only Veiled,
 id1780980196268, slugveiled, same existing cover. User said Vault EP; asked
 whether to retain Veiled, rename the same release, or make a separate one.
