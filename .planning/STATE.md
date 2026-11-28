@@ -1,5 +1,11 @@
 # State
 
+2026-11-28 08-05: album audio now survives public in-site navigation and the
+glass speaker opens the full player outside Music. Clearer refractive glass
+and a mobile white pitch-locked line are implemented. The four Veiled contours
+are generated from exact public MP3s using the Spectrawave reel algorithm.
+See 08-05-SUMMARY. No CMS or release media changes.
+
 2026-11-28 08-04: Veiled now uses a compact smoky Liquid Glass player with the
 owner's optical preset and square artwork. The waveform opens tracks; the
 left hamburger opens releases and updates the URL on selection. The redundant
