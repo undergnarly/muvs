@@ -244,28 +244,29 @@ const AlbumPlayer = ({ release, releases = [], currentReleaseIndex = 0, onReleas
 
     const controls = (
         <div className="ap-controls">
-            <button className="ap-btn ap-play" onClick={toggle} disabled={!url} aria-label={playing ? (ru ? 'Пауза' : 'Pause') : (ru ? 'Воспроизвести' : 'Play')}>
+            <button className={`ap-btn ap-play${playing ? '' : ' ap-play--paused'}`} onClick={toggle} disabled={!url} aria-label={playing ? (ru ? 'Пауза' : 'Pause') : (ru ? 'Воспроизвести' : 'Play')}>
                 {playing ? <PauseIcon /> : <PlayIcon />}
             </button>
             <button className="ap-btn" onClick={prev} disabled={count < 2} aria-label={ru ? 'Предыдущий трек' : 'Previous track'}><PrevIcon /></button>
             <button className="ap-btn" onClick={next} disabled={count < 2} aria-label={ru ? 'Следующий трек' : 'Next track'}><NextIcon /></button>
             <button className="ap-btn" onClick={toggleMute} aria-label={muted ? (ru ? 'Включить звук' : 'Unmute') : (ru ? 'Выключить звук' : 'Mute')}><VolIcon muted={muted} /></button>
-            <span className="ap-time">{fmt(current)} / {fmt(duration)}</span>
-            {hasBurger && (
-                <button
-                    ref={browseRef}
-                    className={`ap-btn ap-btn--sm${showReleases ? ' ap-btn--active' : ''}`}
-                    onClick={toggleBurger}
-                    aria-label={ru ? 'Открыть список релизов' : 'Browse releases'}
-                    aria-expanded={showReleases && !collapsed}
-                    aria-controls={detailsId}
-                >
-                    <BurgerIcon />
+            <div className="ap-utilities">
+                {hasBurger && (
+                    <button
+                        ref={browseRef}
+                        className={`ap-btn${showReleases ? ' ap-btn--active' : ''}`}
+                        onClick={toggleBurger}
+                        aria-label={ru ? 'Открыть список релизов' : 'Browse releases'}
+                        aria-expanded={showReleases && !collapsed}
+                        aria-controls={detailsId}
+                    >
+                        <BurgerIcon />
+                    </button>
+                )}
+                <button ref={collapseRef} className="ap-btn" onClick={toggleCollapsed} aria-label={collapsed ? (ru ? 'Развернуть плеер' : 'Expand player') : (ru ? 'Свернуть плеер' : 'Collapse player')} aria-expanded={!collapsed} aria-controls={detailsId}>
+                    {collapsed ? <ExpandIcon /> : <CollapseIcon />}
                 </button>
-            )}
-            <button ref={collapseRef} className="ap-btn ap-btn--sm" onClick={toggleCollapsed} aria-label={collapsed ? (ru ? 'Развернуть плеер' : 'Expand player') : (ru ? 'Свернуть плеер' : 'Collapse player')} aria-expanded={!collapsed} aria-controls={detailsId}>
-                {collapsed ? <ExpandIcon /> : <CollapseIcon />}
-            </button>
+            </div>
         </div>
     );
 
@@ -328,7 +329,10 @@ const AlbumPlayer = ({ release, releases = [], currentReleaseIndex = 0, onReleas
                     <span className="ap-mini-title">{liveTitle}</span>
                 </div>
             </div>
-            {seekBar}
+            <div className="ap-timeline">
+                {seekBar}
+                <span className="ap-time" aria-hidden="true">{fmt(current)} / {fmt(duration)}</span>
+            </div>
             {controls}
         </div>
     );

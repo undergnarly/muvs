@@ -302,6 +302,12 @@ body.home-new-active {
 
 .hn-release-edge-button:disabled { opacity: 0.25; }
 
+@media (max-width: 640px) and (max-height: 820px) {
+    .home-new-page:has(.ap:not(.ap--collapsed)) .hn-release-edge-nav {
+        inset: clamp(64px, calc(100dvh - 330px - env(safe-area-inset-bottom, 0px)), 60dvh) 32px auto;
+    }
+}
+
 /* ---- bottom player ---- */
 .hn-player {
     position: fixed;

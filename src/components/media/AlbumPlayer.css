@@ -1,6 +1,13 @@
-/* Native React album player — frosted light panel, cover left, full-width playlist, control bar. */
+/* One frosted surface, with specular highlights on the rim and the controls. */
 
 .ap {
+    --ap-accent: #ccff00;
+    --ap-ink: #16201b;
+    --ap-radius: 28px;
+    --ap-padding: 12px;
+    --ap-inner-radius: calc(var(--ap-radius) - var(--ap-padding) - 1px);
+    --ap-cover-size: 112px;
+    --ap-control-gap: 7px;
     position: fixed;
     left: 50%;
     bottom: 28px;
@@ -8,18 +15,40 @@
     z-index: 6;
     width: min(560px, 92vw);
     box-sizing: border-box;
-    padding: 12px;
+    padding: var(--ap-padding);
     display: flex;
     flex-direction: column;
-    gap: 0;
-    border-radius: 20px;
-    background: rgba(226, 226, 226, 0.6);
-    backdrop-filter: blur(20px) saturate(1.1);
-    -webkit-backdrop-filter: blur(20px) saturate(1.1);
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
-    --ap-accent: #ccff00;
+    border: 1px solid transparent;
+    border-radius: var(--ap-radius);
+    background-color: #eef1ee;
+    background-image:
+        radial-gradient(ellipse at 12% 0%, rgb(255 255 255 / .64), transparent 60%),
+        linear-gradient(142deg, rgb(255 255 255 / .32), transparent 45%, rgb(223 240 226 / .16) 72%, rgb(255 255 255 / .40));
+    box-shadow:
+        inset 0 1px 1px rgb(255 255 255 / .96),
+        inset 1px 0 1px rgb(255 255 255 / .57),
+        inset 0 -1px 2px rgb(255 255 255 / .5),
+        0 0 0 1px rgb(22 32 27 / .08),
+        0 10px 28px -10px rgb(22 32 27 / .38),
+        0 20px 56px -24px rgb(0 0 0 / .32);
+    color: var(--ap-ink);
     font-family: inherit;
-    transition: padding 0.34s cubic-bezier(0.32, 0.72, 0, 1), border-radius 0.34s ease;
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .ap {
+        background-color: rgb(235 242 237 / .58);
+        backdrop-filter: blur(14px) saturate(1.28);
+        -webkit-backdrop-filter: blur(14px) saturate(1.28);
+    }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    .ap {
+        background-color: #eef1ee;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
 }
 
 /* ---- top: cover + playlist ---- */
@@ -27,7 +56,7 @@
     display: grid;
     grid-template-rows: 1fr;
     opacity: 1;
-    transition: grid-template-rows 0.38s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.22s ease;
+    transition: opacity 150ms ease-out;
 }
 
 .ap-expandable-inner {
@@ -42,16 +71,19 @@
 
 .ap-top {
     display: flex;
-    align-items: stretch;
-    gap: 10px;
+    align-items: center;
+    gap: 12px;
 }
 
 .ap-cover {
     flex: 0 0 auto;
-    width: 110px;
-    border-radius: 12px;
+    align-self: center;
+    inline-size: var(--ap-cover-size);
+    block-size: var(--ap-cover-size);
+    aspect-ratio: 1;
+    border-radius: var(--ap-inner-radius);
     overflow: hidden;
-    background: rgba(255, 255, 255, 0.3);
+    background: rgb(255 255 255 / .32);
 }
 .ap-cover img {
     width: 100%;
@@ -59,6 +91,9 @@
     object-fit: contain;
     object-position: center;
     display: block;
+    border-radius: inherit;
+    outline: 1px solid rgb(0 0 0 / .1);
+    outline-offset: -1px;
 }
 
 .ap-list {
@@ -67,11 +102,12 @@
     list-style: none;
     margin: 0;
     padding: 0;
-    border-radius: 12px;
+    border-radius: var(--ap-inner-radius);
     overflow-x: hidden;
     overflow-y: auto;
-    max-height: 160px;
-    background: rgba(255, 255, 255, 0.32);
+    max-height: min(176px, 31vh);
+    overscroll-behavior: contain;
+    background: rgb(255 255 255 / .32);
     scrollbar-width: thin;
     scrollbar-color: rgba(0, 0, 0, 0.18) transparent;
 }
@@ -90,25 +126,25 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 11px 16px;
+    min-height: 39px;
+    padding: 8px 13px;
     font-size: 14px;
-    color: #3a3a3a;
+    color: var(--ap-ink);
     cursor: pointer;
-    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
-    transition: background 0.18s ease, color 0.18s ease;
+    border-bottom: 1px solid rgb(22 32 27 / .11);
+    transition: background-color 100ms ease-out;
     user-select: none;
 }
 .ap-list > li:last-child .ap-row { border-bottom: none; }
+.ap-row, .ap-btn { -webkit-tap-highlight-color: transparent; }
 .ap-row:focus-visible, .ap-seek:focus-visible, .ap-btn:focus-visible { outline: 2px solid #171717; outline-offset: -3px; }
 .ap-expandable[inert] { pointer-events: none; }
-.ap-row:hover { background: rgba(255, 255, 255, 0.5); }
-
 .ap-row.active {
-    background: var(--ap-accent);
-    color: #0a0a0a;
-    font-weight: 600;
+    background-color: rgb(213 255 59 / .85);
+    background-image: linear-gradient(105deg, rgb(255 255 255 / .34), transparent 68%);
+    box-shadow: inset 3px 0 #344710;
+    font-weight: 650;
 }
-.ap-row.active:hover { background: var(--ap-accent); }
 
 .ap-row-title {
     flex: 1 1 auto;
@@ -121,26 +157,37 @@
 /* tiny equalizer on the playing row */
 .ap-eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; flex: 0 0 auto; }
 .ap-eq i {
-    width: 2.5px; height: 100%;
-    background: #0a0a0a; border-radius: 1px;
+    width: 2.5px;
+    height: 72%;
+    background: currentColor;
+    border-radius: 1px;
     transform-origin: bottom;
-    animation: ap-eq 0.9s ease-in-out infinite;
 }
-.ap-eq i:nth-child(2) { animation-delay: 0.3s; }
-.ap-eq i:nth-child(3) { animation-delay: 0.6s; }
+.ap-eq i:nth-child(2) { height: 100%; }
+.ap-eq i:nth-child(3) { height: 54%; }
 @keyframes ap-eq { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
 
 /* ---- seek bar ---- */
+.ap-timeline {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    margin-top: 7px;
+}
 .ap-seek {
-    padding: 6px 2px;
-    margin-top: 10px;
+    display: grid;
+    align-items: center;
+    min-height: 30px;
+    border-radius: 10px;
     cursor: pointer;
 }
 .ap-seek-track {
     position: relative;
     height: 6px;
     border-radius: 3px;
-    background: rgba(0, 0, 0, 0.16);
+    background: rgb(22 32 27 / .28);
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / .12);
 }
 .ap-seek-fill {
     position: absolute;
@@ -151,7 +198,10 @@
 .ap-seek-handle {
     position: absolute;
     top: 50%;
-    width: 12px; height: 12px;
+    width: 12px;
+    height: 12px;
+    box-sizing: border-box;
+    border: 1px solid rgb(22 32 27 / .6);
     border-radius: 50%;
     background: var(--ap-accent);
     transform: translate(-50%, -50%);
@@ -163,47 +213,57 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
-    margin-top: 10px;
+    gap: var(--ap-control-gap);
+    margin-top: 2px;
+}
+.ap-utilities {
+    display: flex;
+    align-items: center;
+    gap: var(--ap-control-gap);
+    margin-inline-start: auto;
 }
 .ap-btn {
+    --ap-button-tint: rgb(255 255 255 / .48);
+    --ap-button-hover: rgb(255 255 255 / .75);
     flex: 0 0 auto;
-    width: 40px; height: 40px;
-    border: none;
+    width: 44px;
+    height: 44px;
+    border: 1px solid transparent;
     border-radius: 50%;
-    background: rgba(0, 0, 0, 0.3);
-    color: #fff;
+    background-color: var(--ap-button-tint);
+    background-image: linear-gradient(157deg, rgb(255 255 255 / .38), transparent 62%);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .7), 0 0 0 1px rgb(22 32 27 / .13), 0 2px 5px rgb(22 32 27 / .09);
+    color: var(--ap-ink);
     display: flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
     padding: 0;
-    transition: background 0.18s ease, transform 0.18s ease, opacity 0.18s ease;
+    transition: background-color 150ms ease-out;
 }
-.ap-btn:hover:not(:disabled) { background: rgba(0, 0, 0, 0.45); transform: scale(1.06); }
-.ap-btn:disabled { opacity: 0.35; cursor: not-allowed; }
-.ap-play { width: 46px; height: 46px; }
-
-/* smaller icon buttons (burger + collapse) */
-.ap-btn--sm {
-    width: 34px;
-    height: 34px;
-    background: rgba(0, 0, 0, 0.18);
+.ap-btn:disabled { opacity: .44; cursor: not-allowed; }
+.ap-btn:not(:disabled):active { background-color: var(--ap-button-hover); }
+.ap-play {
+    width: 48px;
+    height: 48px;
 }
-.ap-btn--sm:hover:not(:disabled) { background: rgba(0, 0, 0, 0.3); }
-
-/* active state for burger when release list is open */
+.ap-play,
 .ap-btn--active {
-    background: var(--ap-accent) !important;
-    color: #0a0a0a !important;
+    --ap-button-tint: var(--ap-accent);
+    --ap-button-hover: #dcff58;
 }
-.ap-btn--active:hover:not(:disabled) { background: var(--ap-accent) !important; }
+.ap-play--paused svg { transform: translateX(2px); }
+
+@media (hover: hover) {
+    .ap-row:not(.active):hover { background-color: rgb(255 255 255 / .55); }
+    .ap-btn:not(:disabled):hover { background-color: var(--ap-button-hover); }
+}
 
 .ap-time {
-    margin-left: auto;
+    padding-inline-end: 2px;
     font-size: 12px;
     font-variant-numeric: tabular-nums;
-    color: #444;
+    color: var(--ap-ink);
     white-space: nowrap;
 }
 
@@ -212,7 +272,7 @@
     display: grid;
     grid-template-rows: 0fr;
     opacity: 0;
-    transition: grid-template-rows 0.32s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.2s ease;
+    transition: opacity 150ms ease-out;
 }
 
 .ap-mini-wrap > * {
@@ -238,16 +298,46 @@
     white-space: nowrap;
     font-size: 13px;
     font-weight: 600;
-    color: #3a3a3a;
+    color: var(--ap-ink);
     padding-left: 4px;
 }
 
 /* ---- mobile ---- */
 @media (max-width: 640px) {
     .ap {
-        width: calc(100vw - 20px);
+        --ap-padding: 10px;
+        --ap-cover-size: clamp(78px, 24vw, 102px);
+        --ap-control-gap: 5px;
+        width: min(480px, calc(100vw - 18px));
         bottom: calc(14px + env(safe-area-inset-bottom, 0px));
     }
-    .ap-cover { width: 80px; }
-    .ap-row { padding: 10px 14px; font-size: 13px; }
+    .ap-top { gap: 9px; }
+    .ap-row { min-height: 37px; padding: 8px 10px; font-size: 13px; }
+}
+
+@media (max-width: 370px) {
+    .ap { --ap-control-gap: 3px; }
+    .ap-play { width: 44px; height: 44px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .ap-expandable, .ap-mini-wrap {
+        transition: grid-template-rows 330ms cubic-bezier(.2, 0, 0, 1), opacity 150ms ease-out;
+    }
+    .ap-btn { transition: background-color 150ms ease-out, transform 150ms ease-out; }
+    .ap-btn:not(:disabled):active { transform: scale(.96); }
+    .ap-eq i { animation: ap-eq .9s ease-in-out infinite; }
+    .ap-eq i:nth-child(2) { animation-delay: .3s; }
+    .ap-eq i:nth-child(3) { animation-delay: .6s; }
+}
+
+@media (forced-colors: active) {
+    .ap, .ap-btn { border-color: ButtonText; }
+    .ap-row.active, .ap-btn--active {
+        background: Highlight;
+        color: HighlightText;
+    }
+    .ap-seek-track { background: GrayText; }
+    .ap-seek-fill, .ap-seek-handle { background: Highlight; }
+    .ap-row:focus-visible, .ap-seek:focus-visible, .ap-btn:focus-visible { outline-color: Highlight; }
 }
