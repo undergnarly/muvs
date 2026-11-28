@@ -1,5 +1,10 @@
 # State
 
+2026-11-28 08-08: Reels Studio places both captions on the circular waveform
+itself, with readable bottom lettering and a continuous line between glyphs.
+Preview/export share the same geometry; prior straight-inside mode remains.
+See 08-08-SUMMARY.
+
 2026-11-28 08-07: an unlisted Reels Studio at /reels builds circular,
 pitch-locked waveform overlays from local audio. Portrait 1080×1920,
 editable captions/site and local fonts, rotation/trim/placement, chroma
