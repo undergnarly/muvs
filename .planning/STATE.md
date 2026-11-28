@@ -1,5 +1,12 @@
 # State
 
+2026-11-28 08-04: Veiled now uses a compact smoky Liquid Glass player with the
+owner's optical preset and square artwork. The waveform opens tracks; the
+left hamburger opens releases and updates the URL on selection. The redundant
+artist billboard was removed from Music. Build, focused, and phone-width checks
+pass, with the unchanged Windows Dubplates temp-file test exception documented
+in 08-04-SUMMARY. No media, CMS or platform changes in this step.
+
 2026-11-28 08-03: Veiled's public page now streams the four confirmed masters as
 192 kb/s CBR stereo MP3 in order: Shanti Koto, Veiled, Oud 2810, Javanese Dub.
 Square release artwork is separate from the original 3D scene. Gallery video
