@@ -1,0 +1,5 @@
+Mediabunny 1.66.5 — Copyright Vanilagy.
+The Reels waveform studio includes the unmodified Mediabunny library.
+Mozilla Public License 2.0: https://www.mozilla.org/MPL/2.0/
+Corresponding source: https://github.com/Vanilagy/mediabunny/tree/v1.66.5
+Published package: https://www.npmjs.com/package/mediabunny/v/1.66.5

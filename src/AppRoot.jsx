@@ -35,6 +35,7 @@ const MeditationProjectPage = React.lazy(() => import('./components/projects/Med
 const ProjectsHubPage = React.lazy(() => import('./components/projects/ProjectsHubPage'));
 const DubplatesPage = React.lazy(() => import('./components/pages/DubplatesPage'));
 const DubplatesManager = React.lazy(() => import('./components/admin/DubplatesManager'));
+const ReelsPage = React.lazy(() => import('./components/pages/ReelsPage'));
 
 import TopBlur from './components/layout/TopBlur';
 import PageGradient from './components/layout/PageGradient';
@@ -120,16 +121,17 @@ function AppRoot() {
         isLoaded, siteSettingsReady, homeEntry: siteSettings?.homeEntry, releases });
     const filmPath = normalizeSceneFilmPath(location.pathname);
     const filmPrivate = /^\/(?:admin|login)(?:\/|$)/.test(filmPath);
+    const reelsTool = filmPath === '/reels';
     const previousFilmPath = React.useRef(filmPath);
     const [startupFailed, setStartupFailed] = React.useState(false);
 
     React.useEffect(() => {
         const changed = previousFilmPath.current !== filmPath;
         previousFilmPath.current = filmPath;
-        if (changed && !document.getElementById('splash-screen') && !filmPrivate) {
+        if (changed && !document.getElementById('splash-screen') && !filmPrivate && !reelsTool) {
             dispatchFilmTransition();
         }
-    }, [filmPath, filmPrivate]);
+    }, [filmPath, filmPrivate, reelsTool]);
 
     React.useEffect(() => {
         window.dispatchEvent(new Event('muvs:app-mounted'));
@@ -229,7 +231,7 @@ function AppRoot() {
         release.active !== false
         && normalizeReleaseSlug(release.slug || release.title) === currentPathSlug
     ));
-    const hideOverlays = scene3DPaths.includes(filmPath) || isReleasePermalink || filmPath.startsWith('/dubplates');
+    const hideOverlays = scene3DPaths.includes(filmPath) || isReleasePermalink || filmPath.startsWith('/dubplates') || reelsTool;
     const hideTopBlur = hideOverlays || filmPath.startsWith('/projects');
     const filmInScene = isSceneFilmRoute(location.pathname, releases || []);
 
@@ -238,11 +240,12 @@ function AppRoot() {
     return (
         <>
             <PublicSeo data={{ releases, mixes, projects, news, about, siteSettings }} ready={siteSettingsReady} />
-            {!filmInScene && !filmPrivate && !filmPath.startsWith('/dubplates') && <FilmLeakOverlay routeKey={filmPath} settings={siteSettings?.visualEffects} />}
+            {!filmInScene && !filmPrivate && !reelsTool && !filmPath.startsWith('/dubplates') && <FilmLeakOverlay routeKey={filmPath} settings={siteSettings?.visualEffects} />}
             {!hideTopBlur && <TopBlur />}
             {!hideOverlays && <PageGradient />}
             <MenuSceneBoundary onFailure={() => setStartupFailed(true)}><Routes>
                 <Route path="/dubplates" element={<Suspense fallback={<LoadingFallback />}><DubplatesPage /></Suspense>} />
+                <Route path="/reels" element={<Suspense fallback={<LoadingFallback />}><ReelsPage /></Suspense>} />
                 <Route path={ROUTES.HOME} element={homeEntry.pending ? null : homeEntry.target
                     ? <Navigate replace to={homeEntry.target} /> : <Suspense fallback={null}><HomeNewPage /></Suspense>} />
                 <Route path={ROUTES.MUSIC} element={<MusicNewPage />} />
@@ -299,7 +302,7 @@ function AppRoot() {
                 <Route path="/:releaseSlug" element={<ReleasePermalinkRoute />} />
                 <Route path="*" element={<NotFoundPage />} />
             </Routes></MenuSceneBoundary>
-            <AlbumPlayer releases={releases} disabled={filmPrivate} />
+            <AlbumPlayer releases={releases} disabled={filmPrivate || reelsTool} />
         </>
     );
 }

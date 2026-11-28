@@ -1,10 +1,26 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { readdirSync } from 'node:fs'
 import { loaderPaintedStartupPreloads } from './scripts/startup-preloads.mjs'
+
+const reelsFonts = {
+  name: 'reels-site-fonts',
+  resolveId(id) { if (id === 'virtual:reels-fonts') return '\0virtual:reels-fonts' },
+  load(id) {
+    if (id !== '\0virtual:reels-fonts') return
+    const fonts = readdirSync(new URL('./public/fonts/', import.meta.url), { withFileTypes: true })
+      .filter(entry => entry.isFile() && /\.(ttf|otf|woff2?)$/i.test(entry.name))
+      .map(({ name }) => ({
+        label: name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2'),
+        url: '/fonts/' + encodeURIComponent(name),
+      }))
+    return 'export default ' + JSON.stringify(fonts)
+  },
+}
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), loaderPaintedStartupPreloads(), {
+  plugins: [react(), reelsFonts, loaderPaintedStartupPreloads(), {
     name: 'dubplates-noindex-document',
     enforce: 'post',
     generateBundle(_, bundle) {
