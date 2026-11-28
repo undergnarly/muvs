@@ -1,5 +1,8 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { keyboardSeek } from '../../utils/playerSeek';
+import { AlbumGlassRefraction } from './AlbumGlassRefraction';
+import { useAlbumGlassRefraction } from './useAlbumGlassRefraction';
+import { albumGlassStyle } from '../../utils/albumGlassOptics';
 import './AlbumPlayer.css';
 import { useSiteLanguage } from '../../utils/useSiteLanguage';
 
@@ -51,6 +54,7 @@ const BurgerIcon = () => (
 const AlbumPlayer = ({ release, releases = [], currentReleaseIndex = 0, onReleaseSelect, compact = false, suspendPlayback = false }) => {
     const ru = useSiteLanguage() === 'ru';
     const audioRef = useRef(null);
+    const panelRef = useRef(null);
     const playOnLoadRef = useRef(false);
     const expandableRef = useRef(null);
     const collapseRef = useRef(null);
@@ -82,6 +86,7 @@ const AlbumPlayer = ({ release, releases = [], currentReleaseIndex = 0, onReleas
     }, [suspendPlayback]);
 
     const count = tracks.length;
+    const optics = useAlbumGlassRefraction(panelRef, count > 0);
     const track = count ? tracks[Math.min(index, count - 1)] : null;
     const url = getTrackUrl(track);
 
@@ -271,7 +276,10 @@ const AlbumPlayer = ({ release, releases = [], currentReleaseIndex = 0, onReleas
     );
 
     return (
-        <div className={`ap${collapsed ? ' ap--collapsed' : ''}`}>
+        <div ref={panelRef}
+            className={`ap${collapsed ? ' ap--collapsed' : ''}${optics ? ' ap--refractive' : ''}`}
+            style={optics ? { ...albumGlassStyle, '--ap-glass-filter': `url("#${optics.id}")` } : albumGlassStyle}>
+            {optics && <AlbumGlassRefraction map={optics} />}
             <div ref={expandableRef} id={detailsId} className="ap-expandable" aria-hidden={collapsed} inert={collapsed}>
                 <div className="ap-expandable-inner">
                     <div className="ap-top">
