@@ -1,5 +1,9 @@
 # State
 
+2026-11-28 08-09: Reels Studio now cuts the waveform around the entire
+upper/lower caption, each fixed to a nominal circle unless rotation is
+enabled. Zoom reaches 200% without losing wave motion. See 08-09-SUMMARY.
+
 2026-11-28 08-08: Reels Studio places both captions on the circular waveform
 itself, with readable bottom lettering and a continuous line between glyphs.
 Preview/export share the same geometry; prior straight-inside mode remains.
