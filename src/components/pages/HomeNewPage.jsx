@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
@@ -20,7 +20,7 @@ import { scenePublicPath } from '../../utils/scenePublicPath';
 import { sampleSceneCameraStops as sampleStops } from '../../utils/sceneCameraStops';
 import { phoneTextFitScale } from '../../utils/phoneTextFit';
 import { observeAtmosphereMotion } from '../../utils/atmosphere';
-import AlbumPlayer from '../media/AlbumPlayer';
+import { albumSession, claimAudioFocus, onAudioFocus } from '../../audio/albumSession';
 import ReleaseGalleryVideo from '../media/ReleaseGalleryVideo';
 import { releaseGalleryItems } from '../../utils/releaseGalleryMedia';
 import MenuSound from '../media/MenuSound';
@@ -499,12 +499,13 @@ const useReleaseSwitcher = (count, onSwitch, { enabled = true, visualEffectsRef 
         epsilon: .001,
     }), [current, visualEffectsRef]);
 
+    const select = useCallback((index) => setIndex(index, true), [setIndex]);
     return {
         offsetRef,
         current,
         prev: () => setIndex(indexRef.current - 1, true),
         next: () => setIndex(indexRef.current + 1, true),
-        select: (index) => setIndex(index, true),
+        select,
         goTo: setIndex,
         jumpTo,
     };
@@ -2571,6 +2572,23 @@ export const Scene3DShell = ({
     const jumpSectionItem = releaseSwitcher.jumpTo;
     const currentRelease = effectiveItems[Math.min(releaseSwitcher.current, effectiveItems.length - 1)];
     const [galleryVideo, setGalleryVideo] = useState(null);
+    const albumRetained = useSyncExternalStore(albumSession.subscribe, albumSession.retained);
+    const albumRelease = cfgReady && sectionControls && !activeSection.simple && activeKey === 'music' ? currentRelease : null;
+    const selectAlbumRelease = releaseSwitcher.select;
+    useLayoutEffect(() => {
+        if (albumRelease) return albumSession.show({ release: albumRelease, releases: effectiveItems, select: selectAlbumRelease });
+    }, [albumRelease, effectiveItems, selectAlbumRelease]);
+    useEffect(() => onAudioFocus((source) => {
+        if (source !== 'mix') setMixPlaying(false);
+    }), []);
+    const openGalleryVideo = useCallback((clip) => {
+        claimAudioFocus('gallery');
+        setGalleryVideo(clip);
+    }, []);
+    const toggleMixPlayback = () => {
+        if (!mixPlaying) claimAudioFocus('mix');
+        setMixPlaying(!mixPlaying);
+    };
     const selectStop = useCallback((index, immediate = false, minOverride = null) => {
         const floor = minOverride ?? (hub ? sectionEntryStop : 0);
         const next = Math.max(floor, Math.min(activeStopCount - 1, index));
@@ -2967,7 +2985,7 @@ export const Scene3DShell = ({
     return (
         <div className="home-new-page" style={{ '--menu-caption-color': visualEffects.menuCaptions.color }}>
             <FilmLeakOverlay routeKey={filmLocation.pathname} settings={visualEffects} />
-            {hub && <MenuSound active={hubPhase === 'menu'} section={HUB_ITEMS[ringIndex].key} playerActive={sectionControls || mixPlaying} />}
+            {hub && <MenuSound active={hubPhase === 'menu'} section={HUB_ITEMS[ringIndex].key} playerActive={sectionControls || mixPlaying || albumRetained} />}
             {(hub || effectiveItems.length > 0) && (
                 <div className="home-new-canvas">
                     <Canvas
@@ -2994,7 +3012,7 @@ export const Scene3DShell = ({
                             releaseOffsetRef={releaseSwitcher.offsetRef}
                             floorTextZ={cfg.floorTextZ}
                             photoZ={cfg.photoZ}
-                            onOpenGalleryVideo={sectionControls && currentIndex > 0 ? setGalleryVideo : undefined}
+                            onOpenGalleryVideo={sectionControls && currentIndex > 0 ? openGalleryVideo : undefined}
                             ru={ru}
                             billboard={cfg.billboard}
                             stack={cfg.stack}
@@ -3111,7 +3129,7 @@ export const Scene3DShell = ({
                     currentIndex={mixIndex}
                     onIndex={selectMix}
                     playing={mixPlaying}
-                    onTogglePlay={() => setMixPlaying((p) => !p)}
+                    onTogglePlay={toggleMixPlayback}
                 />
             ) : sectionControls && activeSection.bottomAction ? (
                 <BottomAction
@@ -3125,15 +3143,7 @@ export const Scene3DShell = ({
                     canNext={releaseSwitcher.current < effectiveItems.length - 1}
                     light={activeKey === 'code' || activeKey === 'radio'}
                 />
-            ) : (!activeSection.simple && currentRelease && sectionControls && (
-                <AlbumPlayer
-                    release={currentRelease}
-                    releases={effectiveItems}
-                    currentReleaseIndex={releaseSwitcher.current}
-                    onReleaseSelect={releaseSwitcher.select}
-                    suspendPlayback={Boolean(galleryVideo)}
-                />
-            ))}
+            ) : null}
 
             {galleryVideo && (
                 <ReleaseGalleryVideo clip={galleryVideo} ru={ru} onClose={() => setGalleryVideo(null)} />

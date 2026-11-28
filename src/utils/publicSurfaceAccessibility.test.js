@@ -70,8 +70,10 @@ test('the album player has keyboard seeking, native row buttons and labelled dis
     assert.match(source, /aria-valuetext=/);
     assert.match(source, /aria-expanded=\{drawer === kind\}/);
     assert.match(source, /aria-controls=\{detailsId\}/);
-    assert.match(source, /hidden=\{!drawer\}/);
+    assert.match(source, /hidden=\{!drawer \|\| mini\}/);
     assert.match(source, /event.key === 'Escape'/);
     assert.doesNotMatch(source, /role="listbox"|role="option"/);
     assert.match(source, /<button\s+type="button"\s+className="ap-row"/);
+    assert.match(source, /'Open player'\} aria-expanded="false" aria-controls=\{panelId\}/);
+    assert.match(source, /'Minimize player'\} aria-expanded="true" aria-controls=\{panelId\}/);
 });

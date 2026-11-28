@@ -62,14 +62,15 @@ test('header navigation and optional admin caption reuse curated radio records w
     assert.match(settings, /const nextSettings = \{ \.\.\.siteSettings, \.\.\.siteFormData \}/);
 });
 
-test('Radio uses its own one-stop scene, a genuinely disabled future Play and no accidental album player', () => {
+test('Radio uses its own one-stop scene and cannot start an album transport of its own', () => {
     const scene = readFileSync(new URL('../components/pages/HomeNewPage.jsx', import.meta.url), 'utf8');
     assert.match(scene, /export const RadioHubPage = \(\) => <HubSectionPage initialKey="radio"/);
     assert.match(scene, /activeStopCount = hub && activeKey === 'radio' \? 1/);
     assert.match(scene, /radio: \{\s*items: RADIO_STATIONS,\s*simple: true,\s*tvMixes: null/);
     assert.match(scene, /bottomAction: \{ label: ru \? 'СКОРО' : 'COMING SOON', disabled: true \}/);
     assert.match(scene, /className="hn-action-pill" onClick=\{onClick\} disabled=\{disabled\}/);
-    assert.match(scene, /!activeSection\.simple && currentRelease && sectionControls/);
+    assert.match(scene, /albumRelease = cfgReady && sectionControls && !activeSection\.simple && activeKey === 'music' \? currentRelease : null/);
+    assert.doesNotMatch(scene, /<AlbumPlayer\b/);
     assert.match(scene, /cfgContext === 'radio' \? hydrateCfg\(DEFAULT_RADIO_CFG, stopCount\)/);
     assert.match(scene, /role="status">\{status\}/);
     assert.match(scene, /<WorldDust hubStateRef=\{hub\?\.stateRef\}/);

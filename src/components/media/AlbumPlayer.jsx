@@ -1,4 +1,8 @@
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { albumSession, claimAudioFocus, onAudioFocus } from '../../audio/albumSession';
+import { createAlbumTransport, getTrackUrl } from '../../audio/albumTransport';
+import AlbumPitchWave from './AlbumPitchWave';
 import { keyboardSeek } from '../../utils/playerSeek';
 import { AlbumGlassRefraction } from './AlbumGlassRefraction';
 import { useAlbumGlassRefraction } from './useAlbumGlassRefraction';
@@ -6,7 +10,6 @@ import { albumGlassStyle } from '../../utils/albumGlassOptics';
 import './AlbumPlayer.css';
 import { useSiteLanguage } from '../../utils/useSiteLanguage';
 
-const getTrackUrl = (t) => t?.audioFile || t?.audioUrl || t?.audio || t?.url || '';
 const getTrackTitle = (t, i) => t?.title || `TRACK ${String(i + 1).padStart(2, '0')}`;
 
 const fmt = (s) => {
@@ -51,167 +54,80 @@ const CloseIcon = () => (
     </svg>
 );
 
-const AlbumPlayer = ({ release, releases = [], currentReleaseIndex = 0, onReleaseSelect, suspendPlayback = false }) => {
+const AlbumPlayer = ({ releases = [], disabled = false }) => {
     const ru = useSiteLanguage() === 'ru';
-    const audioRef = useRef(null);
+    const navigate = useNavigate();
+    const location = useLocation();
+    const [transport] = useState(() => createAlbumTransport({ acquireFocus: () => claimAudioFocus('album') }));
+    const { scene, revision } = useSyncExternalStore(albumSession.subscribe, albumSession.view);
+    const { release, tracks, index, playing, retained, current, duration, muted } =
+        useSyncExternalStore(transport.subscribe, transport.snapshot);
+
     const panelRef = useRef(null);
-    const playOnLoadRef = useRef(false);
     const wrapRef = useRef(null);
     const drawerRef = useRef(null);
     const playlistRef = useRef(null);
     const browseRef = useRef(null);
     const detailsId = `${useId()}-playlist`;
-
-    const tracks = (release?.tracks || []).filter((track) => Boolean(getTrackUrl(track)));
+    const panelId = `${detailsId}-panel`;
+    const viewKey = `${location.key}:${revision}`;
+    const [popup, setPopup] = useState(null);
+    const [drawerState, setDrawerState] = useState(null);
+    const drawer = drawerState?.key === viewKey ? drawerState.kind : null;
+    const setDrawer = (kind) => setDrawerState(kind ? { kind, key: viewKey } : null);
+    const floating = !scene && retained;
+    const mini = floating && popup !== viewKey;
+    const visible = !disabled && (scene || retained) && tracks.length > 0;
+    const count = tracks.length;
+    const track = tracks[index];
+    const url = getTrackUrl(track);
+    const progress = duration > 0 ? Math.min(1, current / duration) : 0;
     const cover = release?.albumCoverImage || release?.coverImage || release?.cover || '';
-    const releaseId = release?.id ?? release?.title ?? '';
+    const browseReleases = scene?.releases || releases.filter(item => item.active !== false).sort((a, b) => (a.order || 0) - (b.order || 0));
+    const optics = useAlbumGlassRefraction(panelRef, Boolean(visible), mini ? 'mini' : 'full');
 
-    const [index, setIndex] = useState(0);
-    const [playing, setPlaying] = useState(false);
-    const [progress, setProgress] = useState(0);
-    const [current, setCurrent] = useState(0);
-    const [duration, setDuration] = useState(0);
-    const [muted, setMuted] = useState(false);
-    const [drawer, setDrawer] = useState(null);
+    useLayoutEffect(() => {
+        transport.followScene(disabled ? null : scene?.release ?? null);
+        if (disabled) transport.dismiss();
+    }, [transport, disabled, scene]);
+    useLayoutEffect(() => {
+        albumSession.setRetained(retained && !disabled);
+        return () => albumSession.setRetained(false);
+    }, [retained, disabled]);
+
+    useEffect(() => onAudioFocus(source => {
+        if (source !== 'album') transport.pause();
+    }), [transport]);
+    useEffect(() => () => transport.dispose(), [transport]);
 
     useEffect(() => {
         if (!drawer) return undefined;
         (drawerRef.current?.querySelector('[aria-current="true"]') || drawerRef.current?.querySelector('button'))?.focus();
         const onOutside = (event) => {
-            if (!wrapRef.current?.contains(event.target)) setDrawer(null);
+            if (!wrapRef.current?.contains(event.target)) setDrawerState(null);
         };
         document.addEventListener('pointerdown', onOutside);
         return () => document.removeEventListener('pointerdown', onOutside);
     }, [drawer]);
 
-    useEffect(() => {
-        if (!suspendPlayback) return;
-        playOnLoadRef.current = false;
-        audioRef.current?.pause();
-    }, [suspendPlayback]);
-
-    const count = tracks.length;
-    const optics = useAlbumGlassRefraction(panelRef, count > 0);
-    const track = count ? tracks[Math.min(index, count - 1)] : null;
-    const url = getTrackUrl(track);
-
-    useEffect(() => {
-        if (typeof window === 'undefined') return undefined;
-        const a = new Audio();
-        a.preload = 'metadata';
-        audioRef.current = a;
-        return () => { try { a.pause(); a.src = ''; } catch { /* ignore */ } };
-    }, []);
-
-    useEffect(() => {
-        playOnLoadRef.current = false;
-        setIndex(0);
-        setPlaying(false);
-        setProgress(0);
-        setCurrent(0);
-        setDuration(0);
-        setDrawer(null);
-    }, [releaseId]);
-
-    useEffect(() => {
-        const a = audioRef.current;
-        if (!a) return undefined;
-        const onTime = () => {
-            setCurrent(a.currentTime);
-            setProgress(a.duration > 0 ? a.currentTime / a.duration : 0);
-        };
-        const onMeta = () => setDuration(a.duration || 0);
-        const onPlay = () => setPlaying(true);
-        const onPause = () => setPlaying(false);
-        const onEnd = () => {
-            if (count > 1) { playOnLoadRef.current = true; setIndex((i) => (i + 1) % count); }
-            else { setPlaying(false); }
-        };
-        a.addEventListener('timeupdate', onTime);
-        a.addEventListener('loadedmetadata', onMeta);
-        a.addEventListener('play', onPlay);
-        a.addEventListener('pause', onPause);
-        a.addEventListener('ended', onEnd);
-        return () => {
-            a.removeEventListener('timeupdate', onTime);
-            a.removeEventListener('loadedmetadata', onMeta);
-            a.removeEventListener('play', onPlay);
-            a.removeEventListener('pause', onPause);
-            a.removeEventListener('ended', onEnd);
-        };
-    }, [count]);
-
-    useEffect(() => {
-        const a = audioRef.current;
-        if (!a) return;
-        setProgress(0);
-        setCurrent(0);
-        setDuration(0);
-        if (!url) { try { a.pause(); a.removeAttribute('src'); a.load(); } catch { /* ignore */ } return; }
-        try {
-            a.src = url;
-            a.load();
-            if (playOnLoadRef.current) {
-                playOnLoadRef.current = false;
-                a.play().catch(() => setPlaying(false));
-            }
-        } catch { /* ignore */ }
-    }, [url]);
-
-    const toggle = useCallback(() => {
-        const a = audioRef.current;
-        if (!a || !url) return;
-        if (a.paused) a.play().catch(() => setPlaying(false));
-        else a.pause();
-    }, [url]);
-
-    const next = useCallback(() => {
-        if (count < 2) return;
-        playOnLoadRef.current = !audioRef.current?.paused;
-        setIndex((i) => (i + 1) % count);
-    }, [count]);
-
-    const prev = useCallback(() => {
-        if (count < 2) return;
-        playOnLoadRef.current = !audioRef.current?.paused;
-        setIndex((i) => (i - 1 + count) % count);
-    }, [count]);
-
-    const playIndex = useCallback((i) => {
-        if (i === index) { toggle(); return; }
-        playOnLoadRef.current = true;
-        setIndex(i);
-    }, [index, toggle]);
-
-    const seek = useCallback((e) => {
-        const a = audioRef.current;
-        if (!a || !Number.isFinite(a.duration) || a.duration <= 0) return;
-        const rect = e.currentTarget.getBoundingClientRect();
-        const rel = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-        a.currentTime = rel * a.duration;
-        setProgress(rel);
-        setCurrent(a.currentTime);
-        e.currentTarget.focus({ preventScroll: true });
-    }, []);
-
-    const seekKey = useCallback((event) => {
-        const a = audioRef.current;
-        if (!a) return;
-        const position = keyboardSeek(event.key, a.duration > 0 ? a.currentTime / a.duration : 0, a.duration);
+    const seek = (event) => {
+        const rect = event.currentTarget.getBoundingClientRect();
+        transport.seek((event.clientX - rect.left) / rect.width);
+        event.currentTarget.focus({ preventScroll: true });
+    };
+    const seekKey = (event) => {
+        const position = keyboardSeek(event.key, progress, duration);
         if (position === null) return;
         event.preventDefault();
         event.stopPropagation();
-        a.currentTime = position * a.duration;
-        setProgress(position);
-        setCurrent(a.currentTime);
-    }, []);
+        transport.seek(position);
+    };
 
-    const toggleMute = useCallback(() => {
-        const a = audioRef.current;
-        if (!a) return;
-        a.muted = !a.muted;
-        setMuted(a.muted);
-    }, []);
+    const popPlayer = (open) => {
+        setPopup(open ? viewKey : null);
+        setDrawer(null);
+        requestAnimationFrame(() => wrapRef.current?.querySelector(open ? '.ap-play' : '.ap-speaker')?.focus({ preventScroll: true }));
+    };
 
     const closeDrawer = () => {
         setDrawer(null);
@@ -222,7 +138,17 @@ const AlbumPlayer = ({ release, releases = [], currentReleaseIndex = 0, onReleas
         else setDrawer(kind);
     };
 
-    if (!count) return null;
+    if (!visible) return null;
+
+    const chooseRelease = (item, i) => {
+        closeDrawer();
+        transport.chooseRelease(item);
+        if (scene) scene.select(i);
+        else {
+            const slug = String(item.slug || item.title || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+            if (slug) navigate(`/${slug}`);
+        }
+    };
 
     const liveTitle = getTrackTitle(track, index);
     const releaseTitle = (ru ? release?.titleRu : '') || release?.title || '';
@@ -271,17 +197,27 @@ const AlbumPlayer = ({ release, releases = [], currentReleaseIndex = 0, onReleas
     );
 
     return (
-        <div ref={wrapRef} className="ap-wrap" style={albumGlassStyle} onKeyDown={(event) => {
-            if (event.key === 'Escape' && drawer) {
+        <>
+        <AlbumPitchWave url={url} playing={playing} readTime={transport.audioTime} />
+        <div ref={wrapRef}
+            className={`ap-wrap${floating ? ' ap-wrap--floating' : ''}${mini ? ' ap-wrap--mini' : ''}`}
+            style={albumGlassStyle} onKeyDown={(event) => {
+            if (event.key === 'Escape' && (drawer || (floating && !mini))) {
                 event.preventDefault();
                 event.stopPropagation();
-                closeDrawer();
+                if (drawer) closeDrawer();
+                else popPlayer(false);
             }
         }}>
-            <div ref={panelRef}
-                className={`ap${optics ? ' ap--refractive' : ''}`}
+            <div className="ap-sheen" aria-hidden="true" />
+            <div ref={panelRef} id={panelId}
+                className={`ap${optics ? ' ap--refractive' : ''}${mini ? ' ap--mini' : ''}`}
                 style={optics ? { '--ap-glass-filter': `url("#${optics.id}")` } : undefined}>
                 {optics && <AlbumGlassRefraction map={optics} />}
+                {mini ? <button type="button" className="ap-btn ap-speaker" onClick={() => popPlayer(true)}
+                    aria-label={ru ? 'Открыть плеер' : 'Open player'} aria-expanded="false" aria-controls={panelId}>
+                    <VolIcon muted={muted || !playing} />
+                </button> : <>
                 <div className="ap-top">
                     <div className="ap-cover" aria-hidden="true">
                         {cover && <img src={cover} alt="" decoding="async" />}
@@ -290,7 +226,15 @@ const AlbumPlayer = ({ release, releases = [], currentReleaseIndex = 0, onReleas
                         <div className="ap-track-title" title={liveTitle} aria-live="polite">{liveTitle}</div>
                         <div className="ap-release-title" title={trackContext}>{trackContext}</div>
                     </div>
-                    {drawerTrigger('tracks', playlistRef, ru ? 'Треки релиза' : 'Tracklist', <PlaylistIcon />)}
+                    <div className="ap-tools">
+                        {drawerTrigger('tracks', playlistRef, ru ? 'Треки релиза' : 'Tracklist', <PlaylistIcon />)}
+                        {floating && <button type="button" className="ap-btn" onClick={() => popPlayer(false)}
+                            aria-label={ru ? 'Свернуть плеер' : 'Minimize player'} aria-expanded="true" aria-controls={panelId}>
+                            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                                <path d="m6 9 6 6 6-6" stroke="currentColor" strokeWidth="1.8" fill="none" strokeLinecap="round" />
+                            </svg>
+                        </button>}
+                    </div>
                 </div>
                 <div className="ap-timeline">
                     <span className="ap-time" aria-hidden="true">{fmt(current)}</span>
@@ -300,38 +244,44 @@ const AlbumPlayer = ({ release, releases = [], currentReleaseIndex = 0, onReleas
                 <div className="ap-controls">
                     {drawerTrigger('releases', browseRef, ru ? 'Все релизы' : 'All releases', <BurgerIcon />)}
                     <div className="ap-transport">
-                        <button type="button" className="ap-btn" onClick={prev} disabled={count < 2}
+                        <button type="button" className="ap-btn" onClick={() => transport.step(-1)} disabled={count < 2}
                             aria-label={ru ? 'Предыдущий трек' : 'Previous track'}><PrevIcon /></button>
-                        <button type="button" className={`ap-btn ap-play${playing ? '' : ' ap-play--paused'}`} onClick={toggle} disabled={!url}
+                        <button type="button" className={`ap-btn ap-play${playing ? '' : ' ap-play--paused'}`} onClick={transport.toggle} disabled={!url}
                             aria-label={playing ? (ru ? 'Пауза' : 'Pause') : (ru ? 'Воспроизвести' : 'Play')}>
                             {playing ? <PauseIcon /> : <PlayIcon />}
                         </button>
-                        <button type="button" className="ap-btn" onClick={next} disabled={count < 2}
+                        <button type="button" className="ap-btn" onClick={() => transport.step(1)} disabled={count < 2}
                             aria-label={ru ? 'Следующий трек' : 'Next track'}><NextIcon /></button>
                     </div>
-                    <button type="button" className="ap-btn ap-volume" onClick={toggleMute}
-                        aria-label={muted ? (ru ? 'Включить звук' : 'Unmute') : (ru ? 'Выключить звук' : 'Mute')}><VolIcon muted={muted} /></button>
+                    {floating && !playing ? (
+                        <button type="button" className="ap-btn" onClick={() => { setPopup(null); transport.dismiss(); }}
+                            aria-label={ru ? 'Закрыть плеер' : 'Close player'}><CloseIcon /></button>
+                    ) : (
+                        <button type="button" className="ap-btn ap-volume" onClick={transport.toggleMute}
+                            aria-label={muted ? (ru ? 'Включить звук' : 'Unmute') : (ru ? 'Выключить звук' : 'Mute')}><VolIcon muted={muted} /></button>
+                    )}
                 </div>
+                </>}
             </div>
 
-            <section ref={drawerRef} id={detailsId} className="ap-drawer" hidden={!drawer} aria-label={drawerTitle}>
-                {drawer && <>
+            <section ref={drawerRef} id={detailsId} className="ap-drawer" hidden={!drawer || mini} aria-label={drawerTitle}>
+                {drawer && !mini && <>
                     <div className="ap-drawer-top">
                         <h2>{drawerTitle}</h2>
                         <button type="button" className="ap-btn" onClick={closeDrawer}
                             aria-label={ru ? 'Закрыть список' : 'Close list'}><CloseIcon /></button>
                     </div>
                     <ul className="ap-list">
-                        {drawer === 'releases' ? releases.map((r, i) => (
+                        {drawer === 'releases' ? browseReleases.map((r, i) => (
                             <li key={r.id ?? i}>
                                 <button
                                     type="button"
                                     className="ap-row"
-                                    onClick={() => { closeDrawer(); onReleaseSelect?.(i); }}
-                                    aria-current={i === currentReleaseIndex ? 'true' : undefined}
+                                    onClick={() => chooseRelease(r, i)}
+                                    aria-current={r === release ? 'true' : undefined}
                                 >
                                     <span className="ap-row-title">{(ru ? r.titleRu : '') || r.title}</span>
-                                    {i === currentReleaseIndex && <span className="ap-row-mark" aria-hidden="true" />}
+                                    {r === release && <span className="ap-row-mark" aria-hidden="true" />}
                                 </button>
                             </li>
                         )) : tracks.map((t, i) => {
@@ -341,7 +291,7 @@ const AlbumPlayer = ({ release, releases = [], currentReleaseIndex = 0, onReleas
                                     <button
                                         type="button"
                                         className="ap-row"
-                                        onClick={() => playIndex(i)}
+                                        onClick={() => transport.pick(i)}
                                         aria-current={active ? 'true' : undefined}
                                         aria-pressed={active && playing}
                                     >
@@ -356,6 +306,7 @@ const AlbumPlayer = ({ release, releases = [], currentReleaseIndex = 0, onReleas
                 </>}
             </section>
         </div>
+        </>
     );
 };
 

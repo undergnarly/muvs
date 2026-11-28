@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { drawGlassDisplacement } from '../../utils/albumGlassOptics';
 
-export function useAlbumGlassRefraction(panelRef, hasAudio) {
+export function useAlbumGlassRefraction(panelRef, hasAudio, variant) {
     const reactId = useId();
     const id = `ap-glass-${reactId.replace(/[^a-z0-9_-]/gi, '')}`;
     const [map, setMap] = useState(null);
@@ -21,7 +21,7 @@ export function useAlbumGlassRefraction(panelRef, hasAudio) {
             const height = Math.round(panel.offsetHeight);
             const radius = parseFloat(getComputedStyle(panel).borderTopLeftRadius);
             const key = `${width}:${height}:${radius}`;
-            if (width < 100 || height < 40 || !Number.isFinite(radius) || measured === key) return;
+            if (width < 40 || height < 40 || !Number.isFinite(radius) || measured === key) return;
             const canvas = document.createElement('canvas');
             canvas.width = Math.round(width * 0.75);
             canvas.height = Math.round(height * 0.75);
@@ -29,7 +29,7 @@ export function useAlbumGlassRefraction(panelRef, hasAudio) {
             if (!ctx) return;
             drawGlassDisplacement(ctx, width, height, radius);
             measured = key;
-            setMap({ width, height, href: canvas.toDataURL('image/png') });
+            setMap({ width, height, variant, href: canvas.toDataURL('image/png') });
         };
         // No per-frame canvas capture. Rebuild the small normal map only after
         // a genuine resize or the expand/collapse animation has settled.
@@ -46,7 +46,7 @@ export function useAlbumGlassRefraction(panelRef, hasAudio) {
             observer.disconnect();
             reduced.removeEventListener('change', schedule);
         };
-    }, [panelRef, hasAudio]);
+    }, [panelRef, hasAudio, variant]);
 
-    return map ? { ...map, id } : null;
+    return map?.variant === variant ? { ...map, id } : null;
 }

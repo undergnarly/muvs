@@ -19,9 +19,9 @@ test('the flat centre and the boundary are neutral, and the left and right rims 
 });
 
 test('the material uses the owner’s playground preset', () => {
-    assert.equal(ALBUM_GLASS_PRESET.blurAmount, 0.07);
-    assert.equal(ALBUM_GLASS_PRESET.refraction, 1.3);
-    assert.equal(ALBUM_GLASS_PRESET.chromAberration, 0.115);
+    assert.equal(ALBUM_GLASS_PRESET.blurAmount, 0.04);
+    assert.equal(ALBUM_GLASS_PRESET.refraction, 1.38);
+    assert.equal(ALBUM_GLASS_PRESET.chromAberration, 0.165);
     assert.equal(albumGlassStyle['--ap-radius'], '35px');
     assert.equal(albumGlassStyle['--ap-glass-shadow-spread'], '5px');
 });

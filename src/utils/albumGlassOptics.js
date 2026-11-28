@@ -1,9 +1,9 @@
 // Veiled's material preset from the Liquid Glass playground. The SVG renderer
 // maps its unitless optical controls to CSS pixels instead of sampling WebGL.
 export const ALBUM_GLASS_PRESET = Object.freeze({
-    blurAmount: 0.07,
-    refraction: 1.3,
-    chromAberration: 0.115,
+    blurAmount: 0.04,
+    refraction: 1.38,
+    chromAberration: 0.165,
     edgeHighlight: 0.05,
     specular: 0,
     fresnel: 1.59,

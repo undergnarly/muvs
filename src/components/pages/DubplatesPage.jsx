@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownToLine, ArrowUpRight, Check, ChevronDown, Disc3, Headphones, LoaderCircle, Pause, Play, Search, SkipBack, SkipForward, SlidersHorizontal, Volume2, X } from 'lucide-react';
 import Atmosphere from '../layout/Atmosphere';
 import FilmLeakOverlay from '../layout/FilmLeakOverlay';
+import { claimAudioFocus, onAudioFocus } from '../../audio/albumSession';
 import { INITIAL_FILTERS, PRODUCTION_STAGES, filterTracks, formatTime, waveformBars, trackTags, loudnessLabel } from '../../utils/dubplates';
 import { createListeningMeter, listeningSession } from '../../utils/dubplatesListening';
 import { cancelSplashDrawing, completeSplashDrawing } from '../../utils/splashProgress';
@@ -190,6 +191,10 @@ export default function DubplatesPage() {
         return () => { listeningRef.current = null; };
     }, []);
 
+    useEffect(() => onAudioFocus(source => {
+        if (source !== 'dubplates') audioRef.current?.pause();
+    }), []);
+
     const updateFilter = (key, value) => setFilters((previous) => ({ ...previous, [key]: value }));
     const playTrack = async (track, seekTo = null, queue = null) => {
         const audio = audioRef.current;
@@ -210,6 +215,7 @@ export default function DubplatesPage() {
             else pendingSeek.current = seekTo;
             setPosition(seekTo);
         } else if (!audio.paused) { audio.pause(); return; }
+        claimAudioFocus('dubplates');
         setBuffering(true);
         try { await audio.play(); }
         catch (error) {

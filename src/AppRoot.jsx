@@ -40,6 +40,7 @@ import TopBlur from './components/layout/TopBlur';
 import PageGradient from './components/layout/PageGradient';
 import FilmLeakOverlay from './components/layout/FilmLeakOverlay';
 import PublicSeo from './components/layout/PublicSeo';
+import AlbumPlayer from './components/media/AlbumPlayer';
 import { dispatchFilmTransition } from './utils/filmLeak';
 import { isSceneFilmRoute, normalizeSceneFilmPath } from './utils/sceneFilmTransition';
 import { ROUTES } from './utils/constants';
@@ -298,6 +299,7 @@ function AppRoot() {
                 <Route path="/:releaseSlug" element={<ReleasePermalinkRoute />} />
                 <Route path="*" element={<NotFoundPage />} />
             </Routes></MenuSceneBoundary>
+            <AlbumPlayer releases={releases} disabled={filmPrivate} />
         </>
     );
 }

@@ -66,7 +66,7 @@ test('menu integration is opt-in, loader/player gated, keyboard native and does 
     assert.ok(!html.includes('/audio/menu/'), 'sound must never join critical loader preloads');
     const scene = readFileSync(new URL('../components/pages/HomeNewPage.jsx', import.meta.url), 'utf8');
     assert.match(scene, /\{hub && <MenuSound active=\{hubPhase === 'menu'\}/);
-    assert.match(scene, /playerActive=\{sectionControls \|\| mixPlaying\}/);
+    assert.match(scene, /playerActive=\{sectionControls \|\| mixPlaying \|\| albumRetained\}/);
     assert.ok(scene.includes('.menu-sound-control, input'));
     const rotate = scene.slice(scene.indexOf('const hubRotateBy = useCallback'), scene.indexOf('const hubRotateByButton'));
     assert.ok(rotate.indexOf('if (!st') < rotate.indexOf('dispatchMenuSoundNavigation'));

@@ -303,7 +303,7 @@ body.home-new-active {
 .hn-release-edge-button:disabled { opacity: 0.25; }
 
 @media (max-width: 640px) {
-    .home-new-page:has(.ap-wrap) .hn-release-edge-nav { display: none; }
+    #root:has(.ap-wrap:not(.ap-wrap--floating)) .hn-release-edge-nav { display: none; }
 }
 
 /* ---- bottom player ---- */
