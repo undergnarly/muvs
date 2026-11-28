@@ -545,7 +545,7 @@ const usePhoneTextFit = (fits, enabled = true) => {
     });
 };
 
-const Billboard = ({ release, x, billboard, hideCover = false, loadFull = true, motionEnabled = false, isMotionSettled, shadowSettings, radioShadowProfiles, radioShadowTarget, fitPhoneText = false }) => {
+const Billboard = ({ release, x, billboard, hideCover = false, hideArtist = false, loadFull = true, motionEnabled = false, isMotionSettled, shadowSettings, radioShadowProfiles, radioShadowTarget, fitPhoneText = false }) => {
     const language = useSiteLanguage();
     const title = localizedField(release, 'title', language) || (language === 'ru' ? 'Без названия' : 'Untitled');
     const artist = localizedField(release, 'artists', language) || '';
@@ -593,7 +593,7 @@ const Billboard = ({ release, x, billboard, hideCover = false, loadFull = true, 
                     {title}
                 </Text>
 
-                <Text
+                {!hideArtist && artist && <Text
                     onSync={measureSubtitle}
                     position={[0, billboard.artistY, billboard.artistZ]}
                     fontSize={releaseTextSize(release.artist3dSize, billboard.artistSize)}
@@ -604,7 +604,7 @@ const Billboard = ({ release, x, billboard, hideCover = false, loadFull = true, 
                     font={sceneFont(artist, releaseFontUrl(release.artist3dFont || billboard.artistFont, FONT_REGULAR))}
                 >
                     {artist}
-                </Text>
+                </Text>}
             </group>
 
             {!hideCover && (
@@ -1451,7 +1451,7 @@ const PortfolioItems = ({ items }) => (
     </>
 );
 
-const Scene = ({ releases, activeItemIndex = 0, activeItemOnly = false, sectionApproached = true, cfgRef, progressRef, releaseOffsetRef, floorTextZ, photoZ, billboard, stack, support, codeCaption, showCodeCaption, fullDescriptionOnly, simple, portfolio, richText, tvMix, tvPlaying, tv, tvComingSoon, dollyRestZRef, dollyPlayZ, dollyEnabled, hideBillboard = false, hub = null, artworkMotion = false, floorView = false, visualEffectsRef, shadowSettings, radioShadowProfiles, radioSection = false, onOpenGalleryVideo, ru }) => {
+const Scene = ({ releases, activeItemIndex = 0, activeItemOnly = false, sectionApproached = true, cfgRef, progressRef, releaseOffsetRef, floorTextZ, photoZ, billboard, stack, support, codeCaption, showCodeCaption, fullDescriptionOnly, simple, portfolio, richText, tvMix, tvPlaying, tv, tvComingSoon, dollyRestZRef, dollyPlayZ, dollyEnabled, hideBillboard = false, hideBillboardArtist = false, hub = null, artworkMotion = false, floorView = false, visualEffectsRef, shadowSettings, radioShadowProfiles, radioSection = false, onOpenGalleryVideo, ru }) => {
     const visibleReleaseEntries = releases
         .map((release, index) => ({ release, index }))
         .filter(({ index }) => !activeItemOnly || index === activeItemIndex);
@@ -1466,6 +1466,7 @@ const Scene = ({ releases, activeItemIndex = 0, activeItemOnly = false, sectionA
                             x={index * RELEASE_SPACING}
                             billboard={billboard}
                             fitPhoneText={showCodeCaption || !simple}
+                            hideArtist={hideBillboardArtist}
                             hideCover={!!tvMix}
                             loadFull={Math.abs(index - activeItemIndex) <= 1}
                             motionEnabled={artworkMotion && index === activeItemIndex}
@@ -2213,10 +2214,12 @@ const DebugPanel = ({
                 <Row label="ttl z"  value={cfg.billboard.titleZ}     min={-3}  max={3}  step={0.05} onChange={(v) => setCfg({ ...cfg, billboard: { ...cfg.billboard, titleZ: v } })} />
                 <Row label="ttl sz" value={cfg.billboard.titleSize}  min={0.1} max={3}  step={0.02} onChange={(v) => setCfg({ ...cfg, billboard: { ...cfg.billboard, titleSize: v } })} />
                 <SelectRow label="title font" value={cfg.billboard.titleFont} options={RELEASE_FONT_OPTIONS} onChange={(v) => setCfg({ ...cfg, billboard: { ...cfg.billboard, titleFont: v } })} />
-                <Row label="art y"  value={cfg.billboard.artistY}    min={-3}  max={5}  step={0.05} onChange={(v) => setCfg({ ...cfg, billboard: { ...cfg.billboard, artistY: v } })} />
-                <Row label="art z"  value={cfg.billboard.artistZ}    min={-3}  max={3}  step={0.05} onChange={(v) => setCfg({ ...cfg, billboard: { ...cfg.billboard, artistZ: v } })} />
-                <Row label="art sz" value={cfg.billboard.artistSize} min={0.1} max={2}  step={0.02} onChange={(v) => setCfg({ ...cfg, billboard: { ...cfg.billboard, artistSize: v } })} />
-                <SelectRow label="artist font" value={cfg.billboard.artistFont} options={RELEASE_FONT_OPTIONS} onChange={(v) => setCfg({ ...cfg, billboard: { ...cfg.billboard, artistFont: v } })} />
+                {sectionKey !== 'music' && <>
+                    <Row label="art y"  value={cfg.billboard.artistY}    min={-3}  max={5}  step={0.05} onChange={(v) => setCfg({ ...cfg, billboard: { ...cfg.billboard, artistY: v } })} />
+                    <Row label="art z"  value={cfg.billboard.artistZ}    min={-3}  max={3}  step={0.05} onChange={(v) => setCfg({ ...cfg, billboard: { ...cfg.billboard, artistZ: v } })} />
+                    <Row label="art sz" value={cfg.billboard.artistSize} min={0.1} max={2}  step={0.02} onChange={(v) => setCfg({ ...cfg, billboard: { ...cfg.billboard, artistSize: v } })} />
+                    <SelectRow label="artist font" value={cfg.billboard.artistFont} options={RELEASE_FONT_OPTIONS} onChange={(v) => setCfg({ ...cfg, billboard: { ...cfg.billboard, artistFont: v } })} />
+                </>}
             </div>}
 
             {inSection && editIdx === sectionEntryStop && showCodeCaption && <div className="dbg-block">
@@ -3003,6 +3006,7 @@ export const Scene3DShell = ({
                             portfolio={activeSection.portfolio}
                             richText={activeSection.richText}
                             hideBillboard={!!activeSection.hideBillboard}
+                            hideBillboardArtist={activeKey === 'music'}
                             tvMix={currentMix}
                             tvPlaying={mixPlaying}
                             tv={cfg.tv}

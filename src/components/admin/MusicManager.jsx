@@ -393,29 +393,6 @@ const MusicManager = () => {
                                         style={inputStyle}
                                     />
                                 </label>
-                                <label className="music-field">
-                                    <span>Artist font</span>
-                                    <select
-                                        value={formData.artist3dFont || ''}
-                                        onChange={e => setFormData({ ...formData, artist3dFont: e.target.value })}
-                                        style={inputStyle}
-                                    >
-                                        {RELEASE_FONT_OPTIONS.map(font => <option key={`artist-${font.value}`} value={font.value}>{font.label}</option>)}
-                                    </select>
-                                </label>
-                                <label className="music-field">
-                                    <span>Artist size</span>
-                                    <input
-                                        type="number"
-                                        min="0.05"
-                                        max="2"
-                                        step="0.02"
-                                        placeholder="Camera Tuner default"
-                                        value={formData.artist3dSize ?? ''}
-                                        onChange={e => setFormData({ ...formData, artist3dSize: e.target.value === '' ? null : Number(e.target.value) })}
-                                        style={inputStyle}
-                                    />
-                                </label>
                             </div>
                             <p className="music-typography-note">Leave a font or size empty to inherit the current Camera Tuner value.</p>
                         </section>
