@@ -52,18 +52,21 @@ test('unknown routes have true 404 HTML and private routes have raw noindex with
     }
 });
 
-test('the Veiled mixer serves its own document without the main site or a CMS read', async t => {
+test('both Veiled mixers serve their own documents without the main site or a CMS read', async t => {
     const h = await harness(t, { fail: true });
-    const game = path.join(h.dir, 'game');
-    await fs.mkdir(game);
-    await fs.copyFile(path.join(__dirname, '../public/game/index.html'), path.join(game, 'index.html'));
-    for (const uri of ['/game', '/game/?utm_source=share']) {
+    const mixerMarkers = { game: 'id="mix-pad"', game2: 'Veiled · Stem Mixer' };
+    for (const mixer of Object.keys(mixerMarkers)) {
+        const dir = path.join(h.dir, mixer);
+        await fs.mkdir(dir);
+        await fs.copyFile(path.join(__dirname, '../public', mixer, 'index.html'), path.join(dir, 'index.html'));
+    }
+    for (const uri of ['/game', '/game/?utm_source=share', '/game2', '/game2/?utm_source=share']) {
         const response = await h.get(uri);
         assert.equal(response.status, 200);
         assert.equal(response.headers.get('x-robots-tag'), 'noindex, nofollow, noarchive');
         assert.equal(response.headers.get('cache-control'), 'no-store, max-age=0');
         const html = await response.text();
-        assert.match(html, /id="mix-pad"/);
+        assert.ok(html.includes(mixerMarkers[uri.split('/')[1]]));
         assert.doesNotMatch(html, /id="splash-screen"/);
     }
     assert.equal(h.state.reads, 0);
