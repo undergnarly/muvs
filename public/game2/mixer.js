@@ -1,14 +1,14 @@
 const AudioContextClass = window.AudioContext || window.webkitAudioContext;
 const stemDirectory = '/uploads/game2/auto-v1';
 const fadeSeconds = 0.035;
-const barSeconds = 4 * 60 / 140;
 const instrumentTail = 0.16;
 const stemLevel = 0.82 / Math.sqrt(3);
 const buffers = new Map();
 const voices = new Map();
 
 export const audioSupported = Boolean(AudioContextClass);
-export const loopDuration = 32 * 4 * 60 / 140;
+export const barSeconds = 4 * 60 / 140;
+export const loopDuration = 32 * barSeconds;
 
 let context;
 let master;
@@ -132,14 +132,16 @@ export function startMix(stems) {
     for (const stem of stems) startStem(stem, epoch);
 }
 
-export function selectStem(stem, beatTime) {
+export function queueStem(stem) {
     const previous = voices.get(stem.type);
-    if (previous?.stem === stem && stem.type !== 'instruments') return;
+    if (previous?.stem === stem && stem.type !== 'instruments') return null;
 
-    // Old and new share the same boundary and keep their position in the loop.
-    const when = Math.max(epoch + beatTime, context.currentTime + fadeSeconds + 0.01);
+    // Leave enough time for the outgoing fade and schedule on a musical bar.
+    const ready = context.currentTime + fadeSeconds + 0.01 - epoch;
+    const start = (Math.floor(ready / barSeconds) + 1) * barSeconds;
+    const when = epoch + start;
     if (previous && previous.end > when) releaseVoice(previous, when);
-    return startStem(stem, when) - epoch;
+    return { start, end: startStem(stem, when) - epoch };
 }
 
 export function stopMix() {

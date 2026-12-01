@@ -67,7 +67,7 @@ button:focus-visible { outline: 2px solid white; outline-offset: -4px; }
 #progress-fill { height: 100%; display: block; background: #b0e675; transform: scaleX(0); transform-origin: left center; }
 
 .stage { min-height: 0; position: relative; isolation: isolate; }
-.lanes,.tracks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--column-gap); }
+.lanes,.queue-zone,.tracks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--column-gap); }
 .lanes { position: absolute; inset: 0; overflow: hidden; }
 .lane {
     position: relative;
@@ -83,6 +83,18 @@ button:focus-visible { outline: 2px solid white; outline-offset: -4px; }
     left: 50%;
     border-left: 1px dashed #59656875;
 }
+.queue-zone {
+    position: absolute;
+    z-index: 1;
+    inset: auto 0 0;
+    height: 55%;
+    border-top: 1px solid #94bd82;
+    touch-action: manipulation;
+}
+.queue-zone span { background: #a8ef6913; }
+.stage[data-playing] .queue-zone span { cursor: pointer; }
+.queue-zone [data-cue] { background: #a8ef692d; }
+
 .hit-line {
     position: absolute;
     z-index: 1;
@@ -133,7 +145,7 @@ button:focus-visible { outline: 2px solid white; outline-offset: -4px; }
 .judgment {
     position: absolute;
     z-index: 3;
-    bottom: 32px;
+    top: 8px;
     left: 50%;
     transform: translateX(-50%);
     margin: 0;
@@ -147,7 +159,7 @@ button:focus-visible { outline: 2px solid white; outline-offset: -4px; }
     pointer-events: none;
 }
 .judgment:empty { display: none; }
-.judgment[data-result="miss"] { color: #e0b8ba; }
+
 
 .setup {
     z-index: 4;
@@ -186,7 +198,7 @@ button:focus-visible { outline: 2px solid white; outline-offset: -4px; }
     line-height: 1.16;
     overflow-wrap: break-word;
 }
-.stems {
+.track-pad {
     display: grid;
     grid-template-rows: repeat(3, minmax(0, 1fr));
     gap: 2px;
@@ -194,7 +206,12 @@ button:focus-visible { outline: 2px solid white; outline-offset: -4px; }
     border: 1px solid #4b5556;
     border-radius: 11px;
     background: #171e21;
+    cursor: pointer;
 }
+.track-pad:disabled { opacity: .61; cursor: default; }
+.track-pad[data-cue] { border-color: #aad790; background: #27352d; }
+.track-pad[data-queued] { border-color: #d7e7ab; }
+.track-pad:not(:disabled):active { transform: scale(.98); }
 .stem {
     position: relative;
     display: grid;
@@ -204,15 +221,15 @@ button:focus-visible { outline: 2px solid white; outline-offset: -4px; }
     border-radius: 7px;
     background: #20292b;
     color: var(--stem-color);
-    cursor: pointer;
+    pointer-events: none;
     padding: 0;
 }
 .stem svg { width: clamp(22px, 6vw, 30px); height: auto; }
-.stem[aria-pressed="true"] {
+.stem[data-playing] {
     border-color: var(--stem-color);
     background: color-mix(in srgb, var(--stem-color) 19%, #182020);
 }
-.stem[aria-pressed="true"]::after {
+.stem[data-playing]::after {
     content: "";
     position: absolute;
     width: 4px;
@@ -227,9 +244,7 @@ button:focus-visible { outline: 2px solid white; outline-offset: -4px; }
     outline: 2px solid var(--stem-color);
     outline-offset: -3px;
 }
-.stem:disabled { opacity: .61; cursor: default; }
-.stem:not(:disabled):active { transform: scale(.97); }
-.stem:focus-visible { outline-color: white; }
+.stem[data-queued] { border-color: var(--stem-color); border-style: dashed; }
 
 #effects { position: absolute; z-index: 5; inset: 0; isolation: isolate; overflow: hidden; pointer-events: none; }
 .beam {
@@ -264,5 +279,5 @@ button:focus-visible { outline: 2px solid white; outline-offset: -4px; }
 @media (prefers-reduced-motion: reduce) {
     .beam { display: none; }
     .note.burned .note-glyph { animation: none; opacity: .16; }
-    .stem:not(:disabled):active { transform: none; }
+    .track-pad:not(:disabled):active { transform: none; }
 }

@@ -6,15 +6,15 @@
     <meta name="robots" content="noindex, nofollow, noarchive">
     <title>Veiled · Rhythm Mixer</title>
     <link rel="icon" href="/favicon.png">
-    <link rel="stylesheet" href="/game2/style.css?v=3">
-    <script type="module" src="/game2/game.js?v=4"></script>
+    <link rel="stylesheet" href="/game2/style.css?v=5">
+    <script type="module" src="/game2/game.js?v=5"></script>
 </head>
 <body>
     <main class="mixer">
         <header class="hud">
             <div>
                 <h1>Veiled</h1>
-                <p class="hud-details">Rhythm Mixer · 70 BPM</p>
+                <p class="hud-details">Rhythm Mixer · 35 BPM</p>
             </div>
             <div class="scoreboard">
                 <span>Score</span>
@@ -29,11 +29,14 @@
             <div class="lanes" aria-hidden="true">
                 <div class="lane"></div><div class="lane"></div><div class="lane"></div><div class="lane"></div>
             </div>
+            <div class="queue-zone" aria-hidden="true">
+                <span data-lane="0"></span><span data-lane="1"></span><span data-lane="2"></span><span data-lane="3"></span>
+            </div>
             <div class="hit-line" aria-hidden="true"></div>
             <p id="judgment" class="judgment" role="status"></p>
             <div class="setup" id="setup">
                 <div class="setup-inner">
-                    <p id="message" role="status">Tap the matching pad when its symbol reaches the line.</p>
+                    <p id="message" role="status">When a symbol enters the shaded zone, tap its column. It plays on the next bar.</p>
                     <button type="button" id="start" disabled>Play</button>
                     <noscript>Turn on JavaScript to play.</noscript>
                 </div>
@@ -42,59 +45,59 @@
         <div class="tracks" aria-label="Track stems">
             <section class="track" aria-labelledby="shanti-koto">
                 <h2 id="shanti-koto">Shanti Koto</h2>
-                <div class="stems">
-                    <button type="button" class="stem" data-stem-type="instruments" data-file="shanti-koto-instruments.mp3" aria-label="Shanti Koto — Instruments" aria-pressed="false" disabled>
+                <button type="button" class="track-pad" aria-labelledby="shanti-koto" disabled>
+                    <span class="stem" data-stem-type="instruments" data-file="shanti-koto-instruments.mp3" aria-hidden="true">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 9.6 19 4.1l.6-1.9 2.2 2.2-1.9.6-5.5 5.5"/><path d="M15 12c.4 1.6 0 3.4-1.3 4.7-1.8 1.8-3.4 1.1-4.4 2.1-1.8 1.8-4.4 1.4-6.1-.3s-2.1-4.3-.3-6.1c1-1 .3-2.6 2.1-4.4 1.3-1.3 3.1-1.7 4.7-1.3"/><circle cx="9.2" cy="12.9" r="1.5"/><path d="m5.9 15 2.5 2.5"/></svg>
-                    </button>
-                    <button type="button" class="stem" data-stem-type="drums" data-file="shanti-koto-drums.mp3" aria-label="Shanti Koto — Drums" aria-pressed="false" disabled>
+                    </span>
+                    <span class="stem" data-stem-type="drums" data-file="shanti-koto-drums.mp3" aria-hidden="true">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="9" rx="8" ry="3.4"/><path d="M4 9v8c0 1.9 3.6 3.5 8 3.5s8-1.6 8-3.5V9M7 12l2.5 8M17 12l-2.5 8M8 5l4-3m4 3-3-3"/></svg>
-                    </button>
-                    <button type="button" class="stem" data-stem-type="bass" data-file="shanti-koto-bass.mp3" aria-label="Shanti Koto — Bass" aria-pressed="false" disabled>
+                    </span>
+                    <span class="stem" data-stem-type="bass" data-file="shanti-koto-bass.mp3" aria-hidden="true">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12c2.5 0 3.2-6 5.5-6 3.1 0 3.2 12 6 12 2.6 0 3.1-6 8.5-6"/></svg>
-                    </button>
-                </div>
+                    </span>
+                </button>
             </section>
             <section class="track" aria-labelledby="veiled">
                 <h2 id="veiled">Veiled</h2>
-                <div class="stems">
-                    <button type="button" class="stem" data-stem-type="instruments" data-file="veiled-instruments.mp3" aria-label="Veiled — Instruments" aria-pressed="false" disabled>
+                <button type="button" class="track-pad" aria-labelledby="veiled" disabled>
+                    <span class="stem" data-stem-type="instruments" data-file="veiled-instruments.mp3" aria-hidden="true">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 9.6 19 4.1l.6-1.9 2.2 2.2-1.9.6-5.5 5.5"/><path d="M15 12c.4 1.6 0 3.4-1.3 4.7-1.8 1.8-3.4 1.1-4.4 2.1-1.8 1.8-4.4 1.4-6.1-.3s-2.1-4.3-.3-6.1c1-1 .3-2.6 2.1-4.4 1.3-1.3 3.1-1.7 4.7-1.3"/><circle cx="9.2" cy="12.9" r="1.5"/><path d="m5.9 15 2.5 2.5"/></svg>
-                    </button>
-                    <button type="button" class="stem" data-stem-type="drums" data-file="veiled-drums.mp3" aria-label="Veiled — Drums" aria-pressed="false" disabled>
+                    </span>
+                    <span class="stem" data-stem-type="drums" data-file="veiled-drums.mp3" aria-hidden="true">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="9" rx="8" ry="3.4"/><path d="M4 9v8c0 1.9 3.6 3.5 8 3.5s8-1.6 8-3.5V9M7 12l2.5 8M17 12l-2.5 8M8 5l4-3m4 3-3-3"/></svg>
-                    </button>
-                    <button type="button" class="stem" data-stem-type="bass" data-file="veiled-bass.mp3" aria-label="Veiled — Bass" aria-pressed="false" disabled>
+                    </span>
+                    <span class="stem" data-stem-type="bass" data-file="veiled-bass.mp3" aria-hidden="true">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12c2.5 0 3.2-6 5.5-6 3.1 0 3.2 12 6 12 2.6 0 3.1-6 8.5-6"/></svg>
-                    </button>
-                </div>
+                    </span>
+                </button>
             </section>
             <section class="track" aria-labelledby="oud-2810">
                 <h2 id="oud-2810">Oud 2810</h2>
-                <div class="stems">
-                    <button type="button" class="stem" data-stem-type="instruments" data-file="oud-2810-instruments.mp3" aria-label="Oud 2810 — Instruments" aria-pressed="false" disabled>
+                <button type="button" class="track-pad" aria-labelledby="oud-2810" disabled>
+                    <span class="stem" data-stem-type="instruments" data-file="oud-2810-instruments.mp3" aria-hidden="true">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 9.6 19 4.1l.6-1.9 2.2 2.2-1.9.6-5.5 5.5"/><path d="M15 12c.4 1.6 0 3.4-1.3 4.7-1.8 1.8-3.4 1.1-4.4 2.1-1.8 1.8-4.4 1.4-6.1-.3s-2.1-4.3-.3-6.1c1-1 .3-2.6 2.1-4.4 1.3-1.3 3.1-1.7 4.7-1.3"/><circle cx="9.2" cy="12.9" r="1.5"/><path d="m5.9 15 2.5 2.5"/></svg>
-                    </button>
-                    <button type="button" class="stem" data-stem-type="drums" data-file="oud-2810-drums.mp3" aria-label="Oud 2810 — Drums" aria-pressed="false" disabled>
+                    </span>
+                    <span class="stem" data-stem-type="drums" data-file="oud-2810-drums.mp3" aria-hidden="true">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="9" rx="8" ry="3.4"/><path d="M4 9v8c0 1.9 3.6 3.5 8 3.5s8-1.6 8-3.5V9M7 12l2.5 8M17 12l-2.5 8M8 5l4-3m4 3-3-3"/></svg>
-                    </button>
-                    <button type="button" class="stem" data-stem-type="bass" data-file="oud-2810-bass.mp3" aria-label="Oud 2810 — Bass" aria-pressed="false" disabled>
+                    </span>
+                    <span class="stem" data-stem-type="bass" data-file="oud-2810-bass.mp3" aria-hidden="true">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12c2.5 0 3.2-6 5.5-6 3.1 0 3.2 12 6 12 2.6 0 3.1-6 8.5-6"/></svg>
-                    </button>
-                </div>
+                    </span>
+                </button>
             </section>
             <section class="track" aria-labelledby="javanese-dub">
                 <h2 id="javanese-dub">Javanese Dub</h2>
-                <div class="stems">
-                    <button type="button" class="stem" data-stem-type="instruments" data-file="javanese-dub-instruments.mp3" aria-label="Javanese Dub — Instruments" aria-pressed="false" disabled>
+                <button type="button" class="track-pad" aria-labelledby="javanese-dub" disabled>
+                    <span class="stem" data-stem-type="instruments" data-file="javanese-dub-instruments.mp3" aria-hidden="true">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 9.6 19 4.1l.6-1.9 2.2 2.2-1.9.6-5.5 5.5"/><path d="M15 12c.4 1.6 0 3.4-1.3 4.7-1.8 1.8-3.4 1.1-4.4 2.1-1.8 1.8-4.4 1.4-6.1-.3s-2.1-4.3-.3-6.1c1-1 .3-2.6 2.1-4.4 1.3-1.3 3.1-1.7 4.7-1.3"/><circle cx="9.2" cy="12.9" r="1.5"/><path d="m5.9 15 2.5 2.5"/></svg>
-                    </button>
-                    <button type="button" class="stem" data-stem-type="drums" data-file="javanese-dub-drums.mp3" aria-label="Javanese Dub — Drums" aria-pressed="false" disabled>
+                    </span>
+                    <span class="stem" data-stem-type="drums" data-file="javanese-dub-drums.mp3" aria-hidden="true">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="9" rx="8" ry="3.4"/><path d="M4 9v8c0 1.9 3.6 3.5 8 3.5s8-1.6 8-3.5V9M7 12l2.5 8M17 12l-2.5 8M8 5l4-3m4 3-3-3"/></svg>
-                    </button>
-                    <button type="button" class="stem" data-stem-type="bass" data-file="javanese-dub-bass.mp3" aria-label="Javanese Dub — Bass" aria-pressed="false" disabled>
+                    </span>
+                    <span class="stem" data-stem-type="bass" data-file="javanese-dub-bass.mp3" aria-hidden="true">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12c2.5 0 3.2-6 5.5-6 3.1 0 3.2 12 6 12 2.6 0 3.1-6 8.5-6"/></svg>
-                    </button>
-                </div>
+                    </span>
+                </button>
             </section>
         </div>
         <div id="effects" aria-hidden="true"></div>

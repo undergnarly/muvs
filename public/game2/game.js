@@ -1,39 +1,34 @@
-import { audioSupported, heardTime, loopDuration, pauseAudio, prepareAudio, resumeAudio, selectStem, startMix, stopMix } from './mixer.js?v=4';
+import { audioSupported, barSeconds, heardTime, loopDuration, pauseAudio, prepareAudio, queueStem, resumeAudio, startMix, stopMix } from './mixer.js?v=5';
 
-const secondsPerBeat = 60 / 70;
-const fallTime = 2.5 * secondsPerBeat;
-const hitWindow = 0.165;
-const perfectWindow = 0.07;
-const keys = ['qwer', 'asdf', 'zxcv'];
-const trackStems = [...document.querySelectorAll('.track')].map((track, lane) =>
-    [...track.querySelectorAll('.stem')].map((button, row) => ({
-        button,
+const fallTime = 1.65 * barSeconds;
+const lingerTime = 0.33 * barSeconds;
+const padButtons = [...document.querySelectorAll('.track-pad')];
+const stemLabels = ['Instruments', 'Drums', 'Bass'];
+const trackStems = padButtons.map((pad, lane) => {
+    const title = document.getElementById(pad.getAttribute('aria-labelledby')).textContent;
+    return [...pad.querySelectorAll('.stem')].map((element, row) => ({
+        pad,
+        element,
         lane,
-        key: keys[row][lane],
-        type: button.dataset.stemType,
-        file: button.dataset.file,
-    }))
-);
+        name: `${title} · ${stemLabels[row]}`,
+        type: element.dataset.stemType,
+        file: element.dataset.file,
+    }));
+});
 const stems = trackStems.flat();
-const keysToStems = new Map(stems.map(stem => [stem.key, stem]));
 const [instruments, drums, bass] = [0, 1, 2];
 const chart = [
-    [3, bass, 1], [5, drums, 2], [7, instruments, 3],
-    [9, bass, 2], [11, drums, 0], [13, instruments, 1], [15, bass, 3],
-    [16, drums, 3], [18, instruments, 0], [19, bass, 0], [21, drums, 1],
-    [22, instruments, 2], [24, bass, 1], [25, drums, 2], [27, instruments, 3],
-    [28, bass, 3], [30, drums, 0], [31, instruments, 0], [32, bass, 2],
-    [34, drums, 3], [35, instruments, 1], [36, bass, 0], [38, drums, 1],
-    [39, instruments, 2], [40, bass, 3], [42, drums, 2], [43, instruments, 3],
-    [44, bass, 1], [45, drums, 0], [47, instruments, 0], [48, bass, 2],
-    [49, drums, 3], [50, instruments, 2], [52, bass, 0], [53, drums, 1],
-    [54, instruments, 1], [56, bass, 3], [57, drums, 2], [58, instruments, 3],
-    [60, bass, 1], [61, instruments, 2], [62, drums, 0],
-].map(([beat, type, lane]) => ({ time: beat * secondsPerBeat, stem: trackStems[lane][type] }));
+    [3, bass, 1], [5, drums, 2], [7, instruments, 3], [9, bass, 2],
+    [11, drums, 0], [13, instruments, 1], [15, bass, 3], [17, drums, 3],
+    [19, instruments, 0], [21, bass, 0], [23, drums, 1], [25, instruments, 2],
+    [27, bass, 1], [29, instruments, 3],
+].map(([beat, type, lane]) => ({ time: beat * barSeconds, stem: trackStems[lane][type] }));
 
 const stage = document.querySelector('.stage');
 const lanes = [...document.querySelectorAll('.lane')];
 const hitLine = document.querySelector('.hit-line');
+const queueZone = document.querySelector('.queue-zone');
+const zoneColumns = [...queueZone.children];
 const effects = document.querySelector('#effects');
 const judgment = document.querySelector('#judgment');
 const scoreDisplay = document.querySelector('#score');
@@ -45,26 +40,28 @@ const pause = document.querySelector('#pause');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 const selected = new Map();
+const queued = new Map();
 let mode = 'idle';
 let frame = 0;
 let cursor = 0;
-let score = 0;
 let hits = 0;
-let liveNotes = [];
+let falling;
 let cue;
 let feedbackUntil = 0;
 let instrumentsEnd = 0;
 let stageTop = 0;
 let hitY = 0;
+let zoneY = 0;
 
 function measure() {
     const origin = effects.getBoundingClientRect();
     const field = stage.getBoundingClientRect();
-    stageTop = field.top - origin.top;
     const line = hitLine.getBoundingClientRect();
+    stageTop = field.top - origin.top;
     hitY = line.top + line.height / 2 - field.top;
+    zoneY = queueZone.getBoundingClientRect().top - field.top;
     for (const stem of stems) {
-        const rect = stem.button.getBoundingClientRect();
+        const rect = stem.element.getBoundingClientRect();
         stem.x = rect.left + rect.width / 2 - origin.left;
         stem.y = rect.top + rect.height / 2 - origin.top;
     }
@@ -74,7 +71,8 @@ resizeObserver.observe(document.querySelector('.mixer'));
 resizeObserver.observe(stage);
 
 function setControls(playing) {
-    for (const { button } of stems) button.disabled = !playing;
+    for (const pad of padButtons) pad.disabled = !playing;
+    stage.toggleAttribute('data-playing', playing);
     pause.disabled = !playing;
     setup.hidden = playing;
 }
@@ -87,27 +85,37 @@ function showSetup(text, label) {
 }
 
 function setSelected(stem) {
-    const previous = selected.get(stem.type);
-    previous?.button.setAttribute('aria-pressed', 'false');
-    stem.button.setAttribute('aria-pressed', 'true');
+    selected.get(stem.type)?.element.removeAttribute('data-playing');
+    stem.element.setAttribute('data-playing', '');
     selected.set(stem.type, stem);
+}
+
+function showJudgment(text, result, until = 0) {
+    judgment.textContent = text;
+    judgment.dataset.result = result;
+    feedbackUntil = until;
 }
 
 function setCue(stem) {
     if (cue === stem) return;
-    cue?.button.removeAttribute('data-cue');
-    stem?.button.setAttribute('data-cue', '');
+    if (cue) {
+        cue.pad.removeAttribute('data-cue');
+        cue.element.removeAttribute('data-cue');
+        zoneColumns[cue.lane].removeAttribute('data-cue');
+    }
     cue = stem;
+    if (stem) {
+        stem.pad.setAttribute('data-cue', '');
+        stem.element.setAttribute('data-cue', '');
+        zoneColumns[stem.lane].setAttribute('data-cue', '');
+        showJudgment(`Tap ${stem.name}`, 'cue');
+    } else if (judgment.dataset.result === 'cue') {
+        judgment.textContent = '';
+    }
 }
 
-function showJudgment(text, result, time) {
-    judgment.textContent = text;
-    judgment.dataset.result = result;
-    feedbackUntil = time + 0.55;
-}
-
-function addNote({ stem: target, time }) {
-    // A missed cue can leave the next charted part playing. Offer a different mix in that case.
+function makeNote({ stem: target, time }) {
+    // If a missed cue left this part playing, offer the same part on the next track.
     const stem = selected.get(target.type) === target
         ? trackStems[(target.lane + 1) % trackStems.length].find(candidate => candidate.type === target.type)
         : target;
@@ -116,10 +124,10 @@ function addNote({ stem: target, time }) {
     element.dataset.stemType = stem.type;
     const glyph = document.createElement('span');
     glyph.className = 'note-glyph';
-    glyph.append(stem.button.querySelector('svg').cloneNode(true));
+    glyph.append(stem.element.querySelector('svg').cloneNode(true));
     element.append(glyph);
     lanes[stem.lane].append(element);
-    liveNotes.push({ stem, time, element });
+    return { stem, time, element };
 }
 
 function noteY(note, now) {
@@ -131,6 +139,10 @@ function moveNote(note, now) {
     const y = noteY(note, now);
     note.element.style.transform = `translate3d(-50%, ${y}px, 0) translateY(-50%)`;
     return y;
+}
+
+function isReady(note, now) {
+    return now <= note.time + lingerTime && noteY(note, now) >= zoneY;
 }
 
 function addHitEffect(note, now) {
@@ -150,37 +162,41 @@ function addHitEffect(note, now) {
     setTimeout(() => beam.remove(), 225);
 }
 
-function tryHit(stem) {
-    if (mode !== 'playing') return;
+function queueColumn(lane) {
+    if (mode !== 'playing' || falling?.stem.lane !== lane) return;
     const now = heardTime();
-    const index = liveNotes.findIndex(note => note.stem === stem && Math.abs(note.time - now) <= hitWindow);
-    if (index === -1) {
-        showJudgment('Off beat', 'miss', now);
-        return;
-    }
+    if (!isReady(falling, now)) return;
 
-    const [note] = liveNotes.splice(index, 1);
-    const perfect = Math.abs(note.time - now) <= perfectWindow;
-    const points = perfect ? 150 : 100;
-    score += points;
-    hits++;
-    scoreDisplay.textContent = String(score);
-    showJudgment(perfect ? 'Perfect +150' : 'Hit +100', 'hit', now);
-    addHitEffect(note, now);
-    const end = selectStem(stem, note.time);
-    if (stem.type === 'instruments') instrumentsEnd = end;
-    setSelected(stem);
+    const { stem } = falling;
+    const transition = queueStem(stem);
+    if (!transition) return;
+
+    scoreDisplay.textContent = String(++hits * 100);
+    addHitEffect(falling, now);
+    falling = undefined;
     setCue(undefined);
+    stem.pad.setAttribute('data-queued', '');
+    stem.element.setAttribute('data-queued', '');
+    queued.set(stem.type, { stem, ...transition });
+    showJudgment('Queued for the next bar · +100', 'queued', transition.start + 0.55);
+}
+
+function clearQueued(stem) {
+    stem.element.removeAttribute('data-queued');
+    stem.pad.toggleAttribute('data-queued', Boolean(stem.pad.querySelector('.stem[data-queued]')));
+    queued.delete(stem.type);
 }
 
 function finishRound() {
     mode = 'finished';
     stopMix();
     setCue(undefined);
-    for (const { button } of selected.values()) button.setAttribute('aria-pressed', 'false');
+    if (falling) falling.element.remove();
+    for (const { element } of selected.values()) element.removeAttribute('data-playing');
+    for (const { stem } of queued.values()) clearQueued(stem);
     selected.clear();
     progress.style.transform = 'scaleX(1)';
-    showSetup(`${score} points · ${hits} of ${chart.length} hits`, 'Play again');
+    showSetup(`${hits * 100} points · ${hits} of ${chart.length} cues`, 'Play again');
 }
 
 function draw() {
@@ -191,39 +207,42 @@ function draw() {
         return;
     }
     if (instrumentsEnd && now >= instrumentsEnd) {
-        selected.get('instruments')?.button.setAttribute('aria-pressed', 'false');
+        selected.get('instruments')?.element.removeAttribute('data-playing');
         selected.delete('instruments');
         instrumentsEnd = 0;
+    }
+    for (const entry of queued.values()) {
+        if (now >= entry.start) {
+            setSelected(entry.stem);
+            if (entry.stem.type === 'instruments') instrumentsEnd = entry.end;
+            clearQueued(entry.stem);
+        }
     }
     if (feedbackUntil && now > feedbackUntil) {
         judgment.textContent = '';
         feedbackUntil = 0;
     }
 
-    while (cursor < chart.length && chart[cursor].time <= now + fallTime) {
-        addNote(chart[cursor++]);
+    if (falling && now > falling.time + lingerTime) {
+        falling.element.remove();
+        falling = undefined;
     }
-    while (liveNotes.length && liveNotes[0].time + hitWindow < now) {
-        liveNotes.shift().element.remove();
-        showJudgment('Miss', 'miss', now);
+    while (cursor < chart.length && chart[cursor].time + lingerTime < now) cursor++;
+    if (!falling && cursor < chart.length && chart[cursor].time <= now + fallTime) {
+        falling = makeNote(chart[cursor++]);
     }
-    let nextCue;
-    for (const note of liveNotes) {
-        moveNote(note, now);
-        if (Math.abs(note.time - now) <= hitWindow) nextCue = note.stem;
-    }
-    setCue(nextCue);
+    if (falling) moveNote(falling, now);
+    setCue(falling && isReady(falling, now) ? falling.stem : undefined);
     progress.style.transform = `scaleX(${Math.max(0, now / loopDuration)})`;
     frame = requestAnimationFrame(draw);
 }
 
 function beginRound() {
     cursor = 0;
-    score = 0;
     hits = 0;
     feedbackUntil = 0;
     instrumentsEnd = 0;
-    liveNotes = [];
+    falling = undefined;
     for (const lane of lanes) lane.replaceChildren();
     scoreDisplay.textContent = '0';
     judgment.textContent = '';
@@ -284,14 +303,17 @@ if (audioSupported) {
     start.disabled = false;
     start.addEventListener('click', () => { void startOrResume(); });
     pause.addEventListener('click', pauseRound);
-    for (const stem of stems) {
-        stem.button.setAttribute('aria-keyshortcuts', stem.key.toUpperCase());
-        stem.button.addEventListener('click', () => tryHit(stem));
+    for (const [lane, pad] of padButtons.entries()) {
+        pad.setAttribute('aria-keyshortcuts', String(lane + 1));
+        pad.addEventListener('click', () => queueColumn(lane));
     }
+    queueZone.addEventListener('click', (event) => {
+        if (event.target.dataset.lane !== undefined) queueColumn(Number(event.target.dataset.lane));
+    });
     document.addEventListener('keydown', (event) => {
         if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
-        const stem = keysToStems.get(event.key.toLowerCase());
-        if (stem) tryHit(stem);
+        const lane = Number(event.key) - 1;
+        if (Number.isInteger(lane) && lane >= 0 && lane < padButtons.length) queueColumn(lane);
     });
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) pauseRound();
