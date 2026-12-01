@@ -21,8 +21,8 @@
             min-height: 100vh;
             min-height: 100svh;
             place-items: center;
-            padding: max(1.25rem, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
-                     max(1.25rem, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+            padding: max(1.25rem, env(safe-area-inset-top)) max(26px, env(safe-area-inset-right))
+                     max(1.25rem, env(safe-area-inset-bottom)) max(26px, env(safe-area-inset-left));
         }
         button { color: inherit; font: inherit; }
         button:focus-visible, a:focus-visible, #mix-pad:focus-visible {
@@ -30,7 +30,7 @@
             outline-offset: 4px;
         }
         .mixer {
-            width: min(100%, 32rem);
+            width: min(100%, 30rem);
             display: grid;
             justify-items: center;
             gap: clamp(.7rem, 4vmin, 2rem);
@@ -66,6 +66,12 @@
             user-select: none;
             cursor: grab;
         }
+        #mix-pad::before {
+            content: '';
+            position: absolute;
+            inset: -12px;
+            border-radius: inherit;
+        }
         #mix-pad:active { cursor: grabbing; }
         .ring-labels {
             position: absolute;
@@ -79,10 +85,10 @@
             font-weight: 600;
         }
         .ring-labels text { opacity: .74; }
-        #point-travel { position: absolute; inset: max(42px, 12%); pointer-events: none; }
+        #point-travel { position: absolute; inset: -1px; pointer-events: none; }
         #mix-point {
             position: absolute;
-            inset: 50% auto auto 50%;
+            inset: 0 auto auto 50%;
             width: 20px;
             height: 20px;
             border-radius: 50%;
@@ -138,65 +144,76 @@
                     <text><textPath href="#arc-left" startOffset="50%" text-anchor="middle">Javanese Dub</textPath></text>
                 </svg>
                 <div id="point-travel" aria-hidden="true"><div id="mix-point"></div></div>
-                <button class="track" data-track="0" type="button" aria-label="Shanti Koto" aria-pressed="false"></button>
+                <button class="track" data-track="0" type="button" aria-label="Shanti Koto" aria-pressed="true"></button>
                 <button class="track" data-track="1" type="button" aria-label="Veiled" aria-pressed="false"></button>
                 <button class="track" data-track="2" type="button" aria-label="Oud 2810" aria-pressed="false"></button>
                 <button class="track" data-track="3" type="button" aria-label="Javanese Dub" aria-pressed="false"></button>
             </div>
-            <span id="mix-keys" class="sr-only">Use the arrow keys to move. Home mixes all tracks equally. The track buttons play each track on its own.</span>
+            <span id="mix-keys" class="sr-only">Use the arrow keys to move around the ring. Home returns to Shanti Koto. The track buttons play each track on its own.</span>
             <div class="transport">
                 <button id="play" type="button">Play</button>
-                <p id="status" role="status">Drag the dot to mix</p>
+                <p id="status" role="status">Drag around the ring to mix</p>
             </div>
         </div>
     </main>
     <script type="module">
         const pad = document.querySelector('#mix-pad');
-        const travel = document.querySelector('#point-travel');
         const point = document.querySelector('#mix-point');
         const play = document.querySelector('#play');
         const status = document.querySelector('#status');
         const trackButtons = [...document.querySelectorAll('[data-track]')];
         const labels = [...document.querySelectorAll('.ring-labels text')];
-        const positions = [[0, -1], [1, 0], [0, 1], [-1, 0]];
-        const hint = 'Drag the dot to mix';
-        let x = 0;
-        let y = 0;
-        let levels = Array(4).fill(.25);
+        const sampleRate = 44100;
+        const barFrames = sampleRate * 4 * 60 / 140;
+        const loopFrames = 32 * barFrames;
+        // The byte ranges start on whole MP3 frames ahead of the drop.
+        // The lead-in gives the decoder time to fill its bit reservoir.
+        const rangeDropFrame = 21841;
+        const rangeFrameCount = 2442240;
+        const tracks = [
+            { file: '01-shanti-koto-32a81c058329.mp3', first: 1306029, last: 2635138, bars: 32 },
+            { file: '02-veiled-d8901b0c9bf2.mp3', first: 1306024, last: 2635133, bars: 32 },
+            { file: '03-oud-2810-17ae14780b03.mp3', first: 647740, last: 1976850, bars: 16 },
+            { file: '04-javanese-dub-a11267a2a093.mp3', first: 647744, last: 1976854, bars: 16 },
+        ];
+        const hint = 'Drag around the ring to mix';
+        let position = 0;
+        let levels = [1, 0, 0, 0];
         let activePointer;
         let context;
         let gains = [];
         let busy = false;
 
-        function moveTo(nextX, nextY) {
-            const length = Math.hypot(nextX, nextY);
-            const radius = Math.min(1, length);
-            x = nextX / Math.max(1, length);
-            y = nextY / Math.max(1, length);
-            const angle = (Math.atan2(x, -y) / (Math.PI / 2) + 4) % 4;
-            const sector = Math.floor(angle);
-            const fraction = angle - sector;
-            levels = Array(4).fill((1 - radius) / 4);
-            levels[sector] += radius * (1 - fraction);
-            levels[(sector + 1) % 4] += radius * fraction;
+        function moveTo(nextPosition) {
+            position = ((nextPosition % 4) + 4) % 4;
+            const sector = Math.floor(position);
+            const fraction = position - sector;
+            levels = [0, 0, 0, 0];
+            levels[sector] = 1 - fraction;
+            levels[(sector + 1) % 4] = fraction;
 
-            point.style.left = `${(x + 1) * 50}%`;
-            point.style.top = `${(y + 1) * 50}%`;
+            const angle = position * Math.PI / 2;
+            point.style.left = `${(1 + Math.sin(angle)) * 50}%`;
+            point.style.top = `${(1 - Math.cos(angle)) * 50}%`;
             trackButtons.forEach((button, index) => {
                 labels[index].style.opacity = .65 + .35 * levels[index];
                 button.setAttribute('aria-pressed', String(levels[index] === 1));
             });
+            if (!gains.length) return;
+            const now = context.currentTime;
             gains.forEach((node, index) => {
-                const now = context.currentTime;
                 node.gain.cancelScheduledValues(now);
-                node.gain.setTargetAtTime(levels[index], now, .022);
+                if (levels[index] === 0) node.gain.setValueAtTime(0, now);
+                else node.gain.setTargetAtTime(levels[index], now, .012);
             });
         }
 
         function moveWithPointer(event) {
-            const bounds = travel.getBoundingClientRect();
-            moveTo((event.clientX - bounds.left) * 2 / bounds.width - 1,
-                   (event.clientY - bounds.top) * 2 / bounds.height - 1);
+            const bounds = pad.getBoundingClientRect();
+            const x = event.clientX - (bounds.left + bounds.width / 2);
+            const y = event.clientY - (bounds.top + bounds.height / 2);
+            if (Math.hypot(x, y) < 16) return;
+            moveTo(Math.atan2(x, -y) / (Math.PI / 2));
         }
 
         pad.addEventListener('pointerdown', event => {
@@ -204,7 +221,7 @@
             activePointer = event.pointerId;
             pad.setPointerCapture(activePointer);
             const track = event.target.closest('[data-track]');
-            if (track) moveTo(...positions[track.dataset.track]);
+            if (track) moveTo(Number(track.dataset.track));
             else moveWithPointer(event);
         });
         pad.addEventListener('pointermove', event => {
@@ -216,52 +233,75 @@
             });
         }
         pad.addEventListener('keydown', event => {
-            const step = { ArrowUp: [0, -.125], ArrowRight: [.125, 0], ArrowDown: [0, .125], ArrowLeft: [-.125, 0] }[event.key];
+            const step = { ArrowUp: -.125, ArrowRight: .125, ArrowDown: .125, ArrowLeft: -.125 }[event.key];
             if (event.target !== pad || (!step && event.key !== 'Home')) return;
             event.preventDefault();
-            if (step) moveTo(x + step[0], y + step[1]);
-            else moveTo(0, 0);
+            moveTo(step ? position + step : 0);
         });
         trackButtons.forEach((button, index) => {
             button.addEventListener('click', event => {
-                if (event.detail === 0) moveTo(...positions[index]);
+                if (event.detail === 0) moveTo(index);
             });
         });
+        moveTo(0);
+
+        function cutLoop(master, start) {
+            const end = start + loopFrames;
+            if (master.length < end) throw new Error('The audio is shorter than the loop');
+            const loop = context.createBuffer(master.numberOfChannels, loopFrames, sampleRate);
+            const fadeFrames = 64;
+            for (let channel = 0; channel < master.numberOfChannels; channel += 1) {
+                const samples = loop.getChannelData(channel);
+                samples.set(master.getChannelData(channel).subarray(start, end));
+                for (let frame = loopFrames - fadeFrames; frame < loopFrames; frame += 1) {
+                    samples[frame] *= (loopFrames - frame - 1) / (fadeFrames - 1);
+                }
+            }
+            return loop;
+        }
+
+        async function decodeLoop({ track, url, partial, matchingRange, bytes }) {
+            if (partial) {
+                const decoded = matchingRange ? await context.decodeAudioData(bytes).catch(() => null) : null;
+                if (decoded?.length === rangeFrameCount) return cutLoop(decoded, rangeDropFrame);
+
+                // Some decoders need the original MP3 header to read the file.
+                const response = await fetch(url);
+                if (!response.ok) throw new Error(`Audio could not load (${response.status})`);
+                bytes = await response.arrayBuffer();
+            }
+            return cutLoop(await context.decodeAudioData(bytes), track.bars * barFrames);
+        }
 
         async function loadTracks() {
-            const response = await fetch('/api/data');
-            if (!response.ok) throw new Error(`Release could not load (${response.status})`);
-            const { releases } = await response.json();
-            const release = releases?.find(item => item.active !== false && item.slug === 'veiled');
-            const urls = release?.tracks?.map(track => track.audioFile || track.audioUrl || track.audio || track.url);
-            if (urls?.length !== trackButtons.length || urls.some(url => !url)) {
-                throw new Error('Veiled needs four audio files');
-            }
-
             let downloaded = 0;
             const controller = new AbortController();
-            status.textContent = `Downloading tracks · 0 of ${urls.length}`;
-            const downloads = await Promise.all(urls.map(async url => {
-                const file = await fetch(url, { signal: controller.signal });
+            status.textContent = `Downloading loops · 0 of ${tracks.length}`;
+            const downloads = await Promise.all(tracks.map(async track => {
+                const url = `/uploads/audio/${track.file}`;
+                const span = `${track.first}-${track.last}`;
+                const file = await fetch(url, {
+                    headers: { Range: `bytes=${span}` },
+                    signal: controller.signal,
+                });
                 if (!file.ok) throw new Error(`Audio could not load (${file.status})`);
                 const bytes = await file.arrayBuffer();
                 downloaded += 1;
-                status.textContent = `Downloading tracks · ${downloaded} of ${urls.length}`;
-                return bytes;
+                status.textContent = `Downloading loops · ${downloaded} of ${tracks.length}`;
+                return {
+                    track, url, bytes,
+                    partial: file.status === 206,
+                    matchingRange: file.headers.get('Content-Range')?.startsWith(`bytes ${span}/`),
+                };
             })).catch(error => {
                 controller.abort();
                 throw error;
             });
             const buffers = [];
             status.textContent = 'Preparing audio';
-            for (const bytes of downloads) {
-                buffers.push(await context.decodeAudioData(bytes));
+            for (const download of downloads) {
+                buffers.push(await decodeLoop(download));
             }
-            release.tracks.forEach((track, index) => {
-                if (!track.title) return;
-                labels[index].firstElementChild.textContent = track.title;
-                trackButtons[index].setAttribute('aria-label', track.title);
-            });
             return buffers;
         }
 
@@ -274,6 +314,7 @@
                 const gain = context.createGain();
                 source.buffer = buffer;
                 source.loop = true;
+                source.loopEnd = loopFrames / sampleRate;
                 gain.gain.value = levels[index];
                 source.connect(gain);
                 gain.connect(output);
@@ -300,8 +341,7 @@
                     play.textContent = 'Loading…';
                     status.textContent = 'Loading audio';
                     const Audio = window.AudioContext || window.webkitAudioContext;
-                    // All four full stereo tracks are decoded. Use a lower rate to keep the buffers smaller on phones.
-                    context = new Audio({ sampleRate: 32000 });
+                    context = new Audio({ sampleRate });
                     context.addEventListener('statechange', reflectPlayback);
                     await context.resume();
                     startTracks(await loadTracks());
