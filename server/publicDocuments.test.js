@@ -52,15 +52,15 @@ test('unknown routes have true 404 HTML and private routes have raw noindex with
     }
 });
 
-test('both Veiled mixers serve their own documents without the main site or a CMS read', async t => {
+test('all Veiled experiences serve their own documents without the main site or a CMS read', async t => {
     const h = await harness(t, { fail: true });
-    const mixerMarkers = { game: 'id="mix-pad"', game2: 'Veiled · Rhythm Mixer' };
+    const mixerMarkers = { game: 'id="mix-pad"', game2: 'Veiled · Rhythm Mixer', game3: 'Veiled · Drop Ride' };
     for (const mixer of Object.keys(mixerMarkers)) {
         const dir = path.join(h.dir, mixer);
         await fs.mkdir(dir);
         await fs.copyFile(path.join(__dirname, '../public', mixer, 'index.html'), path.join(dir, 'index.html'));
     }
-    for (const uri of ['/game', '/game/?utm_source=share', '/game2', '/game2/?utm_source=share']) {
+    for (const uri of ['/game', '/game/?utm_source=share', '/game2', '/game2/?utm_source=share', '/game3', '/game3/?utm_source=share']) {
         const response = await h.get(uri);
         assert.equal(response.status, 200);
         assert.equal(response.headers.get('x-robots-tag'), 'noindex, nofollow, noarchive');

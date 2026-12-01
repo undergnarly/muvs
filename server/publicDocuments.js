@@ -48,9 +48,9 @@ function installPublicDocuments(app, { getPublicData, distDir } = {}) {
         const original = originalDocumentUrl(req.get('X-Muvs-Document-Uri'));
         if (!original) return res.status(404).set('X-Robots-Tag', NOINDEX).type('text/plain').send('Not found');
         try {
-            const mixer = /^\/(game2?)\/?$/.exec(original.pathname);
-            if (mixer) {
-                const html = await fs.readFile(path.resolve(distDir, mixer[1], 'index.html'), 'utf8');
+            const experience = /^\/(game[23]?)\/?$/.exec(original.pathname);
+            if (experience) {
+                const html = await fs.readFile(path.resolve(distDir, experience[1], 'index.html'), 'utf8');
                 return res.set('X-Robots-Tag', NOINDEX).type('text/html').send(html);
             }
             const helpers = await publicSeo;
