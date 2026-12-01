@@ -4,14 +4,41 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="robots" content="noindex, nofollow, noarchive">
-    <title>Veiled · Stem Mixer</title>
+    <title>Veiled · Rhythm Mixer</title>
     <link rel="icon" href="/favicon.png">
-    <link rel="stylesheet" href="/game2/style.css">
-    <script type="module" src="/game2/mixer.js?v=2"></script>
+    <link rel="stylesheet" href="/game2/style.css?v=3">
+    <script type="module" src="/game2/game.js?v=3"></script>
 </head>
 <body>
     <main class="mixer">
-        <h1>Veiled <span>Stem Mixer</span></h1>
+        <header class="hud">
+            <div>
+                <h1>Veiled</h1>
+                <p class="hud-details">Rhythm Mixer · 70 BPM</p>
+            </div>
+            <div class="scoreboard">
+                <span>Score</span>
+                <strong id="score">0</strong>
+            </div>
+            <button type="button" id="pause" aria-label="Pause" disabled>
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5h3v14H8zm5 0h3v14h-3z"/></svg>
+            </button>
+            <div class="progress" aria-hidden="true"><span id="progress-fill"></span></div>
+        </header>
+        <div class="stage">
+            <div class="lanes" aria-hidden="true">
+                <div class="lane"></div><div class="lane"></div><div class="lane"></div><div class="lane"></div>
+            </div>
+            <div class="hit-line" aria-hidden="true"></div>
+            <p id="judgment" class="judgment" role="status"></p>
+            <div class="setup" id="setup">
+                <div class="setup-inner">
+                    <p id="message" role="status">Tap the matching pad when its symbol reaches the line.</p>
+                    <button type="button" id="start" disabled>Play</button>
+                    <noscript>Turn on JavaScript to play.</noscript>
+                </div>
+            </div>
+        </div>
         <div class="tracks" aria-label="Track stems">
             <section class="track" aria-labelledby="shanti-koto">
                 <h2 id="shanti-koto">Shanti Koto</h2>
@@ -70,11 +97,7 @@
                 </div>
             </section>
         </div>
-        <div class="feedback">
-            <p id="status" role="status">Tap a part to start mixing.</p>
-            <button type="button" id="stop" disabled>Stop all</button>
-        </div>
-        <noscript>Turn on JavaScript to play the mixer.</noscript>
+        <div id="effects" aria-hidden="true"></div>
     </main>
 </body>
 </html>

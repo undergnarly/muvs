@@ -54,7 +54,7 @@ test('unknown routes have true 404 HTML and private routes have raw noindex with
 
 test('both Veiled mixers serve their own documents without the main site or a CMS read', async t => {
     const h = await harness(t, { fail: true });
-    const mixerMarkers = { game: 'id="mix-pad"', game2: 'Veiled · Stem Mixer' };
+    const mixerMarkers = { game: 'id="mix-pad"', game2: 'Veiled · Rhythm Mixer' };
     for (const mixer of Object.keys(mixerMarkers)) {
         const dir = path.join(h.dir, mixer);
         await fs.mkdir(dir);
