@@ -37,6 +37,7 @@ function renderPublicDocument(template, page, helpers) {
 function installPublicDocuments(app, { getPublicData, distDir } = {}) {
     if (!app || typeof app.get !== 'function' || typeof getPublicData !== 'function' || !distDir) throw new TypeError('Public documents require an app, a public data getter and a built directory');
     const indexFile = path.resolve(distDir, 'index.html');
+    const gameFile = path.resolve(distDir, 'game', 'index.html');
     let templatePromise;
     const getTemplate = () => {
         if (!templatePromise) templatePromise = fs.readFile(indexFile, 'utf8').catch(error => { templatePromise = null; throw error; });
@@ -48,6 +49,10 @@ function installPublicDocuments(app, { getPublicData, distDir } = {}) {
         const original = originalDocumentUrl(req.get('X-Muvs-Document-Uri'));
         if (!original) return res.status(404).set('X-Robots-Tag', NOINDEX).type('text/plain').send('Not found');
         try {
+            if (original.pathname === '/game' || original.pathname === '/game/') {
+                const html = await fs.readFile(gameFile, 'utf8');
+                return res.set('X-Robots-Tag', NOINDEX).type('text/html').send(html);
+            }
             const helpers = await publicSeo;
             if (original.pathname === '/robots.txt') return res.type('text/plain').send(helpers.renderPublicRobots());
             const data = await getPublicData();

@@ -21,7 +21,7 @@ async function harness(t, options = {}) {
         assert.ok(dir.startsWith(path.join(os.tmpdir(), 'muvs-public-documents-')));
         await fs.rm(dir, { recursive: true, force: true });
     });
-    return { state, origin, get: (uri, init = {}) => fetch(`${origin}/api/public-document`, { ...init, headers: { 'X-Muvs-Document-Uri': uri, ...init.headers } }) };
+    return { dir, state, origin, get: (uri, init = {}) => fetch(`${origin}/api/public-document`, { ...init, headers: { 'X-Muvs-Document-Uri': uri, ...init.headers } }) };
 }
 
 test('one original-URI endpoint returns fresh escaped CMS metadata and fallback, while existing APIs stay untouched', async t => {
@@ -50,6 +50,23 @@ test('unknown routes have true 404 HTML and private routes have raw noindex with
         assert.match(html, /name="robots" content="noindex, nofollow, noarchive"/);
         assert.ok(!html.includes('Four tracks.')); assert.ok(!html.includes('og:image'));
     }
+});
+
+test('the Veiled mixer serves its own document without the main site or a CMS read', async t => {
+    const h = await harness(t, { fail: true });
+    const game = path.join(h.dir, 'game');
+    await fs.mkdir(game);
+    await fs.copyFile(path.join(__dirname, '../public/game/index.html'), path.join(game, 'index.html'));
+    for (const uri of ['/game', '/game/?utm_source=share']) {
+        const response = await h.get(uri);
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get('x-robots-tag'), 'noindex, nofollow, noarchive');
+        assert.equal(response.headers.get('cache-control'), 'no-store, max-age=0');
+        const html = await response.text();
+        assert.match(html, /id="mix-pad"/);
+        assert.doesNotMatch(html, /id="splash-screen"/);
+    }
+    assert.equal(h.state.reads, 0);
 });
 
 test('HTML and fallback share the selected locale without changing the release URL', async t => {

@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#ffffff">
+    <meta name="description" content="Mix the four tracks from Veiled by Muvs with one finger.">
+    <meta name="robots" content="noindex, nofollow, noarchive">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <title>Veiled · Muvs</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            background: #fff;
+            color: #111;
+            font: 400 1rem/1.3 system-ui, sans-serif;
+        }
+        main {
+            display: grid;
+            min-height: 100vh;
+            min-height: 100svh;
+            place-items: center;
+            padding: max(1.25rem, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+                     max(1.25rem, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+        }
+        button { color: inherit; font: inherit; }
+        button:focus-visible, a:focus-visible, #mix-pad:focus-visible {
+            outline: 2px solid #111;
+            outline-offset: 4px;
+        }
+        .mixer {
+            width: min(100%, 32rem);
+            display: grid;
+            justify-items: center;
+            gap: clamp(.7rem, 4vmin, 2rem);
+        }
+        h1 { margin: 0; font-size: 1.125rem; font-weight: 600; }
+        h1 a { color: inherit; text-decoration: none; }
+        h1 a:hover { text-decoration: underline; text-underline-offset: .2em; }
+        .track {
+            position: absolute;
+            width: max(44px, 12%);
+            height: max(44px, 12%);
+            padding: 0;
+            border: 0;
+            border-radius: .5rem;
+            background: none;
+            cursor: pointer;
+        }
+        .track:focus-visible { outline-offset: -2px; }
+        .track[data-track="0"], .track[data-track="2"] { left: 32%; width: 36%; }
+        .track[data-track="1"], .track[data-track="3"] { top: 32%; height: 36%; }
+        .track[data-track="0"] { top: 0; }
+        .track[data-track="1"] { right: 0; }
+        .track[data-track="2"] { bottom: 0; }
+        .track[data-track="3"] { left: 0; }
+        #mix-pad {
+            position: relative;
+            width: min(100%, max(12rem, calc(100vh - 10rem)));
+            width: min(100%, max(12rem, calc(100svh - 10rem)));
+            aspect-ratio: 1;
+            border: 2px solid #111;
+            border-radius: 50%;
+            touch-action: none;
+            user-select: none;
+            cursor: grab;
+        }
+        #mix-pad:active { cursor: grabbing; }
+        .ring-labels {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            overflow: visible;
+            pointer-events: none;
+            fill: #111;
+            font-size: 17px;
+            font-weight: 600;
+        }
+        .ring-labels text { opacity: .74; }
+        #point-travel { position: absolute; inset: max(42px, 12%); pointer-events: none; }
+        #mix-point {
+            position: absolute;
+            inset: 50% auto auto 50%;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #111;
+            transform: translate(-50%, -50%);
+        }
+        .transport { display: grid; justify-items: center; gap: .7rem; }
+        #play {
+            min-width: 7rem;
+            min-height: 44px;
+            padding: .5rem 1.25rem;
+            border: 1px solid #111;
+            border-radius: 999px;
+            background: #111;
+            color: #fff;
+            cursor: pointer;
+        }
+        #play[aria-disabled="true"] { cursor: wait; }
+        #status { min-height: 1.3em; margin: 0; color: #545454; font-size: .8125rem; text-align: center; }
+        .sr-only {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            overflow: hidden;
+            clip-path: inset(50%);
+            white-space: nowrap;
+        }
+        @media (min-width: 580px) {
+            .ring-labels { font-size: 14px; }
+        }
+        @media (max-height: 550px) and (min-width: 580px) {
+            .mixer { gap: .5rem; }
+            .ring-labels { font-size: 19px; }
+        }
+    </style>
+</head>
+<body>
+    <main>
+        <div class="mixer">
+            <h1><a href="/veiled" aria-label="Veiled release page">Veiled</a></h1>
+            <div id="mix-pad" tabindex="0" role="group" aria-label="Mix ring" aria-describedby="mix-keys">
+                <svg class="ring-labels" viewBox="0 0 400 400" aria-hidden="true">
+                    <defs>
+                        <path id="arc-top" d="M 81 81 A 168 168 0 0 1 319 81" />
+                        <path id="arc-right" d="M 319 81 A 168 168 0 0 1 319 319" />
+                        <path id="arc-bottom" d="M 72 328 A 181 181 0 0 0 328 328" />
+                        <path id="arc-left" d="M 81 319 A 168 168 0 0 1 81 81" />
+                    </defs>
+                    <text><textPath href="#arc-top" startOffset="50%" text-anchor="middle">Shanti Koto</textPath></text>
+                    <text><textPath href="#arc-right" startOffset="50%" text-anchor="middle">Veiled</textPath></text>
+                    <text><textPath href="#arc-bottom" startOffset="50%" text-anchor="middle">Oud 2810</textPath></text>
+                    <text><textPath href="#arc-left" startOffset="50%" text-anchor="middle">Javanese Dub</textPath></text>
+                </svg>
+                <div id="point-travel" aria-hidden="true"><div id="mix-point"></div></div>
+                <button class="track" data-track="0" type="button" aria-label="Shanti Koto" aria-pressed="false"></button>
+                <button class="track" data-track="1" type="button" aria-label="Veiled" aria-pressed="false"></button>
+                <button class="track" data-track="2" type="button" aria-label="Oud 2810" aria-pressed="false"></button>
+                <button class="track" data-track="3" type="button" aria-label="Javanese Dub" aria-pressed="false"></button>
+            </div>
+            <span id="mix-keys" class="sr-only">Use the arrow keys to move. Home mixes all tracks equally. The track buttons play each track on its own.</span>
+            <div class="transport">
+                <button id="play" type="button">Play</button>
+                <p id="status" role="status">Drag the dot to mix</p>
+            </div>
+        </div>
+    </main>
+    <script type="module">
+        const pad = document.querySelector('#mix-pad');
+        const travel = document.querySelector('#point-travel');
+        const point = document.querySelector('#mix-point');
+        const play = document.querySelector('#play');
+        const status = document.querySelector('#status');
+        const trackButtons = [...document.querySelectorAll('[data-track]')];
+        const labels = [...document.querySelectorAll('.ring-labels text')];
+        const positions = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+        const hint = 'Drag the dot to mix';
+        let x = 0;
+        let y = 0;
+        let levels = Array(4).fill(.25);
+        let activePointer;
+        let context;
+        let gains = [];
+        let busy = false;
+
+        function moveTo(nextX, nextY) {
+            const length = Math.hypot(nextX, nextY);
+            const radius = Math.min(1, length);
+            x = nextX / Math.max(1, length);
+            y = nextY / Math.max(1, length);
+            const angle = (Math.atan2(x, -y) / (Math.PI / 2) + 4) % 4;
+            const sector = Math.floor(angle);
+            const fraction = angle - sector;
+            levels = Array(4).fill((1 - radius) / 4);
+            levels[sector] += radius * (1 - fraction);
+            levels[(sector + 1) % 4] += radius * fraction;
+
+            point.style.left = `${(x + 1) * 50}%`;
+            point.style.top = `${(y + 1) * 50}%`;
+            trackButtons.forEach((button, index) => {
+                labels[index].style.opacity = .65 + .35 * levels[index];
+                button.setAttribute('aria-pressed', String(levels[index] === 1));
+            });
+            gains.forEach((node, index) => {
+                const now = context.currentTime;
+                node.gain.cancelScheduledValues(now);
+                node.gain.setTargetAtTime(levels[index], now, .022);
+            });
+        }
+
+        function moveWithPointer(event) {
+            const bounds = travel.getBoundingClientRect();
+            moveTo((event.clientX - bounds.left) * 2 / bounds.width - 1,
+                   (event.clientY - bounds.top) * 2 / bounds.height - 1);
+        }
+
+        pad.addEventListener('pointerdown', event => {
+            if (!event.isPrimary || event.button !== 0 || activePointer !== undefined) return;
+            activePointer = event.pointerId;
+            pad.setPointerCapture(activePointer);
+            const track = event.target.closest('[data-track]');
+            if (track) moveTo(...positions[track.dataset.track]);
+            else moveWithPointer(event);
+        });
+        pad.addEventListener('pointermove', event => {
+            if (event.pointerId === activePointer) moveWithPointer(event);
+        });
+        for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+            pad.addEventListener(type, event => {
+                if (event.pointerId === activePointer) activePointer = undefined;
+            });
+        }
+        pad.addEventListener('keydown', event => {
+            const step = { ArrowUp: [0, -.125], ArrowRight: [.125, 0], ArrowDown: [0, .125], ArrowLeft: [-.125, 0] }[event.key];
+            if (event.target !== pad || (!step && event.key !== 'Home')) return;
+            event.preventDefault();
+            if (step) moveTo(x + step[0], y + step[1]);
+            else moveTo(0, 0);
+        });
+        trackButtons.forEach((button, index) => {
+            button.addEventListener('click', event => {
+                if (event.detail === 0) moveTo(...positions[index]);
+            });
+        });
+
+        async function loadTracks() {
+            const response = await fetch('/api/data');
+            if (!response.ok) throw new Error(`Release could not load (${response.status})`);
+            const { releases } = await response.json();
+            const release = releases?.find(item => item.active !== false && item.slug === 'veiled');
+            const urls = release?.tracks?.map(track => track.audioFile || track.audioUrl || track.audio || track.url);
+            if (urls?.length !== trackButtons.length || urls.some(url => !url)) {
+                throw new Error('Veiled needs four audio files');
+            }
+
+            let downloaded = 0;
+            const controller = new AbortController();
+            status.textContent = `Downloading tracks · 0 of ${urls.length}`;
+            const downloads = await Promise.all(urls.map(async url => {
+                const file = await fetch(url, { signal: controller.signal });
+                if (!file.ok) throw new Error(`Audio could not load (${file.status})`);
+                const bytes = await file.arrayBuffer();
+                downloaded += 1;
+                status.textContent = `Downloading tracks · ${downloaded} of ${urls.length}`;
+                return bytes;
+            })).catch(error => {
+                controller.abort();
+                throw error;
+            });
+            const buffers = [];
+            status.textContent = 'Preparing audio';
+            for (const bytes of downloads) {
+                buffers.push(await context.decodeAudioData(bytes));
+            }
+            release.tracks.forEach((track, index) => {
+                if (!track.title) return;
+                labels[index].firstElementChild.textContent = track.title;
+                trackButtons[index].setAttribute('aria-label', track.title);
+            });
+            return buffers;
+        }
+
+        function startTracks(buffers) {
+            const output = context.createGain();
+            output.gain.value = .9;
+            output.connect(context.destination);
+            const sources = buffers.map((buffer, index) => {
+                const source = context.createBufferSource();
+                const gain = context.createGain();
+                source.buffer = buffer;
+                source.loop = true;
+                gain.gain.value = levels[index];
+                source.connect(gain);
+                gain.connect(output);
+                gains.push(gain);
+                return source;
+            });
+            const startAt = context.currentTime + .05;
+            sources.forEach(source => source.start(startAt));
+        }
+
+        function reflectPlayback() {
+            if (!busy && gains.length) play.textContent = context.state === 'running' ? 'Pause' : 'Play';
+        }
+
+        play.addEventListener('click', async () => {
+            if (busy) return;
+            busy = true;
+            play.setAttribute('aria-disabled', 'true');
+            try {
+                if (gains.length) {
+                    if (context.state === 'running') await context.suspend();
+                    else await context.resume();
+                } else {
+                    play.textContent = 'Loading…';
+                    status.textContent = 'Loading audio';
+                    const Audio = window.AudioContext || window.webkitAudioContext;
+                    // All four full stereo tracks are decoded. Use a lower rate to keep the buffers smaller on phones.
+                    context = new Audio({ sampleRate: 32000 });
+                    context.addEventListener('statechange', reflectPlayback);
+                    await context.resume();
+                    startTracks(await loadTracks());
+                }
+                status.textContent = hint;
+            } catch (error) {
+                if (context && context.state !== 'closed') await context.close().catch(() => {});
+                context = undefined;
+                gains = [];
+                status.textContent = 'Audio couldn’t play. Try again.';
+                play.textContent = 'Try again';
+                console.error(error);
+            } finally {
+                busy = false;
+                play.removeAttribute('aria-disabled');
+                reflectPlayback();
+            }
+        });
+        window.addEventListener('pagehide', () => {
+            if (context?.state === 'running') context.suspend().catch(() => {});
+        });
+    </script>
+</body>
+</html>
