@@ -1,6 +1,8 @@
 const AudioContextClass = window.AudioContext || window.webkitAudioContext;
 const stemDirectory = '/uploads/game2/auto-v1';
 const fadeSeconds = 0.035;
+const barSeconds = 4 * 60 / 140;
+const instrumentTail = 0.16;
 const stemLevel = 0.82 / Math.sqrt(3);
 const buffers = new Map();
 const voices = new Map();
@@ -99,11 +101,23 @@ function startStem(stem, when) {
     gain.gain.setTargetAtTime(stemLevel, when, fadeSeconds / 3);
     source.connect(gain);
     gain.connect(master);
-    source.onended = () => { source.disconnect(); gain.disconnect(); };
+
+    const end = stem.type === 'instruments' ? when + barSeconds + instrumentTail : Infinity;
+    const voice = { stem, source, gain, end };
+    source.onended = () => {
+        source.disconnect();
+        gain.disconnect();
+        if (voices.get(stem.type) === voice) voices.delete(stem.type);
+    };
 
     const offsetFrames = Math.round((when - epoch) * context.sampleRate) % buffer.length;
     source.start(when, offsetFrames / context.sampleRate);
-    voices.set(stem.type, { stem, source, gain });
+    if (end < Infinity) {
+        gain.gain.setTargetAtTime(0, when + barSeconds, instrumentTail / 5);
+        source.stop(end);
+    }
+    voices.set(stem.type, voice);
+    return end;
 }
 
 function releaseVoice({ source, gain }, when) {
@@ -120,16 +134,18 @@ export function startMix(stems) {
 
 export function selectStem(stem, beatTime) {
     const previous = voices.get(stem.type);
-    if (previous?.stem === stem) return;
+    if (previous?.stem === stem && stem.type !== 'instruments') return;
 
     // Old and new share the same boundary and keep their position in the loop.
     const when = Math.max(epoch + beatTime, context.currentTime + fadeSeconds + 0.01);
-    if (previous) releaseVoice(previous, when);
-    startStem(stem, when);
+    if (previous && previous.end > when) releaseVoice(previous, when);
+    return startStem(stem, when) - epoch;
 }
 
 export function stopMix() {
     const when = context.currentTime + fadeSeconds;
-    for (const voice of voices.values()) releaseVoice(voice, when);
+    for (const voice of voices.values()) {
+        if (voice.end > when) releaseVoice(voice, when);
+    }
     voices.clear();
 }

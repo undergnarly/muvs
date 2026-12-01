@@ -1,4 +1,4 @@
-import { audioSupported, heardTime, loopDuration, pauseAudio, prepareAudio, resumeAudio, selectStem, startMix, stopMix } from './mixer.js?v=3';
+import { audioSupported, heardTime, loopDuration, pauseAudio, prepareAudio, resumeAudio, selectStem, startMix, stopMix } from './mixer.js?v=4';
 
 const secondsPerBeat = 60 / 70;
 const fallTime = 2.5 * secondsPerBeat;
@@ -28,7 +28,7 @@ const chart = [
     [44, bass, 1], [45, drums, 0], [47, instruments, 0], [48, bass, 2],
     [49, drums, 3], [50, instruments, 2], [52, bass, 0], [53, drums, 1],
     [54, instruments, 1], [56, bass, 3], [57, drums, 2], [58, instruments, 3],
-    [60, bass, 1], [61, drums, 0], [62, instruments, 2],
+    [60, bass, 1], [61, instruments, 2], [62, drums, 0],
 ].map(([beat, type, lane]) => ({ time: beat * secondsPerBeat, stem: trackStems[lane][type] }));
 
 const stage = document.querySelector('.stage');
@@ -53,6 +53,7 @@ let hits = 0;
 let liveNotes = [];
 let cue;
 let feedbackUntil = 0;
+let instrumentsEnd = 0;
 let stageTop = 0;
 let hitY = 0;
 
@@ -166,7 +167,8 @@ function tryHit(stem) {
     scoreDisplay.textContent = String(score);
     showJudgment(perfect ? 'Perfect +150' : 'Hit +100', 'hit', now);
     addHitEffect(note, now);
-    selectStem(stem, note.time);
+    const end = selectStem(stem, note.time);
+    if (stem.type === 'instruments') instrumentsEnd = end;
     setSelected(stem);
     setCue(undefined);
 }
@@ -187,6 +189,11 @@ function draw() {
     if (now >= loopDuration) {
         finishRound();
         return;
+    }
+    if (instrumentsEnd && now >= instrumentsEnd) {
+        selected.get('instruments')?.button.setAttribute('aria-pressed', 'false');
+        selected.delete('instruments');
+        instrumentsEnd = 0;
     }
     if (feedbackUntil && now > feedbackUntil) {
         judgment.textContent = '';
@@ -215,12 +222,13 @@ function beginRound() {
     score = 0;
     hits = 0;
     feedbackUntil = 0;
+    instrumentsEnd = 0;
     liveNotes = [];
     for (const lane of lanes) lane.replaceChildren();
     scoreDisplay.textContent = '0';
     judgment.textContent = '';
     progress.style.transform = 'scaleX(0)';
-    const initialMix = trackStems[0];
+    const initialMix = trackStems[0].filter(stem => stem.type !== 'instruments');
     startMix(initialMix);
     for (const stem of initialMix) setSelected(stem);
     mode = 'playing';
