@@ -2,6 +2,7 @@ const status = document.querySelector('#status');
 const stopButton = document.querySelector('#stop');
 const stems = [...document.querySelectorAll('.stem')].map(button => ({
     button,
+    type: button.dataset.stemType,
     label: button.getAttribute('aria-label'),
     buffer: null,
     request: null,
@@ -11,6 +12,7 @@ const stems = [...document.querySelectorAll('.stem')].map(button => ({
 
 const loopSeconds = 32 * 4 * 60 / 140;
 const fadeSeconds = 0.035;
+const releaseEndByType = new Map();
 const stemDirectory = '/uploads/game2/auto-v1';
 const AudioContextClass = window.AudioContext || window.webkitAudioContext;
 let context;
@@ -88,7 +90,8 @@ function rebalance(when) {
 function playStem(stem, buffer) {
     const source = context.createBufferSource();
     const gain = context.createGain();
-    const when = context.currentTime + 0.025;
+    // Let the previous voice of this type finish its fade before starting the next.
+    const when = Math.max(context.currentTime + 0.025, releaseEndByType.get(stem.type) ?? 0);
     loopStart ??= when;
 
     source.buffer = buffer;
@@ -115,7 +118,9 @@ function turnOff(stem) {
         const when = context.currentTime;
         gain.gain.cancelScheduledValues(when);
         gain.gain.setTargetAtTime(0, when, fadeSeconds / 4);
-        source.stop(when + fadeSeconds);
+        const releaseEnd = when + fadeSeconds;
+        source.stop(releaseEnd);
+        releaseEndByType.set(stem.type, releaseEnd);
         rebalance(when);
     }
 
@@ -126,6 +131,12 @@ async function toggleStem(stem) {
     if (stem.request || stem.voice) {
         turnOff(stem);
         return;
+    }
+
+    for (const other of stems) {
+        if (other !== stem && other.type === stem.type && (other.request || other.voice || other.error)) {
+            turnOff(other);
+        }
     }
 
     const request = new AbortController();
