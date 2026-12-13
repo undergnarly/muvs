@@ -7,6 +7,7 @@ const sharp = require("sharp");
 const crypto = require("crypto");
 const createSampleflowMediaRouter = require("./sampleflow-media");
 const createDubplatesRouter = require("./dubplates");
+const createStudioRouter = require("./studio");
 const { installPublicDocuments } = require("./publicDocuments");
 const radioShadowHelpers = import("../src/utils/radioShadows.js");
 const homeEntryHelpers = import("../src/utils/homeEntry.js");
@@ -207,6 +208,7 @@ app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ limit: "2mb", extended: true }));
 app.use("/api/sampleflow", createSampleflowMediaRouter({ dataDir: DATA_DIR }));
 app.use("/api/dubplates", createDubplatesRouter({ dataDir: DATA_DIR, requireAdmin, hasAdminSession }));
+app.use("/api/studio", createStudioRouter({ dataDir: DATA_DIR, requireAdmin }));
 
 // Image Storage Engine
 const storage = multer.diskStorage({

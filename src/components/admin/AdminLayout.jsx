@@ -70,6 +70,7 @@ const AdminLayout = () => {
                     </button>
                 </div>
                 <nav className="admin-nav">
+                    <a className="admin-nav-item" href="/admin/studio"><FaMusic /> Studio</a>
                     {NAV_ITEMS.map((item) => {
                         const Icon = item.icon;
                         const isActive = location.pathname === item.path;

@@ -34,6 +34,10 @@ cleanup() {
 }
 trap cleanup EXIT
 items=(db.json)
+if [[ -f "$DATA_DIR/studio/library.json" && -d "$DATA_DIR/studio/media" ]]; then
+  items+=(studio/library.json studio/media)
+  if [[ -d "$DATA_DIR/studio/sets" ]]; then items+=(studio/sets); fi
+fi
 for item in uploads dubplates/catalog.json dubplates/analytics.json dubplates/assets meditation-progress.json; do
   if [[ -e "$DATA_DIR/$item" ]]; then items+=("$item"); fi
 done
