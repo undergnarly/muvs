@@ -184,9 +184,9 @@ module.exports = function studio({ dataDir, requireAdmin }) {
   router.get("/feedback", (req, res) => {
     const lib = library();
     const rows = lib.tracks.filter(t => t.selected || t.rating || t.structure || t.notes?.length || t.status || t.priority || t.updated)
-      .map(({id,number,name,collection,preferred,updated,selected,rating,status,priority,structure,versions,notes}) => ({
-        id,number,name,collection,preferred,updated,selected,rating,status,priority,structure,
-        versions: versions.map(({id,date,name,changes,setHash}) => ({id,date,name,changes,setHash})),
+      .map(({id,number,name,workingTitle,finalTitle,bpm,key,tags,collection,preferred,updated,selected,rating,status,priority,structure,versions,notes}) => ({
+        id,number,name,workingTitle,finalTitle,bpm,key,tags,collection,preferred,updated,selected,rating,status,priority,structure,
+        versions: versions.map(({id,date,name,changes,setHash,setName,duration,lufs}) => ({id,date,name,changes,setHash,setName,duration,lufs})),
         notes: (notes || []).map(n => ({...n, voiceUrl:n.media ? "/api/studio/media/" + n.media : undefined})),
       }));
     res.attachment("muvs-feedback.json").json({revision:lib.revision || 0, exported:now(), tracks:rows});
@@ -232,6 +232,15 @@ module.exports = function studio({ dataDir, requireAdmin }) {
     const i = t.notes.findIndex(n=>n.id === req.params.note);
     check(i !== -1 && typeof req.body?.done === "boolean");
     t.notes[i] = {...t.notes[i],done:req.body.done,changed:now()};
+  }));
+  router.post("/tracks/:track/versions/:version/pair", (req, res) => change(req,res,t => {
+    check((t.revision || 0) === req.body?.revision, "Сначала обнови данные", 409);
+    const i = t.versions.findIndex(v => v.id === req.params.version);
+    check(i !== -1 && t.setHash && req.body.setHash === t.setHash && sha.test(t.setHash), "Снимок не найден", 404);
+    const v = t.versions[i];
+    check(!v.setHash && !v.pairedByOwner, "У этой версии уже есть сет", 409);
+    check(fs.existsSync(path.join(sets, t.setHash)), "Не найден файл проекта", 404);
+    t.versions[i] = { ...v, setHash: t.setHash, setName: t.setName, pairedByOwner: now() };
   }));
   router.post("/tracks/:track/versions", receive("audio", 70), handleFile(async (req,res) => {
     const upload = req.files?.audio?.[0], project = req.files?.set?.[0];

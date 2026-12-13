@@ -72,3 +72,11 @@ test('Reject non-MP3 music, invalid voice and invalid sets without leaving uploa
   assert.deepEqual(fs.readdirSync(path.join(root,'incoming')),[]);
   assert.equal((await (await call()).json()).tracks[0].versions.length,1);
 });
+test('A snapshot can only be assigned to its own track and never replace an established pairing',async t=>{
+  const {call,project}=await fixture(t);
+  const route='/tracks/t1/versions/one/pair';
+  assert.equal((await call(route,'POST',{setHash:'b'.repeat(64),revision:0})).status,404);
+  const result=await (await call(route,'POST',{setHash:project,revision:0})).json();
+  assert.equal(result.track.versions[0].setHash,project);
+  assert.equal((await call(route,'POST',{setHash:project,revision:1})).status,409);
+});

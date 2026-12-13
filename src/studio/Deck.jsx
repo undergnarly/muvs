@@ -3,6 +3,7 @@ import {ArrowLeft, Bookmark, FileMusic, Pause, Play, Plus, Repeat, SkipBack, Ski
 import {clock,primary,stamp,pad,versionName,source,statuses,priorities,openNotes,reference} from './studio';
 import {Details,Notes,Structure,Versions} from './Panels';
 
+let listeningVolume=.76, equalize=true;
 function Wave({v,time,seek,track}) {
     const ratio=100*Math.max(0,Math.min(1,time/v.duration));
     const path=v.wave.map((h,i)=>`M${i*2+1} ${50-Math.max(h,3)/2}v${Math.max(h,3)}`).join('');
@@ -25,7 +26,7 @@ const Deck=forwardRef(function Deck({track:t,busy,patch,update,onStep,playReques
     const audio=useRef(null), fileInput=useRef(null), last=useRef(null), command=useRef(0);
     const [a,setA]=useState(t.preferred),[b,setB]=useState(t.versions.find(v=>v.id!==t.preferred)?.id||''),[side,setSide]=useState('A');
     const [local,setLocal]=useState(null),[playing,setPlaying]=useState(false),[time,setTime]=useState(0);
-    const [volume,setVolume]=useState(.76),[match,setMatch]=useState(true),[loop,setLoop]=useState(null);
+    const [volume,setVolume]=useState(listeningVolume),[match,setMatch]=useState(equalize),[loop,setLoop]=useState(null);
     const [tab,setTab]=useState('notes');
     const va=t.versions.find(v=>v.id===a)||primary(t),vb=local?.id===b?local:t.versions.find(v=>v.id===b);
     const current=side==='B'&&vb?vb:va;
@@ -60,7 +61,10 @@ const Deck=forwardRef(function Deck({track:t,busy,patch,update,onStep,playReques
         return()=>{el.pause();el.removeAttribute('src');el.load();};
     },[]);
     useEffect(()=>()=>{if(local)URL.revokeObjectURL(local.local);},[local]);
-    useEffect(()=>{if(audio.current)audio.current.volume=level(current);},[level,current]);
+    useEffect(()=>{
+        listeningVolume=volume;equalize=match;
+        if(audio.current)audio.current.volume=level(current);
+    },[level,current,volume,match]);
     useEffect(()=>{
         if(playRequest&&playRequest!==last.current&&current){
             last.current=playRequest;jump(current,0,true);

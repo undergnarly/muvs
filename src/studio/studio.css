@@ -163,6 +163,13 @@ html.studio-page body,.studio :where(h1,h2,h3,h4,p,dl,dt,dd){margin:0}
 .s-review .s-kicker{color:#c8b8fa}
 .s-review p,.s-panel>p,.s-version p,.s-panel details p{color:#c1c2ca}
 .s-versionform,.s-fields,.s-modal form{display:flex;flex-direction:column;gap:12px}
+.s-delta{display:grid;grid-template-columns:repeat(auto-fit,minmax(139px,1fr));gap:12px;margin-bottom:16px}
+.s-delta div{min-width:0;display:flex;flex-direction:column;gap:3px}
+.s-delta b{font-size:13px}
+.s-delta div:first-child b{color:var(--pop)}
+.s-delta div:nth-child(2) b{color:var(--lav)}
+.s-delta small{overflow-wrap:anywhere}
+.s-version .s-review>.s-row{margin-top:12px}
 .s-snapshot{margin:14px 0 0;background:#1d1e25;overflow-wrap:anywhere;font-size:13px}
 .s-snapshot>div{flex:1;min-width:150px}
 .s-snapshot p{color:var(--sub);margin:3px 0}

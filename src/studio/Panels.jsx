@@ -11,7 +11,7 @@ function MediaNote({file,onPlay}) {
     return <audio ref={preview} controls preload="metadata" onPlay={onPlay}/>;
 }
 export function Notes({t,current,time,update,busy,fail,pause,goto}) {
-    const rec=useRef(),stream=useRef(),live=useRef(true),attach=useRef(),timer=useRef();
+    const rec=useRef(),stream=useRef(),live=useRef(true),attach=useRef(),nativeCapture=useRef(),timer=useRef();
     const [value,setValue]=useState(''),[anchor,setAnchor]=useState(null),[voice,setVoice]=useState(null);
     const [recording,setRecording]=useState(false),[starting,setStarting]=useState(false),[untimed,setUntimed]=useState(false);
     const [msg,setMsg]=useState('');
@@ -72,7 +72,9 @@ export function Notes({t,current,time,update,busy,fail,pause,goto}) {
                 <input type="file" accept="audio/*,.m4a,.webm" hidden ref={attach} onChange={e=>{addFile(e.target.files[0]);e.target.value='';}}/>
             </div><button className="s-lime" disabled={busy||recording||starting||(!voice&&!value.trim())} onClick={send}><Send/>Сохранить</button></div>
         </div>
-        {msg&&<p role="alert">{msg}</p>}
+        {msg&&<><p role="alert">{msg}</p>
+            <input type="file" accept="audio/*" capture="user" hidden ref={nativeCapture} onChange={e=>{addFile(e.target.files[0]);e.target.value='';}}/>
+            <button className="s-chip" onClick={()=>nativeCapture.current.click()}><Mic/> Запись с устройства</button></>}
         {(t.notes||[]).map(n=>{
             const v=t.versions.find(x=>x.id===n.version);
             return <article key={n.id} className={'s-note '+(n.done?'done':'')}>
@@ -111,8 +113,18 @@ function UploadVersion({t,busy,fail,update,pick}){
     </form>;
 }
 export function Versions(props){
-    const {t,current,va,vb,busy,patch,pick}=props;
+    const {t,current,va,vb,busy,patch,pick,update}=props;
+    const [confirm,setConfirm]=useState('');
+    const diff=(a,b,unit)=>Number.isFinite(a)&&Number.isFinite(b)?(a>b?'+':'')+(a-b).toFixed(1)+' '+unit:'—';
+    async function bind(id){
+        if(await update('/versions/'+id+'/pair','POST',{revision:t.revision||0,setHash:t.setHash}))setConfirm('');
+    }
     return <div className="s-panel">
+        {va&&vb&&<div className="s-delta">
+            <div><b>A · {versionName(t,va)}</b><small>{va.name}</small></div>
+            <div><b>B · {versionName(t,vb)}</b><small>{vb.name}</small></div>
+            <div><b>Разница A − B</b><small>{diff(va.duration,vb.duration,'сек')}{Number.isFinite(vb.lufs)&&' / '+diff(va.lufs,vb.lufs,'LU')}</small></div>
+        </div>}
         <UploadVersion {...props}/>
         {t.setHash&&<div className="s-snapshot"><div><b>Снимок Live {t.live}</b><p>{t.setName} · {stamp(t.setDate)}</p><small>Сет на момент описи. Связь с ранними MP3 требует проверки.</small></div><SetLink hash={t.setHash}/></div>}
         {t.versions.map(v=><article key={v.id} className={'s-version '+(v===current?'on':'')}>
@@ -122,10 +134,15 @@ export function Versions(props){
             <p>{clock(v.duration)} · {v.lufs??'—'} LUFS-I · {v.origin} · {v.check}</p>
             {v.changes&&<p>{v.changes}</p>}
             <div className="s-row"><a className="s-set" href={source(v)} download={v.name+'.mp3'}><Download/> MP3</a>
-                {v.setHash&&<SetLink hash={v.setHash}>ALS этой версии</SetLink>}
+                {v.setHash&&<SetLink hash={v.setHash}>{v.pairedByOwner?'ALS подтверждён':'ALS этой версии'}</SetLink>}
+                {t.setHash&&!v.setHash&&<button className="s-chip" disabled={busy} onClick={()=>setConfirm(v.id)}>Связать со снимком</button>}
                 {v.candidateHash&&!v.setHash&&<small>Дата близка к снимку</small>}
-                {t.preferred!==v.id&&<button className="s-chip" disabled={busy} onClick={()=>patch({preferred:v.id})}>Сделать основной</button>}
+                {t.preferred!==v.id&&<button className="s-chip" disabled={busy} onClick={async()=>{if(await patch({preferred:v.id}))pick('A',v);}}>Сделать основной</button>}
             </div>
+            {confirm===v.id&&!v.setHash&&<div className="s-review">
+                <p>Это рендер из «{t.setName}» от {stamp(t.setDate)}? Подтверждай только после сверки с Live. Пара сохранится в истории.</p>
+                <div className="s-row"><button className="s-chip" onClick={()=>setConfirm('')}>Отмена</button><button disabled={busy} className="s-lime" onClick={()=>bind(v.id)}>Подтвердить пару</button></div>
+            </div>}
         </article>)}
     </div>;
 }

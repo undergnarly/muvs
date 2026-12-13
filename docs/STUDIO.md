@@ -1,0 +1,20 @@
+# Private music studio
+
+Entry point [/admin/studio](https://muvs.dev/admin/studio). The app uses the existing administrator session and the existing login and logout endpoints. The login shell contains no recordings, titles, sessions or user feedback. Every catalog, feedback, recording, voice attachment and Live set request goes through the server's administrator middleware. Media and set links require the same cookie, even for range requests.
+
+## Data and operation
+
+* The persistent root is `DATA_DIR/studio`. Keep it outside static file locations. Its children are `library.json`, immutable `media/<sha256>` and `sets/<sha256>`, `history` with the most recent 64 catalog snapshots and the temporary `incoming` directory. Treat all of these files as private.
+* Use a single API writer, as in the supplied production PM2 configuration. The application reads the catalog on demand and keeps a working copy in memory. Uploads hash the bytes, then save media before atomically replacing the catalog. Concurrent form changes return HTTP 409. Refresh before editing stale data.
+* A track can have multiple MP3 versions. A Live set on a track is an inventory snapshot. A set on a version is the specific file uploaded with that render or a snapshot deliberately confirmed by the owner. A close timestamp is only a hint. A Live set may need the original project samples and plug-ins.
+* Playable music uploads are MP3 only. Allow at most 70 MiB per file, 92 MiB total in the form. The backend uses the existing FFmpeg helper to calculate peaks and integrated loudness. Voice memos are separate attachments up to 16 MiB. Local reference files are decoded in the browser.
+* A menu entry links to the existing content application. No publishing or background production queue is enabled. The signed-in feedback export is `/api/studio/feedback`. Follow its version references when making changes. The export contains no session credential.
+* Back up the catalog, media and sets together. Include them in the active backup job on the host as described in [Production operations](PRODUCTION-OPERATIONS.md). The release repository and the rolling metadata history are insufficient for disaster recovery. Restore into a private staging directory, verify digests and install only with the writer stopped.
+
+## Microphone
+
+The site-wide microphone policy stays disabled. Enable the dedicated `server/studio-nginx.conf` include only in the artist domain's TLS server. Back up the active configuration, run `nginx -t` and reload only after validation. This is a shared host. Other routes retain the existing policy. The browser will still ask the user before recording. File attachment works independently.
+
+## Verification
+
+Run `node --test server/studio.test.js server/publicDocuments.test.js server/dubplates.test.js` after installing the pinned dependencies. Build the frontend with `npm run build`. In a fresh signed-out browser verify a login shell and HTTP 401 for studio resources. In an isolated test catalog check MP3 byte ranges, set checksums, A/B at the same playback time, anchored text and voice, then save and reopen on another viewport. Confirm that logout removes access to media and sets.
