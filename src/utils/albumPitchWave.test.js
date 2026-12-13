@@ -23,6 +23,10 @@ test('wave data interpolates by audio time, clamps at the ends, and rejects dama
 
 test('all Veiled masters have real, bounded oscillograms that change across a track', () => {
     const published = [
+        ['04-javanese-dub-42f2c8ece092', 168],
+        ['03-oud-2810-0ca589d1a9b2', 166.286],
+        ['02-veiled-4aca9d573111', 303.429],
+        ['01-shanti-koto-e103e04a35e1', 193.714],
         ['01-shanti-koto-32a81c058329', 194.6],
         ['02-veiled-d8901b0c9bf2', 308.6],
         ['03-oud-2810-17ae14780b03', 168.1],

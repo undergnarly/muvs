@@ -13,10 +13,10 @@ from scipy.signal import butter, sosfiltfilt
 
 RATE, FPS, POINTS = 16000, 24, 64
 TRACKS = (
-    "01-shanti-koto-32a81c058329",
-    "02-veiled-d8901b0c9bf2",
-    "03-oud-2810-17ae14780b03",
-    "04-javanese-dub-a11267a2a093",
+    "01-shanti-koto-e103e04a35e1",
+    "02-veiled-4aca9d573111",
+    "03-oud-2810-0ca589d1a9b2",
+    "04-javanese-dub-42f2c8ece092",
 )
 
 

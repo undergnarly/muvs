@@ -1,8 +1,12 @@
 const FILES = new Set([
     '01-shanti-koto-32a81c058329',
+    '01-shanti-koto-e103e04a35e1',
     '02-veiled-d8901b0c9bf2',
+    '02-veiled-4aca9d573111',
     '03-oud-2810-17ae14780b03',
+    '03-oud-2810-0ca589d1a9b2',
     '04-javanese-dub-a11267a2a093',
+    '04-javanese-dub-42f2c8ece092',
 ]);
 
 export function pitchWaveSource(audioUrl) {
