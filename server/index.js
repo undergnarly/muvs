@@ -186,6 +186,16 @@ if (!fs.existsSync(DB_FILE)) {
   fs.writeFileSync(DB_FILE, JSON.stringify(initialData, null, 2));
 }
 
+// Install the staged 13 December release before accepting any requests.
+if (process.env.NODE_ENV === "production" && DATA_DIR === "/var/www/muvs-data" &&
+    Date.now() < Date.parse("2026-12-13T11:00:00Z")) {
+  try {
+    require("./veiled-media-apply")(DATA_DIR);
+  } catch {
+    console.error("Veiled media migration did not complete. Check the staged files and release.");
+  }
+}
+
 // Middleware
 app.disable("x-powered-by");
 app.use(compression());
@@ -209,7 +219,6 @@ app.use(express.urlencoded({ limit: "2mb", extended: true }));
 app.use("/api/sampleflow", createSampleflowMediaRouter({ dataDir: DATA_DIR }));
 app.use("/api/dubplates", createDubplatesRouter({ dataDir: DATA_DIR, requireAdmin, hasAdminSession }));
 app.use("/api/studio", createStudioRouter({ dataDir: DATA_DIR, requireAdmin }));
-app.use("/api/veiled-media-131226", require("./veiled-media-stage")(DATA_DIR));
 
 // Image Storage Engine
 const storage = multer.diskStorage({
