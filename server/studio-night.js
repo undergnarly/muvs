@@ -15,8 +15,9 @@ function slot(ms) {
   return {open:h>=22||h<9,stop};
 }
 const active = (track,ms) => !!(track.night && track.night.until>ms);
-function remaining(tracks,ms) {
-  return Math.max(0,3-tracks.reduce((sum,t)=>sum+(t.nightStarts||[]).filter(v=>v>ms-hour).length,0));
+function remaining(tracks) {
+  // Legacy workers use this number to bound their next request.
+  return tracks.filter(eligible).reduce((sum,t)=>sum+(t.notes||[]).filter(pending).length,0);
 }
 const digest = value=>crypto.createHash('sha256').update(value).digest();
 const brief = t => {
@@ -200,7 +201,7 @@ module.exports = function night({library,commit,getTrack,change,receive,handleFi
     const measured=arr=>arr.filter(v=>v.mixReport?.comparison).length;
     const comparisonStats={tracks:rows.length,rendered:rows.filter(t=>t.versions.some(v=>v.media)).length,
       versions:versions.length,compared:measured(versions),previews:previews.length,comparedPreviews:measured(previews)};
-    res.json({collection:'dec-26',reports:1,asOf:ms,open,stop,remaining:remaining(rows,ms),revision:library().revision,
+    res.json({collection:'dec-26',reports:1,asOf:ms,open,stop,hourlyLimit:null,remaining:remaining(rows),revision:library().revision,
       comparisonStats,
       tracks:rows.filter(t=>t.notes?.length||t.structure||t.updated||t.selected||t.rating).map(brief)});
   });
@@ -253,12 +254,11 @@ module.exports = function night({library,commit,getTrack,change,receive,handleFi
     const ids=req.body?.notes;
     check(eligible(t)&&!list.some(row=>active(row,ms)),'Сет отложен или уже есть активная задача',409);
     check(stop-ms>10*60000,'Смена заканчивается',423);
-    check(Array.isArray(ids)&&ids.length>0&&ids.length<=remaining(list,ms)&&new Set(ids).size===ids.length,'Лимит правок за час',409);
+    check(Array.isArray(ids)&&ids.length>0&&ids.length<=(t.notes||[]).length&&new Set(ids).size===ids.length,'Проверь список правок',409);
     check(req.body.revision===(t.revision||0),'Обнови очередь',409);
     const ordered=list.filter(eligible).flatMap(row=>(row.notes||[]).filter(pending).map(n=>({track:row.id,rating:row.rating||0,n})))
       .sort((a,b)=>b.rating-a.rating||a.n.date.localeCompare(b.n.date)||a.n.id.localeCompare(b.n.id));
     check(ids.every((id,i)=>ordered[i]?.track===t.id&&ordered[i]?.n.id===id),'Сначала треки с высокой оценкой, затем более ранние правки',409);
-    t.nightStarts=[...(t.nightStarts||[]).filter(v=>v>ms-hour),...ids.map(()=>ms)];
     t.night={id:crypto.randomUUID(),started:ms,until:Math.min(stop,ms+55*60000),notes:ids,revision:(t.revision||0)+1};
   }));
   function owns(t,id) {
@@ -283,7 +283,7 @@ module.exports = function night({library,commit,getTrack,change,receive,handleFi
   function parseReplies(value) {
     let rows;
     try { rows=JSON.parse(value); } catch { check(false,'Проверь формат отчёта'); }
-    check(Array.isArray(rows)&&rows.length>=1&&rows.length<=3&&
+    check(Array.isArray(rows)&&rows.length>=1&&
       rows.every(r=>typeof r?.id==='string'&&typeof r.text==='string'&&r.text.trim()&&r.text.length<=2000)&&
       new Set(rows.map(r=>r.id)).size===rows.length,'Нужен отдельный ответ на каждую заметку');
     return rows.map(({id,text})=>({id,text:text.trim()}));

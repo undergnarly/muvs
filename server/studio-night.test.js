@@ -131,7 +131,7 @@ test('Day planning preserves source notes and prevents a deferred item from taki
   const note=(await (await admin('tracks/d36/notes/a',{done:false})).json()).track.notes.find(n=>n.id==='a');
   assert.equal(note.text,'Music');assert.ok(!note.deferred&&!note.done);
 });
-test('FIFO, no overlaps, stale snapshots, expiry and rolling three edits per hour',async t=>{
+test('No hourly ceiling, preserving order, exclusive sessions, expiry and stale snapshot checks',async t=>{
   const {request,claim,jump,release,admin}=await fixture(t);
   jump(-1);assert.equal((await claim(one,['a'])).status,423);jump(1);
   assert.equal((await claim(two,['c'])).status,409);
@@ -141,9 +141,12 @@ test('FIFO, no overlaps, stale snapshots, expiry and rolling three edits per hou
   assert.equal((await claim(two,['c'])).status,409);
   assert.equal((await release(one,'bad')).status,409);
   assert.equal((await release(one,job,'Check the source')).status,200);
-  assert.equal((await claim(two,['c','d'])).status,409);
-  assert.equal((await claim(two,['c'])).status,200);
-  assert.equal((await (await request()).json()).remaining,0);
+  const queue=await (await request()).json();
+  assert.equal(queue.hourlyLimit,null);
+  assert.equal(queue.remaining,2);
+  assert.equal((await claim(two,['c','c'])).status,409);
+  assert.equal((await claim(two,['c','d'])).status,200);
+  assert.equal((await claim(two,['c'],1)).status,409);
   jump(60);assert.equal((await claim(two,['c','d'],1)).status,200);
   assert.equal((await admin('tracks/d36/notes/a',{done:false})).status,200);
   assert.ok(!(await (await request()).json()).tracks.find(t=>t.id===one).notes.find(n=>n.id==='a').question);

@@ -19,7 +19,7 @@ export default function Night({tracks,paused,setDb,show,fail,busy}) {
     };
     return <details className="s-night">
         <summary><Moon/><b>{paused?'Смена на паузе':'Ночная очередь'}</b><span>{count('pending')} в очереди · {count('review')} послушать</span><ChevronDown/></summary>
-        <div className="s-between"><small>22:00–09:00 · Сингапур<br/>До трёх правок в час</small>
+        <div className="s-between"><small>22:00–09:00 · Сингапур<br/>По рейтингу · один проект за раз</small>
             <button className="s-chip" disabled={busy||saving} onClick={toggle}>{paused?<><Play/>Возобновить</>:<><Pause/>Пауза</>}</button>
         </div>
         <p>{paused?'Доступ агента приостановлен. Новые заметки остаются в очереди.':'Сначала треки с высокой оценкой. При равной оценке первой идёт более ранняя заметка. После прослушивания можно принять или вернуть правку.'}</p>
