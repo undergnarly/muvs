@@ -159,6 +159,10 @@ html.studio-page body,.studio :where(h1,h2,h3,h4,p,dl,dt,dd){margin:0}
 .s-player{--side:var(--pop);margin:18px 0 12px;padding:14px 16px 11px;border-radius:13px;background:#101115;border:1px solid #2d2e35}
 .s-player.side-b{--side:var(--lav)}
 .s-vers{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.s-vers:has(.s-compare-now){grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
+.studio button.s-compare-now{grid-area:1/2;border-radius:8px;background:#282a32;color:var(--side);font:700 13px var(--mono);white-space:nowrap;min-height:40px;padding:0 12px;touch-action:manipulation}
+.studio .s-compare-now:hover{background:#363842}
+@media(max-width:590px){.studio button.s-compare-now{padding:0 7px;font-size:12px}.s-vers .s-channel{padding-right:3px}.s-vers .s-channel>button:first-child{min-width:28px;min-height:31px}}
 .s-channel{border-radius:7px;border:1px solid #33343b;overflow:hidden;padding:4px 8px 4px 4px;min-width:0;font-size:12px;background:#18191e}
 .s-channel.on{border-color:color-mix(in srgb,var(--side) 58%,transparent)}
 .s-channel>button:first-child{background:#30323a;color:#c5c5d1;border-radius:5px;width:30px;height:28px;font:700 15px var(--mono);flex-shrink:0}

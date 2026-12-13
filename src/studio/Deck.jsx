@@ -24,42 +24,70 @@ function Wave({v,time,seek,track}) {
 }
 const Deck=forwardRef(function Deck({track:t,busy,patch,update,onStep,playRequest,reviewRequest,onPlayback,back,fail,notesMode},ref) {
     const audio=useRef(null), fileInput=useRef(null), last=useRef(null), command=useRef(0);
+    const first=useRef(null),second=useRef(null),pendingSeek=useRef(null);
     const [a,setA]=useState(t.preferred),[b,setB]=useState(primary(t)?.basedOn||t.versions.find(v=>v.id!==t.preferred)?.id||''),[side,setSide]=useState('A');
     const [local,setLocal]=useState(null),[playing,setPlaying]=useState(false),[time,setTime]=useState(0);
     const [volume,setVolume]=useState(listeningVolume),[match,setMatch]=useState(equalize),[loop,setLoop]=useState(null);
     const [tab,setTab]=useState('notes');
     const va=t.versions.find(v=>v.id===a)||primary(t),vb=local?.id===b?local:t.versions.find(v=>v.id===b);
     const current=side==='B'&&vb?vb:va;
+    const positionNow=()=>pendingSeek.current?.time??audio.current?.currentTime??time;
     const level=React.useCallback(v=>volume*(match&&Number.isFinite(v?.lufs)?Math.min(1,10**((-16-v.lufs)/20)):1),[match,volume]);
     const jump=React.useCallback((v,where,start)=>{
         if(!v||!audio.current)return;
-        const el=audio.current,k=++command.current;
-        if(el.getAttribute('src')!==source(v))el.src=source(v);
+        const old=audio.current,spare=old===first.current?second.current:first.current;
+        const url=source(v),k=++command.current;
+        const el=spare.getAttribute('src')===url?spare:old;
+        if(old!==el){audio.current=el;old.pause();}
+        if(el.getAttribute('src')!==url||el.error)el.src=url;
         el.volume=level(v);
         const sec=Math.max(0,Math.min(where,v.duration-.05));
+        pendingSeek.current=el.readyState===0?{el,time:sec}:null;
         el.currentTime=sec;setTime(sec);
         if(start)el.play().catch(err=>{if(k===command.current&&err.name!=='AbortError')fail('Воспроизведение не началось. Проверь доступ и нажми ▶ ещё раз.');});
-        else el.pause();
-    },[fail,level]);
+        else {el.pause();setPlaying(false);onPlayback(false);}
+    },[fail,level,onPlayback]);
     function toggle() {
         if(!current)return;
         const el=audio.current;
         if(!el.paused){el.pause();return;}
-        jump(current,el.ended||time>=current.duration-.12?0:time,true);
+        const at=positionNow();
+        jump(current,el.ended||at>=current.duration-.12?0:at,true);
     }
     function seek(s){setLoop(null);jump(current,s,!audio.current.paused);}
-    function pick(next,v,position=time,start=!audio.current.paused) {
+    function pick(next,v,position,start=!audio.current.paused) {
         if(!v)return;
+        const switching=position==null;
+        if(switching){
+            if(next===side&&v.id===current?.id)return;
+            position=positionNow();
+            if(position>=v.duration-.05){
+                fail(next+' заканчивается на '+clock(v.duration)+'. Для сравнения выбери более раннее место.');
+                return;
+            }
+        }
         if(next==='A'){setA(v.id);if(v.id===b)setB(va?.id!==v.id?va?.id:'');}
         else {setB(v.id);if(v.id===a&&vb&&!vb.local)setA(vb.id);}
-        setSide(next);setLoop(null);
-        jump(v,position>=v.duration?0:position,start);
+        setSide(next);
+        if(!switching||loop?.end>v.duration)setLoop(null);
+        jump(v,position,start);
     }
+    function compare(){if(vb)side==='A'?pick('B',vb):pick('A',va);}
     useImperativeHandle(ref,()=>({toggle}));
     useEffect(()=>{
-        const el=audio.current;
-        return()=>{el.pause();el.removeAttribute('src');el.load();};
+        const players=[first.current,second.current];
+        audio.current=players[0];
+        return()=>{audio.current=null;for(const el of players){el.pause();el.removeAttribute('src');el.load();}};
     },[]);
+    useEffect(()=>{
+        // Warm only the comparison source once playback starts. Never play two mixes.
+        if(!playing||!vb||!va||!audio.current)return;
+        const other=side==='A'?vb:va;
+        const spare=audio.current===first.current?second.current:first.current;
+        if(spare.getAttribute('src')!==source(other)){
+            spare.preload='auto';spare.src=source(other);
+        }
+    },[va,vb,side,playing]);
     useEffect(()=>()=>{if(local)URL.revokeObjectURL(local.local);},[local]);
     useEffect(()=>{
         listeningVolume=volume;equalize=match;
@@ -88,11 +116,18 @@ const Deck=forwardRef(function Deck({track:t,busy,patch,update,onStep,playReques
     },[reviewRequest,t,jump]);
     useEffect(()=>{
         const keys=e=>{
-            if(e.target.closest('input,select,textarea,button,[contenteditable]')||e.metaKey||e.ctrlKey||e.altKey)return;
+            if(e.target.closest('input,select,textarea,[contenteditable]')||document.querySelector('dialog[open],.s-modal')||e.metaKey||e.ctrlKey||e.altKey)return;
+            if(e.code==='KeyA'||e.code==='KeyB'||e.code==='KeyX'){
+                if(!e.repeat){
+                    if(e.code==='KeyX')compare();
+                    else if(e.code==='KeyA')pick('A',va);
+                    else pick('B',vb);
+                }
+                return;
+            }
+            if(e.target.closest('button'))return;
             if(e.code==='Space'){e.preventDefault();toggle();}
             if(e.code==='ArrowRight'||e.code==='ArrowLeft'){e.preventDefault();seek(time+(e.code==='ArrowRight'?5:-5));}
-            if(e.code==='KeyA')pick('A',va);
-            if(e.code==='KeyB')pick('B',vb);
         };
         document.addEventListener('keydown',keys);return()=>document.removeEventListener('keydown',keys);
     });
@@ -105,10 +140,13 @@ const Deck=forwardRef(function Deck({track:t,busy,patch,update,onStep,playReques
     const pending=openNotes(t).length;
     const uncertain=['Сет новее','Имя отличается','Аудио новее','Архив Breaks 36'].includes(current?.check);
     return <div className="s-card s-deck">
-        <audio ref={audio} preload="none" onPlay={()=>{setPlaying(true);onPlayback(true);}} onPause={()=>{setPlaying(false);onPlayback(false);}}
-            onTimeUpdate={e=>{const s=e.currentTarget.currentTime;if(loop&&s>=loop.end)e.currentTarget.currentTime=loop.start;else setTime(s);}}
-            onEnded={()=>loop?jump(current,loop.start,true):onStep(1,true)}
-            onError={e=>{if(e.currentTarget.getAttribute('src'))fail('Аудио недоступно. Обнови страницу или проверь вход в админку.');}}/>
+        {[first,second].map((node,i)=><audio key={i} ref={node} preload="none"
+            onLoadedMetadata={e=>{const target=pendingSeek.current;if(target?.el===e.currentTarget){pendingSeek.current=null;target.el.currentTime=target.time;}}}
+            onPlay={e=>{if(audio.current===e.currentTarget){setPlaying(true);onPlayback(true);}}}
+            onPause={e=>{if(audio.current===e.currentTarget&&audio.current.paused){setPlaying(false);onPlayback(false);}}}
+            onTimeUpdate={e=>{if(audio.current!==e.currentTarget||pendingSeek.current)return;const s=e.currentTarget.currentTime;if(loop&&s>=loop.end)e.currentTarget.currentTime=loop.start;else setTime(s);}}
+            onEnded={e=>{if(audio.current===e.currentTarget&&audio.current.ended)loop?jump(current,loop.start,true):onStep(1,true);}}
+            onError={e=>{if(audio.current===e.currentTarget&&e.currentTarget.getAttribute('src'))fail('Аудио недоступно. Обнови страницу или проверь вход в админку.');}}/>)}
         <button className="s-mobileback" onClick={back}><ArrowLeft/> К списку треков</button>
         <div className="s-between">
             <span className="s-kicker">{pad(t.number)} / {t.group} {t.live&&<> · Live {t.live}</>}</span>
@@ -124,11 +162,12 @@ const Deck=forwardRef(function Deck({track:t,busy,patch,update,onStep,playReques
         {current?<div className={'s-player '+(side==='B'?'side-b':'')}>
             <div className="s-vers">
                 {[['A',va],['B',vb]].map(([key,v])=><div key={key} className={'s-channel '+(key===side?'on':'')}>
-                    <button onClick={()=>v?pick(key,v):fileInput.current.click()} title={'Слушать '+key}>{key}</button>
+                    <button aria-pressed={key===side} onClick={()=>v?pick(key,v):fileInput.current.click()} title={'Слушать '+key}>{key}</button>
                     {v?<select aria-label={'Версия '+key} value={v.id} onChange={e=>pick(key,e.target.value==='local'?local:t.versions.find(k=>k.id===e.target.value))}>
                         {(key==='A'?t.versions:[...t.versions.filter(k=>k.id!==va.id),...(local?[local]:[])]).map(k=><option key={k.id} value={k.id}>{versionName(t,k)} · {k.local?k.name:stamp(k.date)}</option>)}
                     </select>:<button className="s-ref" onClick={()=>fileInput.current.click()}>+ Референс</button>}
                 </div>)}
+                {vb&&<button className="s-compare-now" title="Переключить на той же секунде (X)" aria-label="Переключить A/B на той же секунде" onClick={compare}>A ⇄ B</button>}
                 <input ref={fileInput} hidden type="file" accept="audio/*" onChange={addRef}/>
             </div>
             <Wave v={current} time={time} seek={seek} track={t}/>
