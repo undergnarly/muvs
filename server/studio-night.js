@@ -5,7 +5,7 @@ const express = require('express');
 const path = require('node:path');
 const productionDigest = '19624b64b35861f60fde31a337bac2001ddcb13540a902e3cd1d49e7f4202baf';
 const scope = t => t.collection === 'dec-26';
-const pending = n => !n.done && !n.review && !n.question;
+const pending = n => !n.done && !n.review && !n.question && !n.deferred;
 const eligible = t => scope(t) && t.status !== 'shelve';
 const hour = 3600000;
 function slot(ms) {
@@ -27,7 +27,7 @@ const brief = t => {
   return {id,number,workingTitle,finalTitle,name,bpm,preferred,priority,rating,selected,status,revision,setHash,setName,
     structure,notes,night,live,tags,key,updated,versions};
 };
-module.exports = function night({library,getTrack,change,receive,handleFile,uploadVersion,check,media,sets,
+module.exports = function night({library,commit,getTrack,change,receive,handleFile,uploadVersion,check,media,sets,
   options={}}) {
   const {clock=Date.now,verifier=productionDigest}=options;
   const router=express.Router();
@@ -43,13 +43,41 @@ module.exports = function night({library,getTrack,change,receive,handleFile,uplo
     if(!req.secure||!/^Bearer [A-Za-z0-9+/]{64}$/.test(token)||
       !crypto.timingSafeEqual(digest(token.slice(7)),Buffer.from(verifier,'hex')))return res.sendStatus(401);
     if(!enabled())return res.status(423).json({paused:true});
-    if(req.method!=='GET'&&req.method!=='HEAD')windowCheck();
+    if(req.method!=='GET'&&req.method!=='HEAD'&&req.path!=='/plan')windowCheck();
     next();
   });
   router.get('/queue',(req,res)=>{
     const ms=clock(), rows=tracks(),{open,stop}=slot(ms);
     res.json({collection:'dec-26',asOf:ms,open,stop,remaining:remaining(rows,ms),revision:library().revision,
       tracks:rows.filter(t=>t.notes?.length||t.structure||t.updated||t.selected||t.rating).map(brief)});
+  });
+  // Planning is available during the day. A brief may be added once. It never
+  // edits the author's comment, accepts work, switches a version or starts Live.
+  router.post('/plan',(req,res)=>{
+    const changes=req.body?.items,lib=library(),ms=clock();
+    check(req.body?.revision===lib.revision,'Список обновился',409);
+    check(Array.isArray(changes)&&changes.length>0&&changes.length<=100,'Проверь список');
+    const planned=new Map();
+    for(const item of changes) {
+      check(item&&typeof item.id==='string'&&!planned.has(item.id)&&typeof item.brief==='string'&&item.brief.trim()&&
+        item.brief.length<=700&&typeof item.deferred==='boolean','Нужны уникальные заметки и краткие планы');
+      planned.set(item.id,item);
+    }
+    const next=lib.tracks.map(t=>{
+      if(!scope(t)||!t.notes?.some(n=>planned.has(n.id)))return t;
+      check(!active(t,ms),'В работе',409);
+      const notes=t.notes.map(n=>{
+        const item=planned.get(n.id);
+        if(!item)return n;
+        check(!n.brief&&pending(n)&&item.track===t.id,'Уже обработано',409);
+        planned.delete(n.id);
+        return {...n,brief:item.brief.trim(),deferred:item.deferred};
+      });
+      return {...t,notes,revision:(t.revision||0)+1};
+    });
+    check(planned.size===0,'Нет такой задачи',404);
+    const saved=commit({tracks:next});
+    res.json({revision:saved.revision,count:changes.length});
   });
   for(const kind of ['media','sets'])router.get('/'+kind+'/:hash',(req,res,next)=>{
     const k=req.params.hash;

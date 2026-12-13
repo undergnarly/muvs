@@ -161,7 +161,7 @@ module.exports = function studio({ dataDir, requireAdmin, nightOptions }) {
     res.vary("Cookie");
     next();
   });
-  router.use('/night', require('./studio-night')({library,getTrack,change,receive,handleFile,
+  router.use('/night', require('./studio-night')({library,commit,getTrack,change,receive,handleFile,
     uploadVersion,check,media,sets,options:nightOptions}));
   router.use(requireAdmin);
   router.use((req, res, next) => {
@@ -247,7 +247,7 @@ module.exports = function studio({ dataDir, requireAdmin, nightOptions }) {
     const i = t.notes.findIndex(n=>n.id === req.params.note);
     check(i !== -1 && typeof req.body?.done === "boolean");
     const note = {...t.notes[i],done:req.body.done,changed:now()};
-    if(!note.done){delete note.review;delete note.question;}
+    if(!note.done){delete note.review;delete note.question;delete note.deferred;}
     t.notes[i]=note;
     if(t.night?.notes.includes(note.id))delete t.night;
   }));

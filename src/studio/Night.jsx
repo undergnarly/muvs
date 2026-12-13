@@ -8,7 +8,7 @@ export default function Night({tracks,paused,setDb,show,fail,busy}) {
     useEffect(()=>{const id=setInterval(()=>setNow(Date.now()),30000);return()=>clearInterval(id);},[]);
     const stages={all:'Все',pending:'В очереди',working:'В работе',review:'Послушать',question:'Уточнить',later:'Отложено'};
     const items=tracks.flatMap(t=>openNotes(t).map(n=>({t,n,
-        stage:n.review?'review':n.question?'question':t.status==='shelve'?'later':
+        stage:n.review?'review':n.question?'question':n.deferred||t.status==='shelve'?'later':
             t.night?.until>now&&t.night.notes.includes(n.id)?'working':'pending'
     }))).sort((a,b)=>a.n.date.localeCompare(b.n.date)||a.n.id.localeCompare(b.n.id));
     const count=key=>key==='all'?items.length:items.filter(row=>row.stage===key).length;
@@ -28,7 +28,7 @@ export default function Night({tracks,paused,setDb,show,fail,busy}) {
         <div className="s-jobs">
             {items.filter(row=>view==='all'||row.stage===view).map(({t,n,stage})=>
                 <button key={n.id} onClick={()=>show(t)}><span>{pad(t.number)}</span>
-                    <div><b>{t.finalTitle||t.workingTitle||t.name}</b><p>{n.time!=null?clock(n.time)+' · ':''}{n.text||'Голосовая заметка'}</p></div>
+                    <div><b>{t.finalTitle||t.workingTitle||t.name}</b><p>{n.time!=null?clock(n.time)+' · ':''}{n.brief||n.text||'Голосовая заметка'}</p></div>
                     <small className={stage}>{stages[stage]}</small></button>)}
             {!count(view)&&<p>Здесь пока нет правок.</p>}
         </div>

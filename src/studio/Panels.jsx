@@ -85,9 +85,10 @@ export function Notes({t,current,time,update,busy,fail,pause,goto}) {
                     <small>{stamp(n.date)}</small></div>
                     <button disabled={busy} onClick={()=>update('/notes/'+n.id,'PATCH',{done:!n.done})} className="s-resolve">{n.done?<><CircleCheck/> Вернуть</>:<><Circle/> {render?'Принять':'Закрыть'}</>}</button>
                 </div>
-                {n.text&&<p>{n.text}</p>}{n.media&&<audio preload="none" controls src={source(n)} onPlay={pause}/>}
+                {n.brief&&<div className="s-brief"><small>{n.deferred?'Отложено':'План правки'}</small><p>{n.brief}</p></div>}
+                {n.text&&(n.brief?<details><summary>Исходная заметка</summary><p>{n.text}</p></details>:<p>{n.text}</p>)}{n.media&&<audio preload="none" controls src={source(n)} onPlay={pause}/>}
                 {n.question&&!n.done&&<p className="s-ask">Нужно уточнение · {n.question}</p>}
-                {(render||n.question)&&<div className="s-row s-result">
+                {(render||n.question||n.deferred)&&<div className="s-row s-result">
                     {render&&<button className="s-chip" onClick={()=>goto(render,n.time||0)}><Play/>Послушать {versionName(t,render)}</button>}
                     {!n.done&&<button className="s-chip" disabled={busy} onClick={()=>update('/notes/'+n.id,'PATCH',{done:false})}>Вернуть в очередь</button>}
                 </div>}

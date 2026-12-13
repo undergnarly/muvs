@@ -22,7 +22,7 @@ async function fixture(t){
   function track(id,notes,collection=dec){
     return {collection,id,notes,preferred:'old',versions:[{id:'old',media:collection===dec?audio:privateHash}]};
   }
-  fs.writeFileSync(path.join(root,'library.json'),JSON.stringify({schema:1,collections:[],tracks:[
+  fs.writeFileSync(path.join(root,'library.json'),JSON.stringify({schema:1,revision:1,collections:[],tracks:[
     track(two,[note('d',4),note('c',3)]),track(one,[note('b',2),note('a',1)]),
     track('s',[note('secret',0)],'vault')]}));
   const token=crypto.randomBytes(48).toString('base64');
@@ -58,6 +58,21 @@ test('Worker has a separate TLS credential scoped to December tasks, with admini
   assert.equal((await request()).status,423);
   assert.equal((await admin('night-settings',{paused:false})).status,200);
   assert.ok(!(await (await request()).json()).tracks.some(t=>t.night));
+});
+test('Day planning preserves source notes and prevents a deferred item from taking the next slot',async t=>{
+  const {request,admin,claim,jump}=await fixture(t);
+  jump(-1);
+  const item={track:one,id:'a',brief:'Artist will do it',deferred:true};
+  const plan=(revision,i)=>request('night/plan',{revision,items:[i]});
+  assert.equal((await plan(1,{...item,track:'s',id:'secret'})).status,404);
+  assert.equal((await plan(1,item)).status,200);
+  assert.equal((await plan(2,item)).status,409);
+  assert.equal((await claim(one,['b'],1)).status,423);
+  jump(1);
+  assert.equal((await claim(one,['a'],1)).status,409);
+  assert.equal((await claim(one,['b'],1)).status,200);
+  const note=(await (await admin('tracks/d36/notes/a',{done:false})).json()).track.notes.find(n=>n.id==='a');
+  assert.equal(note.text,'Music');assert.ok(!note.deferred&&!note.done);
 });
 test('FIFO, no overlaps, stale snapshots, expiry and rolling three edits per hour',async t=>{
   const {request,claim,jump,release,admin}=await fixture(t);

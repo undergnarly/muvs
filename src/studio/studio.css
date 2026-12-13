@@ -78,6 +78,9 @@ html.studio-page body,.studio :where(h1,h2,h3,h4,p,dl,dt,dd){margin:0}
 .s-jobs>button b,.s-jobs>button p{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .s-jobs small.question,.s-ask{color:#fac884}
 .s-result{margin-top:10px;flex-wrap:wrap}
+.s-brief{margin:12px 0 9px;border-left:2px solid var(--pop);padding:2px 12px}
+.s-brief small{color:var(--pop)}
+.s-note details>summary{font-size:12px;cursor:pointer;color:var(--sub)}
 @media(max-width:475px){.s-night summary{flex-wrap:wrap;gap:6px}.s-night summary span{order:3;width:100%;padding-left:24px}.s-night summary svg:last-child{margin-left:auto}}
 .s-filters label{display:flex;gap:9px;align-items:center;background:#191a1f;border:1px solid var(--edge);border-radius:9px;padding:10px 12px;color:var(--sub)}
 .s-filters label:focus-within{border-color:#898989}
