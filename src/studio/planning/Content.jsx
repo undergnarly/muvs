@@ -1,6 +1,6 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {ArrowUpRight, CalendarPlus, CalendarDays, Link2, Upload} from 'lucide-react';
-import {calendarUrl,contentUrl,format,refKey,trackName} from './model';
+import {calendarUrl,contentUrl,format,refKey,releaseLabel,trackName} from './model';
 import {primary,source} from '../studio';
 import {mountContent} from './media';
 import './content.css';
@@ -21,6 +21,7 @@ export default function Content(props){
         const group=()=>live.current.model.groups.get(live.current.collection?.id);
         const bridge={
             group,track:()=>live.current.activeTrack,
+            releaseLabel:o=>releaseLabel(o,live.current.model.months),
             card:()=>live.current.model.cardsByTrack.get(live.current.activeTrack?.id),
             updateStudio:studio=>live.current.update({studio}),
             updateMedia:media=>live.current.update({media}),

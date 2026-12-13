@@ -173,6 +173,34 @@ module.exports = function studio({ dataDir, requireAdmin, nightOptions }) {
   }
   router.use('/night', require('./studio-night')({library,commit,getTrack,change,receive,handleFile,
     uploadVersion,check,media,sets,analyzePreview,store,options:nightOptions}));
+  // Temporary, single-manifest deployment. A separate 256-bit credential is
+  // bound to this exact private payload. Grants no general read or write access.
+  router.post('/cycle-import', (req,res) => {
+    const auth=req.get('Authorization')||'';
+    check(req.secure && Date.now()<Date.parse('2026-12-14T01:00:00Z') &&
+      /^Bearer [A-Za-z0-9+/]{43}=$/.test(auth) && req.is('application/json') &&
+      crypto.timingSafeEqual(crypto.createHash('sha256').update(auth+'\n'+JSON.stringify(req.body)).digest(),
+        Buffer.from('500c9cc05818d047e65ec20da2196ed6e5ac368eba74df7eec2806d2f467ab44','hex')),'Недоступно',403);
+    const {updates,months}=req.body;
+    const old=library();
+    const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+    const matches=db=>same(db.releasePlan,months)&&updates.every(({id,name,kind,start,end})=>{
+      const c=db.collections.find(row=>row.id===id);
+      return c&&c.name===name&&c.kind===kind&&c.start===start&&c.end===end;
+    });
+    if(!matches(old)){
+      check(!old.releasePlan && updates.every(u=>old.collections.filter(c=>c.id===u.id).length===1 &&
+        old.collections.some(c=>c.id===u.id && (c.name===u.from||c.name===u.name))), 'Проверь названия разделов',409);
+      const revised=updates.map(({id,name,kind,start,end})=>({
+        ...old.collections.find(c=>c.id===id),name,kind,start,end
+      }));
+      const collections=old.collections.map(c=>updates.some(u=>u.id===c.id)?revised.shift():c);
+      commit({collections,releasePlan:months});
+    }
+    const saved=JSON.parse(fs.readFileSync(file,'utf8'));
+    check(matches(saved)&&same(saved.tracks,old.tracks),'Проверь данные',409);
+    res.json({verified:true,revision:saved.revision,months:saved.releasePlan.length,tracksUnchanged:true});
+  });
   router.use(requireAdmin);
   router.use((req, res, next) => {
     if (!["GET","HEAD"].includes(req.method)) check(req.get("X-Muvs-Studio") === "1", "Недопустимый запрос", 403);

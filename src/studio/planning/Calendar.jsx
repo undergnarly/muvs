@@ -1,6 +1,6 @@
 import React,{useState} from 'react';
 import {ArrowUpRight, CalendarPlus, Check, ChevronLeft, ChevronRight, Circle, CircleCheck, Clock3, Dot, Pencil, Plus, SlidersHorizontal} from 'lucide-react';
-import {complete,contentUrl,format,localDay,monthGrid,refKey,shiftMonth,sourceHash,trackName} from './model';
+import {calendarUrl,complete,contentUrl,format,localDay,monthGrid,refKey,shiftMonth,sourceHash,trackName} from './model';
 import {statuses} from '../studio';
 
 const tone=e=>e.ok===null?'neutral':e.ok?'done':'pending';
@@ -28,6 +28,7 @@ function Entry({event:e,model,open,toggle,busy,today}){
 export default function Calendar({model,collection,open,day,choose,save,activeTrack}){
     const [filter,setFilter]=useState('all'),[error,fail]=useState(''),[busy,wait]=useState(false);
     const today=localDay(),month=day.slice(0,7);
+    const focus=model.months.filter(m=>m.month===month&&(!collection||m.collection===collection.id));
     const scoped=model.events.filter(e=>!collection||e.groups.includes(collection.id));
     const visible=scoped.filter(e=>filter==='all'||(filter==='todo'?e.ok===false:e.ok===true));
     const monthRows=scoped.filter(e=>e.day.startsWith(month)&&e.ok!==null);
@@ -59,6 +60,18 @@ export default function Calendar({model,collection,open,day,choose,save,activeTr
             </div>
             <button className="s-lime" onClick={()=>open()}><Plus/>{activeTrack?'План для трека':'Событие'}</button>
         </div>
+        {!!model.months.length&&<section className="p-roadmap" aria-label="План релизов по месяцам">
+            <nav aria-label="Перейти к месяцу">{model.months.map(m=>{
+                const start=m.month+'-01',inside=!collection||collection.id===m.collection;
+                const label=format(start,{month:'short',year:'numeric'}).replace(/ г\.$/,'');
+                return <a key={m.month+m.name} href={calendarUrl(start,inside?collection?.id:'')}
+                    aria-current={focus.includes(m)?'date':undefined}
+                    onClick={e=>{if(inside&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();choose(start);}}}>
+                    <small>{label}</small><b>{m.name}</b>
+                </a>;
+            })}</nav>
+            {focus.map(m=><p key={m.name}><strong>{m.name}</strong> · {m.detail}</p>)}
+        </section>}
         {activeTrack&&<p className="p-context">Новое событие для трека <b>{trackName(activeTrack)}</b></p>}
         <div className="p-layout">
             <div className="p-monthbox">

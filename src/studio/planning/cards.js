@@ -16,7 +16,7 @@ const prose=v=>`<div class="studio-prose">${esc(v||'Пока не добавле
 
 // Adapted from MUVS Content. Keep the existing object IDs, revisions and on-device drafts.
 export async function renderStudio({api,main,openDialog,notify,legacy,root,bridge,valid}) {
-  const data=await api('/studio'),objects=data.objects.filter(o=>!o.archived),byId=id=>objects.find(o=>o.id===id),of=(kind,releaseId)=>objects.filter(o=>o.kind===kind&&(!releaseId||o.releaseId===releaseId));
+  const data=await api('/studio'),objects=data.objects.filter(o=>!o.archived).map(bridge.releaseLabel),byId=id=>objects.find(o=>o.id===id),of=(kind,releaseId)=>objects.filter(o=>o.kind===kind&&(!releaseId||o.releaseId===releaseId));
   if(!valid())return;
   bridge.updateStudio(data);
   const releases=of('release').sort((a,b)=>(a.month||'9999').localeCompare(b.month||'9999')),tracks=of('track'),ideas=of('idea'),assets=data.assets;

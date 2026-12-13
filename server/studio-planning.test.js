@@ -6,6 +6,27 @@ const os=require('node:os');
 const express=require('express');
 const create=require('./studio');
 
+test('Private month plan resolves historic release names and keeps exact days, track names and notes',async()=>{
+    const {workspace,releaseLabel}=await import('../src/studio/planning/model.js');
+    const db={collections:[{id:'a',name:'Current',start:'2027-01-01',end:'2027-01-31'}],tracks:[],
+      releasePlan:[{name:'Next',month:'2027-02'},{collection:'a',aliases:['Prior','Prior EP']}]};
+    const studio={objects:[{id:'r',title:'Prior EP',month:'2026-11',kind:'release'},
+      {id:'t',kind:'track',title:'Prior',releaseId:'r'}]};
+    const event={id:'e',kind:'release',collection:'a',day:'2027-01-28',title:'Prior',note:'Prior'};
+    const model=workspace({db,studio,plan:{links:[],events:[event]}});
+    assert.deepEqual(model.months.map(m=>m.month),['2027-01','2027-02']);
+    assert.equal(model.links.get('a'),'r');
+    assert.equal(model.byId.get('r').title,'Current');
+    assert.equal(model.byId.get('r').month,'2027-01');
+    assert.equal(model.byId.get('t').title,'Prior');
+    assert.equal(model.events.filter(e=>e.kind==='release').length,1);
+    assert.equal(model.events.find(e=>e.id==='e').title,'Current');
+    assert.equal(model.events.find(e=>e.id==='e').day,event.day);
+    assert.equal(model.events.find(e=>e.id==='e').note,'Prior');
+    assert.equal(studio.objects[0].title,'Prior EP');
+    assert.equal(releaseLabel({...event,title:'Prior remix'},model.months).title,'Prior remix');
+});
+
 const collections=[{id:'a',name:'Garage',target:1,start:'2026-12-13',end:'2027-01-10'},{id:'b',name:'Vault',target:0,start:'2026-11-11',end:'2026-12-10'}];
 const db={schema:1,revision:10,collections,tracks:[{id:'one',collection:'a',status:'ready',selected:true,notes:[],versions:[]},
     {id:'two',collection:'b',status:'mix',notes:[],versions:[]}]};

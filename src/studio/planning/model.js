@@ -25,6 +25,22 @@ export const refKey=o=>o&&o.kind+':'+o.id;
 export const sourceHash=o=>o.kind==='reel'?'review:'+o.id:refKey(o);
 export const complete=t=>t.status==='ready'&&!(t.notes||[]).some(n=>!n.done);
 
+// A monthly direction has no publication date. Keep it separate from events
+// and resolve collection labels from the private library, including older names.
+export function releaseMonths(db){
+    return (db.releasePlan||[]).map(item=>{
+        const group=db.collections.find(c=>c.id===item.collection);
+        return {...item,name:group?.name||item.name,month:group?.start?.slice(0,7)||item.month};
+    }).filter(item=>item.name&&isDay(item.month+'-01')).sort((a,b)=>a.month.localeCompare(b.month));
+}
+export function releaseLabel(row,months){
+    if(row.kind!=='release'||!row.title)return row;
+    const found=months.filter(m=>[m.name,...(m.aliases||[])].some(s=>clean(s)===clean(row.title)));
+    if(found.length!==1)return row;
+    const m=found[0];
+    return {...row,title:m.name,month:m.month};
+}
+
 // A shared ID wins over names. Only infer a unique exact match, never a month,
 // genre, partial title or position. An explicit unlink suppresses inference.
 export function linksFor(collections,releases,links){
@@ -39,7 +55,8 @@ export function linksFor(collections,releases,links){
 }
 
 export function workspace({db,plan,studio,media,masters}){
-    const objects=(studio?.objects||[]).filter(o=>!o.archived);
+    const months=releaseMonths(db);
+    const objects=(studio?.objects||[]).filter(o=>!o.archived).map(o=>releaseLabel(o,months));
     const releases=objects.filter(o=>o.kind==='release');
     const byId=new Map(objects.map(o=>[o.id,o]));
     const links=linksFor(db.collections,releases,plan.links);
@@ -110,7 +127,8 @@ export function workspace({db,plan,studio,media,masters}){
         if(t)return complete(t);
         return false;
     }
-    for(const e of plan.events){
+    for(const entry of plan.events){
+        const e=releaseLabel(entry,months);
         const o=findSource(e.source),t=db.tracks.find(t=>t.id===e.track),c=groups.get(e.collection),row=masterRows.get(t?.id);
         const ok=e.status==='auto'?!!auto(e,o,t,c):e.status==='done';
         const info=e.kind==='master'?(row?.winner?'Выбран мастер · '+row.winner:row?.active?'Тест идёт':'Победитель не выбран'):
@@ -139,5 +157,5 @@ export function workspace({db,plan,studio,media,masters}){
             detail:[p.platform,p.goal].filter(Boolean).join(' · '),href:contentUrl('analytics',scopes(o)[0]),ok:true});
     }
     events.sort((a,b)=>a.day.localeCompare(b.day)||(a.time||'').localeCompare(b.time||'')||a.title.localeCompare(b.title,'ru'));
-    return {db,plan,studio,media,objects,choices,links,linked,byId,parents,scopes,findSource,masterRows,groups,events,cardsByTrack,musicFor};
+    return {db,plan,studio,media,months,objects,choices,links,linked,byId,parents,scopes,findSource,masterRows,groups,events,cardsByTrack,musicFor};
 }
