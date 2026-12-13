@@ -6,6 +6,8 @@ import Night from './Night';
 import Notifications from './Notifications';
 import './studio.css';
 import './monitor.css';
+const Mastering=React.lazy(()=>import('./mastering/Mastering.jsx'));
+const mastering=/\/studio\/mastering\/?$/i.test(location.pathname);
 
 const title = t => t.finalTitle || t.workingTitle || t.name;
 const dateLabel = d => new Date(d+'T00:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'short'});
@@ -105,7 +107,7 @@ export default function Studio() {
         return()=>{disposed=true;clearInterval(interval);window.removeEventListener('focus',probe);document.removeEventListener('visibilitychange',probe);};
     },[db,fresh,receive]);
     const unread=React.useMemo(()=>db?.tracks.flatMap(t=>t.versions.filter(v=>v.uploadedAt&&!v.seenAt).map(()=>t.id))||[],[db]);
-    useEffect(()=>{document.title=(unread.length?'('+unread.length+') ':'')+'MUVS Studio';},[unread.length]);
+    useEffect(()=>{document.title=mastering?'Мастеринг · MUVS Studio':(unread.length?'('+unread.length+') ':'')+'MUVS Studio';},[unread.length]);
     const collection=db?.collections.find(c=>c.id===cid)||db?.collections[0];
     const tracks=(db?.tracks||[]).filter(t=>t.collection===collection?.id);
     const selected=tracks.filter(t=>t.selected).length;
@@ -169,11 +171,15 @@ export default function Studio() {
         try{const res=await fetch('/api/auth/session',{method:'DELETE'});if(!res.ok)throw Error();location.replace('/admin/studio');}
         catch{fail('Не удалось завершить сессию. Повтори выход.');}
     };
+    if(mastering&&db&&!expired)return <React.Suspense fallback={<div className="studio s-wait"><Brand/>Мастеринг…</div>}>
+        <Mastering db={db} Brand={Brand} logout={logout} loginError={error}/>
+    </React.Suspense>;
     return <div className={'studio'+(open?' s-open':'')}>
         {expired?<Login reload={reload}/>:!db?<div className="s-wait"><Brand/><span>{error||'Загружаю студию…'}</span>{error&&<button onClick={reload}>Повторить</button>}</div>:<>
         <header className="s-header"><button className="s-plain" onClick={reset}><Brand/></button>
             <nav><button className={page!=='notes'?'s-current':''} onClick={reset}><Headphones/>Релизы</button>
                 <button className={page==='notes'?'s-current':''} onClick={()=>{setPage('notes');setQuery('');setOpen(false);if(issues[0])setId(issues[0].id);}}><ListChecks/>Правки <small>{issues.reduce((s,t)=>s+openNotes(t).length,0)}</small></button>
+                <a className="s-masterlink" href="/admin/studio/mastering">Мастеринг</a>
                 <a className="s-desktop" href="/content/" target="_blank" rel="noreferrer">Контент <ArrowUpRight/></a>
             </nav>
             <div className="s-row"><a href="/admin" className="s-desktop s-quiet">Админка</a>

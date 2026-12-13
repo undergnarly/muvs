@@ -179,6 +179,7 @@ module.exports = function studio({ dataDir, requireAdmin, nightOptions }) {
     if (req.get("Sec-Fetch-Site") === "cross-site") return res.sendStatus(403);
     next();
   });
+  router.use('/mastering',require('./mastering').router({root,media,library,getTrack,check,checksum,header,atomic}));
   router.get("/", (req, res) => res.json(library()));
   router.patch("/night-settings", (req,res) => {
     const lib=library();

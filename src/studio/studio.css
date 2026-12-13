@@ -16,6 +16,9 @@ html.studio-page body,.studio :where(h1,h2,h3,h4,p,dl,dt,dd){margin:0}
 .studio button,.studio a,.s-row,.s-between,.s-brand,.s-kicker,.s-header,.s-header nav,.s-meta,.s-filters,.s-status,.s-tabs,.s-chips,.s-channel,.s-snapshot,.s-progress{display:flex;align-items:center;gap:8px}
 .studio button,.studio a{justify-content:center}
 .s-between,.s-header,.s-snapshot{justify-content:space-between}
+.studio .s-master-track{color:var(--pop);font-size:13px;font-weight:550;white-space:nowrap;min-height:32px}
+.studio .s-status{flex-wrap:wrap}
+@media(max-width:735px){.studio .s-header:has(.s-masterlink){height:auto;min-height:66px;flex-wrap:wrap;gap:2px;padding-top:10px}.studio .s-header:has(.s-masterlink) nav{order:3;width:100%;display:flex;margin:0;justify-content:space-around;height:44px}.studio .s-header:has(.s-masterlink) nav>a.s-masterlink{display:flex}}
 .studio button.s-icon{min-width:32px;min-height:32px;border-radius:8px;color:var(--sub)}
 .studio button.s-icon:hover,.studio .s-chip:hover{background:#ffffff10;color:var(--ink)}
 .studio button.s-lime,.studio .s-secondary,.studio .s-chip{font-size:13px;border-radius:8px;padding:9px 14px;background:var(--pop);color:#151803;font-weight:600;white-space:nowrap}
