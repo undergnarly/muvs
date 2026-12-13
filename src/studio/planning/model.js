@@ -25,6 +25,12 @@ export const refKey=o=>o&&o.kind+':'+o.id;
 export const sourceHash=o=>o.kind==='reel'?'review:'+o.id:refKey(o);
 export const complete=t=>t.status==='ready'&&!(t.notes||[]).some(n=>!n.done);
 
+export function monthlyCollection(db,id,day){
+    return db.collections.find(c=>c.id===id) ||
+        db.collections.find(c=>c.start<=day && day<=c.end &&
+            db.releasePlan?.some(m=>m.collection===c.id)) || db.collections[0];
+}
+
 // A monthly direction has no publication date. Keep it separate from events
 // and resolve collection labels from the private library, including older names.
 export function releaseMonths(db){

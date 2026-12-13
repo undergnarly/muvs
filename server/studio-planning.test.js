@@ -7,7 +7,7 @@ const express=require('express');
 const create=require('./studio');
 
 test('Private month plan resolves historic release names and keeps exact days, track names and notes',async()=>{
-    const {workspace,releaseLabel}=await import('../src/studio/planning/model.js');
+    const {workspace,releaseLabel,monthlyCollection}=await import('../src/studio/planning/model.js');
     const db={collections:[{id:'a',name:'Current',start:'2027-01-01',end:'2027-01-31'}],tracks:[],
       releasePlan:[{name:'Next',month:'2027-02'},{collection:'a',aliases:['Prior','Prior EP']}]};
     const studio={objects:[{id:'r',title:'Prior EP',month:'2026-11',kind:'release'},
@@ -25,6 +25,11 @@ test('Private month plan resolves historic release names and keeps exact days, t
     assert.equal(model.events.find(e=>e.id==='e').note,'Prior');
     assert.equal(studio.objects[0].title,'Prior EP');
     assert.equal(releaseLabel({...event,title:'Prior remix'},model.months).title,'Prior remix');
+    db.collections.unshift({id:'b',start:'2026-12-01',end:'2026-12-31'});
+    assert.equal(monthlyCollection(db,'','2026-12-31').id,'b');
+    assert.equal(monthlyCollection(db,'','2027-01-01').id,'a');
+    assert.equal(monthlyCollection(db,'b','2027-01-07').id,'b');
+    assert.equal(monthlyCollection({...db,releasePlan:[]},'','2027-01-01').id,'b');
 });
 
 const collections=[{id:'a',name:'Garage',target:1,start:'2026-12-13',end:'2027-01-10'},{id:'b',name:'Vault',target:0,start:'2026-11-11',end:'2026-12-10'}];

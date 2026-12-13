@@ -4,6 +4,7 @@ import {request,pad,clock,primary,openNotes,statuses} from './studio';
 import Deck from './Deck';
 import Night from './Night';
 import Notifications from './Notifications';
+import {localDay,monthlyCollection} from './planning/model';
 import './studio.css';
 import './monitor.css';
 import './workspace.css';
@@ -124,7 +125,9 @@ export default function Studio() {
     },[db,fresh,receive]);
     const unread=React.useMemo(()=>db?.tracks.flatMap(t=>t.versions.filter(v=>v.uploadedAt&&!v.seenAt).map(()=>t.id))||[],[db]);
     useEffect(()=>{document.title=(unread.length?'('+unread.length+') ':'')+pages.find(p=>p[0]===section)[1]+' · MUVS Studio';},[unread.length]);
-    const collection=section&&cid==='all'?null:db?.collections.find(c=>c.id===cid)||db?.collections[0];
+    // Anchor the month when the page opens. Never switch an active player at midnight.
+    const [openedOn]=useState(localDay);
+    const collection=section&&cid==='all'?null:db&&monthlyCollection(db,cid,openedOn);
     const scope=collection?.id||'all';
     const cycles=useRef(null),signedIn=!!db;
     useEffect(()=>{
