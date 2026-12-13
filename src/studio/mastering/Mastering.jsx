@@ -206,12 +206,13 @@ function Home({track,group,record,setRecord,refresh,blocked,busy,fail}){
         <a className="m-backtrack" href={'/admin/studio#'+track.id}>Открыть карточку трека <ArrowUpRight/></a>
     </article>;
 }
-export default function Mastering({db,Brand,logout,loginError}){
+export default function Mastering({db,collection,lock}){
     const [choice,setId]=useState(()=>location.hash.slice(1)),[rows,setRows]=useState([]),[data,setData]=useState(null);
-    const [group,setGroup]=useState(''),[q,setQ]=useState(''),[board,boards]=useState(false);
+    const [q,setQ]=useState(''),[board,boards]=useState(false);
     const [error,fail]=useState(''),[blocked,busy]=useState(false),[retry,reload]=useState(0);
     const [loaded,done]=useState(false);
     const [mobile,setMobile]=useState(!!location.hash);
+    useEffect(()=>{lock(blocked);return()=>lock(false);},[blocked,lock]);
     const refresh=useCallback(async()=>{
         try{const r=await request('/mastering');setRows(r.rows);done(true);}
         catch(e){fail(errorText(e));}
@@ -219,15 +220,15 @@ export default function Mastering({db,Brand,logout,loginError}){
     useEffect(()=>{Promise.resolve().then(refresh);},[refresh]);
     const all=React.useMemo(()=>{
         const info=new Map(rows.map(r=>[r.track,r]));
-        return db.tracks.map(t=>({...t,progress:info.get(t.id)||{count:0}})).sort((a,b)=>{
+        return db.tracks.filter(t=>!collection||t.collection===collection.id).map(t=>({...t,progress:info.get(t.id)||{count:0}})).sort((a,b)=>{
             const order=t=>t.progress.active?3:t.progress.tests?2:t.progress.uploads?1:0;
             return order(b)-order(a)||(b.progress.last||'').localeCompare(a.progress.last||'');
         });
-    },[rows,db]);
+    },[rows,db,collection]);
     const id=all.find(t=>t.id===choice)?.id||all.find(t=>t.progress.active||t.progress.uploads||t.progress.tests)?.id||
-        all.find(t=>t.id===db.collections[0]?.focus)?.id||all.find(t=>t.progress.count>=2)?.id||all[0]?.id||'';
+        all.find(t=>t.id===collection?.focus)?.id||all.find(t=>t.progress.count>=2)?.id||all[0]?.id||'';
     const selected=all.find(t=>t.id===id);
-    const visible=all.filter(t=>(!group||t.collection===group)&&(!q.trim()||title(t).toLowerCase().includes(q.trim().toLowerCase())||
+    const visible=all.filter(t=>(!q.trim()||title(t).toLowerCase().includes(q.trim().toLowerCase())||
         t.number===Number(q.trim().replace(/^№/,''))||t.name.toLowerCase().includes(q.toLowerCase())));
     useEffect(()=>{
         if(!id||!loaded||board||!db.tracks.some(t=>t.id===id))return;
@@ -242,19 +243,12 @@ export default function Mastering({db,Brand,logout,loginError}){
         if(matchMedia('(max-width: 880px)').matches)window.scrollTo(0,0);
     }
     const winners=all.filter(t=>t.progress.winner);
-    return <div className={'studio m-page'+(mobile?' m-mobile-detail':'')}>
-        <header className="s-header">
-            <a href="/admin/studio">{React.createElement(Brand)}</a>
-            <nav><a href="/admin/studio"><Headphones/>Релизы</a><button className="s-current" disabled={blocked} onClick={()=>{boards(false);setMobile(false);}}>Мастеринг</button></nav>
-            <button className="s-icon" title="Выйти" onClick={logout} disabled={blocked}><LogOut/></button>
-        </header>
-        {(error||loginError)&&<div className="m-error" role="alert"><span>{error||loginError}</span><button onClick={()=>{fail('');refresh();reload(n=>n+1);}}>Обновить</button><button aria-label="Закрыть" onClick={()=>fail('')}><X/></button></div>}
+    return <div className={'m-page'+(mobile?' m-mobile-detail':'')}>
+        {error&&<div className="m-error" role="alert"><span>{error}</span><button onClick={()=>{fail('');refresh();reload(n=>n+1);}}>Обновить</button><button aria-label="Закрыть" onClick={()=>fail('')}><X/></button></div>}
         <main className="m-layout">
             <aside className="m-catalog">
                 <div className="s-between"><h2>Мастеринг</h2><button className={'m-boardlink'+(board?' m-chosen':'')} disabled={blocked} onClick={()=>{boards(true);setMobile(true);refresh();}}><Trophy/>Победители</button></div>
                 <label className="m-search"><Search/><input type="search" aria-label="Поиск трека" placeholder="Название или номер" value={q} onChange={e=>setQ(e.target.value)}/></label>
-                <label className="m-picker"><select aria-label="Релиз" value={group} onChange={e=>setGroup(e.target.value)}>
-                    <option value="">Все релизы</option>{db.collections.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select><ChevronDown/></label>
                 <div className="m-tracks">
                     {visible.map(t=><button key={t.id} className={id===t.id&&!board?'m-chosen':''} disabled={blocked} onClick={()=>show(t.id)}>
                         <small>{pad(t.number)}</small><span><b>{title(t)}</b><small>{t.progress.active?'Продолжить · '+(t.progress.active.played+1)+' / '+t.progress.active.total:
@@ -274,7 +268,7 @@ export default function Mastering({db,Brand,logout,loginError}){
                         <p>После первого теста здесь появится лучший мастер.</p>{selected&&<button className="s-lime" onClick={()=>show(selected.id)}>К сравнению</button>}</div>}</div>
                 </article>:selected&&data?.track===id?<Home key={id} track={selected} group={db.collections.find(c=>c.id===selected.collection)}
                     record={data} setRecord={setData} {...{refresh,blocked,busy,fail}}/>:<div className="m-placeholder">
-                        <Music2/>{loaded&&!all.length?'Сначала добавь трек в студию':'Загружаю трек…'}</div>}
+                        <Music2/>{loaded&&!all.length?<a href={'/admin/studio?release='+(collection?.id||'')}>Добавить трек в релиз ↗</a>:'Загружаю трек…'}</div>}
             </section>
         </main>
     </div>;

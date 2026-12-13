@@ -180,6 +180,7 @@ module.exports = function studio({ dataDir, requireAdmin, nightOptions }) {
     next();
   });
   router.use('/mastering',require('./mastering').router({root,media,library,getTrack,check,checksum,header,atomic}));
+  router.use('/planning',require('./studio-planning')({root,library,check,atomic}));
   router.get("/", (req, res) => res.json(library()));
   router.patch("/night-settings", (req,res) => {
     const lib=library();

@@ -224,6 +224,8 @@ const Deck=forwardRef(function Deck({track:t,busy,patch,update,onStep,playReques
             <label>Решение<select aria-label="Решение" disabled={busy} value={t.status||'listen'} onChange={e=>patch({status:e.target.value})}>{Object.entries(statuses).map(([k,n])=><option value={k} key={k}>{n}</option>)}</select></label>
             <label>Приоритет<select aria-label="Приоритет" disabled={busy} value={t.priority||'normal'} onChange={e=>patch({priority:e.target.value})}>{Object.entries(priorities).map(([k,n])=><option value={k} key={k}>{n}</option>)}</select></label>
             <a className="s-master-track" href={'/admin/studio/mastering#'+t.id}>Мастеринг ↗</a>
+            <a className="s-master-track" href={'/admin/studio/content?release='+t.collection+'&track='+t.id}>Контент ↗</a>
+            <a className="s-master-track" href={'/admin/studio/calendar?release='+t.collection+'&track='+t.id}>Календарь ↗</a>
             <button className="s-secondary" onClick={()=>setTab('versions')}><Plus/> Версия</button>
         </div>
         <div className="s-tabs">{[['notes','Заметки',pending],['versions','Версии',t.versions.length],['structure','Структура'],['info','Трек']].map(([key,label,n])=><button className={key===tab?'active':''} key={key} onClick={()=>setTab(key)}>{label} {n>0&&<small>{n}</small>}</button>)}</div>

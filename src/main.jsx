@@ -13,7 +13,7 @@ const App = React.lazy(loadApp);
 const SiteProvider = React.lazy(() => import('./context/DataContext').then((module) => ({ default: module.DataProvider })));
 const DubplatesPage = React.lazy(() => import('./components/pages/DubplatesPage'));
 const Studio = React.lazy(() => import('./studio/Studio.jsx'));
-const isStudio = /^\/admin\/studio(?:\/mastering)?\/?$/i.test(window.location.pathname);
+const isStudio = /^\/admin\/studio(?:\/(?:mastering|content|calendar))?\/?$/i.test(window.location.pathname);
 const isDubplates = /^\/dubplates\/?$/i.test(window.location.pathname);
 
 const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(

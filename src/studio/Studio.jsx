@@ -1,13 +1,24 @@
 import React, {useEffect,useRef,useState} from 'react';
-import {ArrowUpRight, Bookmark, ChevronRight, CirclePlus, Download, Headphones, ListChecks, ListFilter, LockKeyhole, LogOut, MessageSquare, Music2, Pause, Play, Plus, RefreshCw, Search, X} from 'lucide-react';
+import {AudioLines, Bookmark, CalendarDays, ChevronRight, CirclePlus, Clapperboard, Download, Headphones, Layers, ListChecks, ListFilter, LockKeyhole, LogOut, MessageSquare, Music2, Pause, Play, Plus, RefreshCw, Search, X} from 'lucide-react';
 import {request,pad,clock,primary,openNotes,statuses} from './studio';
 import Deck from './Deck';
 import Night from './Night';
 import Notifications from './Notifications';
 import './studio.css';
 import './monitor.css';
+import './workspace.css';
 const Mastering=React.lazy(()=>import('./mastering/Mastering.jsx'));
-const mastering=/\/studio\/mastering\/?$/i.test(location.pathname);
+const Planner=React.lazy(()=>import('./planning/Planner.jsx'));
+const pages=[['','Релизы',Headphones],['mastering','Мастеринг',AudioLines],['content','Контент',Clapperboard],['calendar','Календарь',CalendarDays]];
+const section=location.pathname.replace(/\/$/,'').toLowerCase().split('/')[3]||'';
+const initial=new URLSearchParams(location.search);
+const planning=section==='content'||section==='calendar';
+const notes=initial.get('view')==='notes';
+function route(key,cid){
+    const url=new URL('/admin/studio'+(key?'/'+key:''),location.origin);
+    if(cid)url.searchParams.set('release',cid);
+    return url.pathname+url.search;
+}
 
 const title = t => t.finalTitle || t.workingTitle || t.name;
 const dateLabel = d => new Date(d+'T00:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'short'});
@@ -34,7 +45,7 @@ function Login({reload}) {
     }
     return <main className="s-login"><Brand/><div className="s-gate"><Etching/><form onSubmit={enter}>
         <span className="s-kicker"><LockKeyhole/> Закрытая студия</span>
-        <h1>Твои релизы</h1><p>Версии треков, прослушивание и правки.</p>
+        <h1>Твоя студия</h1><p>Релизы, мастеринг, контент и календарь.</p>
         <label>PIN админки MUVS<input autoFocus name="pin" type="password" required autoComplete="current-password" placeholder="Введите PIN"/></label>
         {error&&<p role="alert">{error}</p>}<button disabled={busy} className="s-lime">Войти в студию <ChevronRight/></button>
     </form></div></main>;
@@ -60,7 +71,8 @@ function Create({collection,onClose,onSuccess}) {
 }
 export default function Studio() {
     const [db,setDb]=useState(null),[expired,setExpired]=useState(false),[error,setError]=useState('');
-    const [cid,setCid]=useState(''),[id,setId]=useState(location.hash.slice(1)),[page,setPage]=useState('all');
+    const [cid,setCid]=useState(initial.get('release')||(planning?'all':'')),[id,setId]=useState(location.hash.slice(1)),[page,setPage]=useState(notes?'notes':'all');
+    const [switchLocked,lock]=useState(false);
     const [query,setQuery]=useState(''), [sort,setSort]=useState('start'),[create,setCreate]=useState(null);
     const [open,setOpen]=useState(false),[play,setPlay]=useState(null),[busy,setBusy]=useState(false);
     const [fresh,setFresh]=useState(false);
@@ -73,8 +85,12 @@ export default function Studio() {
     const reload=React.useCallback(async()=>{
         try{
             const next=await request();setExpired(false);setError('');setFresh(false);setDb(next);
-            const shared=next.tracks.find(t=>t.id===location.hash.slice(1));
-            if(shared){setCid(shared.collection);setOpen(true);}
+            const shared=!planning&&next.tracks.find(t=>t.id===location.hash.slice(1));
+            if(shared){
+                setCid(shared.collection);setOpen(!section);
+                const version=initial.get('version');
+                if(!section&&version&&shared.versions.some(v=>v.id===version))setPlay({id:shared.id,review:{version}});
+            }
         }catch(err){setError(err.message);}
     },[]);
     useEffect(()=>{
@@ -107,8 +123,16 @@ export default function Studio() {
         return()=>{disposed=true;clearInterval(interval);window.removeEventListener('focus',probe);document.removeEventListener('visibilitychange',probe);};
     },[db,fresh,receive]);
     const unread=React.useMemo(()=>db?.tracks.flatMap(t=>t.versions.filter(v=>v.uploadedAt&&!v.seenAt).map(()=>t.id))||[],[db]);
-    useEffect(()=>{document.title=mastering?'Мастеринг · MUVS Studio':(unread.length?'('+unread.length+') ':'')+'MUVS Studio';},[unread.length]);
-    const collection=db?.collections.find(c=>c.id===cid)||db?.collections[0];
+    useEffect(()=>{document.title=(unread.length?'('+unread.length+') ':'')+pages.find(p=>p[0]===section)[1]+' · MUVS Studio';},[unread.length]);
+    const collection=section&&cid==='all'?null:db?.collections.find(c=>c.id===cid)||db?.collections[0];
+    const scope=collection?.id||'all';
+    const cycles=useRef(null),signedIn=!!db;
+    useEffect(()=>{
+        const row=cycles.current,active=row?.querySelector('[aria-pressed=true]');
+        if(!active)return;
+        const x=active.getBoundingClientRect().left-row.getBoundingClientRect().left;
+        if(x<0||x+active.offsetWidth>row.clientWidth)row.scrollLeft+=x-8;
+    },[scope,open,signedIn]);
     const tracks=(db?.tracks||[]).filter(t=>t.collection===collection?.id);
     const selected=tracks.filter(t=>t.selected).length;
     const playable=tracks.filter(t=>t.versions.length);
@@ -143,6 +167,10 @@ export default function Studio() {
         if(!automatic)fail('В этом направлении больше нет записей');
     }
     function openVersion(t,v) {
+        if(section){
+            if(!switchLocked)location.assign('/admin/studio?version='+encodeURIComponent(v.id)+'#'+t.id);
+            return false;
+        }
         if(t.id!==track?.id){
             if(document.querySelector('.s-deck [data-draft=true]')&&
                !window.confirm('В открытом треке есть несохранённые изменения. Перейти к другому треку без сохранения?'))return false;
@@ -165,40 +193,49 @@ export default function Studio() {
         finally{setBusy(false);}
     };
     const patch=(t,fields)=>update(t,'','PATCH',{revision:t.revision||0,patch:fields});
-    const reset=()=>{setQuery('');setPage('all');setOpen(false);setSort('start');setId('');setPlay(null);history.replaceState(null,'',location.pathname);};
-    const changeCollection=k=>{reset();setCid(k);};
+    const reset=(key=scope)=>{setQuery('');setPage('all');setOpen(false);setSort('start');setId('');setPlay(null);history.replaceState(null,'',route(section,key));};
+    const changeCollection=k=>{
+        if(switchLocked)return;
+        if(document.querySelector('.s-deck [data-draft=true]')&&!window.confirm('Переключить релиз без сохранения черновика?'))return;
+        if(section&&k===scope){location.assign(route(section,k));return;}
+        reset(k);setCid(k);
+    };
     const logout=async()=>{
         try{const res=await fetch('/api/auth/session',{method:'DELETE'});if(!res.ok)throw Error();location.replace('/admin/studio');}
         catch{fail('Не удалось завершить сессию. Повтори выход.');}
     };
-    if(mastering&&db&&!expired)return <React.Suspense fallback={<div className="studio s-wait"><Brand/>Мастеринг…</div>}>
-        <Mastering db={db} Brand={Brand} logout={logout} loginError={error}/>
-    </React.Suspense>;
     return <div className={'studio'+(open?' s-open':'')}>
         {expired?<Login reload={reload}/>:!db?<div className="s-wait"><Brand/><span>{error||'Загружаю студию…'}</span>{error&&<button onClick={reload}>Повторить</button>}</div>:<>
-        <header className="s-header"><button className="s-plain" onClick={reset}><Brand/></button>
-            <nav><button className={page!=='notes'?'s-current':''} onClick={reset}><Headphones/>Релизы</button>
-                <button className={page==='notes'?'s-current':''} onClick={()=>{setPage('notes');setQuery('');setOpen(false);if(issues[0])setId(issues[0].id);}}><ListChecks/>Правки <small>{issues.reduce((s,t)=>s+openNotes(t).length,0)}</small></button>
-                <a className="s-masterlink" href="/admin/studio/mastering">Мастеринг</a>
-                <a className="s-desktop" href="/content/" target="_blank" rel="noreferrer">Контент <ArrowUpRight/></a>
-            </nav>
+        <header className="s-header s-unified"><a href={route('',scope)} aria-label="Релизы MUVS Studio"><Brand/></a>
+            <nav aria-label="Студия">{pages.map(([key,label,Icon])=>
+                <a key={key} className={section===key?'s-current':''} aria-current={section===key?'page':undefined}
+                    href={route(key,scope)+(!section&&key==='mastering'&&open&&track?'#'+track.id:'')}>
+                    {React.createElement(Icon)}{label}</a>)}</nav>
             <div className="s-row"><a href="/admin" className="s-desktop s-quiet">Админка</a>
+                <button className={'s-icon s-note-link'+(page==='notes'?' lit':'')} aria-label="Правки" title="Правки" disabled={switchLocked} onClick={()=>{
+                    if(section){location.assign(route('',scope)+'&view=notes');return;}
+                    setPage('notes');setQuery('');setOpen(false);if(issues[0])setId(issues[0].id);
+                }}><ListChecks/>{issues.length>0&&<small>{issues.reduce((s,t)=>s+openNotes(t).length,0)}</small>}</button>
                 <button title="Скачать список решений и заметок" className="s-icon" onClick={()=>location.assign('/api/studio/feedback')}><Download/></button>
                 <Notifications tracks={db.tracks} {...{openVersion,receive,fail}}/>
-                <button className="s-icon" title="Выйти" onClick={logout}><LogOut/></button></div>
+                <button className="s-icon" disabled={switchLocked} title="Выйти" onClick={logout}><LogOut/></button></div>
         </header>
         <span className="s-announcement" role="status">{unread.length?'Непрочитанных версий · '+unread.length:''}</span>
         {fresh&&<button className="s-refresh" onClick={reload}><RefreshCw/> Есть изменения на другом устройстве. Обновить</button>}
-        <section className="s-cycles">
+        <section className="s-cycles" aria-label="Выбор релиза" ref={cycles}>
+            {section&&<button className="s-create s-all" disabled={switchLocked} aria-pressed={scope==='all'} onClick={()=>changeCollection('all')}><Layers/>Все релизы</button>}
             {db.collections.map(c=>{
-                const songs=db.tracks.filter(t=>t.collection===c.id),active=collection.id===c.id;
-                return <button key={c.id} className={'s-release '+(active?'active ':'')+(c.id==='vault'?'vault':'')} onClick={()=>changeCollection(c.id)}>
+                const songs=db.tracks.filter(t=>t.collection===c.id),active=collection?.id===c.id;
+                return <button key={c.id} disabled={switchLocked} aria-pressed={active} className={'s-release '+(active?'active ':'')+(c.id==='vault'?'vault':'')} onClick={()=>changeCollection(c.id)}>
                     <Etching compact={c.id==='vault'}/><span className="s-kicker">{active?<i/>:<Music2/>}{c.kind}</span>
                     <strong>{c.name}</strong><span>{dateLabel(c.start)} — {dateLabel(c.end)} {c.end.slice(0,4)}<b/> {songs.length} тр.</span></button>;
             })}
-            <button className="s-create" onClick={()=>setCreate('section')}><CirclePlus/>Раздел</button>
+            <button className="s-create" disabled={switchLocked} onClick={()=>setCreate('section')}><CirclePlus/>Раздел</button>
         </section>
-        {collection?<main className="s-grid">
+        {section?<React.Suspense fallback={<p className="s-empty">Загружаю раздел…</p>}>
+            {section==='mastering'?<Mastering key={scope} db={db} collection={collection} lock={lock}/>:
+                <Planner key={scope} db={db} collection={collection} section={section} lock={lock}/>}
+        </React.Suspense>:collection?<main className="s-grid">
             <section className="s-library">
                 <div className="s-between s-listhead"><h2>Треки <span>{tracks.length}</span></h2>
                     <div className="s-row"><span className="s-quiet">{playable.length} с аудио</span><button className="s-icon" onClick={()=>setCreate('track')} title="Добавить трек"><Plus/></button></div></div>
