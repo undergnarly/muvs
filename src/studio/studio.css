@@ -185,6 +185,11 @@ html.studio-page body,.studio :where(h1,h2,h3,h4,p,dl,dt,dd){margin:0}
 .s-bands div{display:grid;grid-template-columns:106px 1fr 52px;align-items:center;gap:12px;font-size:12px;margin-top:6px}
 .s-bands i{height:5px;background:#363641;border-radius:3px}
 .s-bands b{background:var(--lav);display:block;height:100%;border-radius:3px}
+.s-spectrum{padding-bottom:16px}
+.s-spectrum .s-chip{margin-top:10px}
+.s-spectrum .s-bands div{grid-template-columns:minmax(75px,100px) 1fr 95px}
+.s-spectrum i{display:block;margin:4px 0}
+.s-spectrum i:first-child b{background:var(--pop)}
 .studio summary{cursor:pointer}
 .s-modal{position:fixed;inset:0;background:#08090bc9;display:grid;place-items:center;z-index:60;padding:18px}
 .s-modal form{max-width:460px;width:100%}

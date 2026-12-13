@@ -1,6 +1,7 @@
 import React, {useEffect,useRef,useState} from 'react';
 import {Check, Circle, CircleCheck, Clock3, Download, Mic, Paperclip, Play, Send, Square, Upload, X} from 'lucide-react';
 import {clock,stamp,source,versionName} from './studio';
+import {analyzeBlob} from './spectrum';
 
 function SetLink({hash,children}){
     return <a className="s-set" href={'/api/studio/sets/'+hash} title="Скачать файл проекта Live"><Download/>{children||'ALS'}</a>;
@@ -112,6 +113,31 @@ function UploadVersion({t,busy,fail,update,pick}){
             <button className="s-lime" disabled={busy||!audio}>{busy?'Загрузка…':'Новая версия'}</button></div>
     </form>;
 }
+function CompareBands({a,b,fail}){
+    const [cache,setCache]=useState({}),[loading,setLoading]=useState(false);
+    const one=a.spectrum||cache[a.id],two=b.spectrum||cache[b.id];
+    async function compare(){
+        setLoading(true);
+        try{
+            for(const v of [a,b]){
+                if(v.spectrum||cache[v.id])continue;
+                const result=await fetch(source(v),{cache:'no-store'});
+                if(!result.ok)throw new Error();
+                const {spectrum}=await analyzeBlob(await result.blob());
+                setCache(old=>({...old,[v.id]:spectrum}));
+            }
+        }catch{fail('Не удалось разобрать аудио для сравнения');}
+        finally{setLoading(false);}
+    }
+    return <details className="s-spectrum"><summary>Сравнить частотный баланс A и B</summary>
+        {one&&two?<div className="s-bands">
+            <small>Доля энергии в моно · A зелёный, B сиреневый</small>
+            {['25–80 Гц','80–250 Гц','250 Гц–1 кГц','1–4,5 кГц','4,5–12 кГц'].map((label,i)=>
+                <div key={label}><span>{label}</span><section><i><b style={{width:one[i]+'%'}}/></i><i><b style={{width:two[i]+'%'}}/></i></section>
+                    <small>{one[i]} / {two[i]} %</small></div>)}
+        </div>:<button className="s-chip" disabled={loading} onClick={compare}>{loading?'Считаю…':'Загрузить звук для сравнения'}</button>}
+    </details>;
+}
 export function Versions(props){
     const {t,current,va,vb,busy,patch,pick,update}=props;
     const [confirm,setConfirm]=useState('');
@@ -125,6 +151,7 @@ export function Versions(props){
             <div><b>B · {versionName(t,vb)}</b><small>{vb.name}</small></div>
             <div><b>Разница A − B</b><small>{diff(va.duration,vb.duration,'сек')}{Number.isFinite(vb.lufs)&&' / '+diff(va.lufs,vb.lufs,'LU')}</small></div>
         </div>}
+        {va&&vb&&<CompareBands a={va} b={vb} fail={props.fail}/>}
         <UploadVersion {...props}/>
         {t.setHash&&<div className="s-snapshot"><div><b>Снимок Live {t.live}</b><p>{t.setName} · {stamp(t.setDate)}</p><small>Сет на момент описи. Связь с ранними MP3 требует проверки.</small></div><SetLink hash={t.setHash}/></div>}
         {t.versions.map(v=><article key={v.id} className={'s-version '+(v===current?'on':'')}>
