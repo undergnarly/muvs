@@ -119,13 +119,16 @@ test('Higher ratings take precedence over older notes on other tracks',async t=>
 });
 test('Only a fresh pair can move notes into review, and returning one keeps its submission history',async t=>{
   const {request,claim,admin,release}=await fixture(t);
-  const mp3=spawnSync(require('ffmpeg-static'),['-loglevel','error','-f','lavfi','-i','sine=duration=6','-b:a','320k','-f','mp3','pipe:1']).stdout;
+  const mp3=spawnSync(require('ffmpeg-static'),['-loglevel','error','-f','lavfi','-i','sine=duration=12','-b:a','320k','-f','mp3','pipe:1']).stdout;
+  const values=Object.fromEntries('low sub upper body top upperMid presence crest snap attack loFill loCrest sync repeat bar four spread mono lowSM'.split(' ').map(k=>[k,0]));
+  const report={score:81,parts:[35,20,12,14],values,refs:values,curve:Array(29).fill(0),shortForm:true,length:10,at:0,bpm:136,radius:6,count:42,cesco:12};
   const als=gzip('<Ableton Creator="Test"></Ableton>');
   const replies=[{id:'a',text:'First'},{id:'b',text:'Second'}];
   const send=(job,withSet=true,answers=replies)=>{
     const form=new FormData();form.set('audio',new Blob([mp3]),'check.mp3');
     if(withSet)form.set('set',new Blob([als]),'check.als');
     form.set('changes','test mix');form.set('mp3Hash',hash(mp3));form.set('alsHash',hash(als));
+    form.set('mixReport',JSON.stringify(report));
     form.set('replies',JSON.stringify(answers));form.set('finishedAt','2026-12-13T13:00:00Z');
     return request('night/tracks/d36/deliver',form,{'X-Muvs-Job':job});
   };
@@ -142,7 +145,7 @@ test('Only a fresh pair can move notes into review, and returning one keeps its 
   assert.equal((await send(id)).status,409);
   assert.ok(payload.track.notes.every(n=>!n.done&&n.review===payload.track.versions[0].id));
   assert.equal(payload.track.versions[0].setHash,hash(als));
-  const preview=spawnSync(require('ffmpeg-static'),['-loglevel','error','-f','lavfi','-i','sine=frequency=280:duration=6','-b:a','320k','-f','mp3','pipe:1']).stdout;
+  const preview=spawnSync(require('ffmpeg-static'),['-loglevel','error','-f','lavfi','-i','sine=frequency=280:duration=12','-b:a','320k','-f','mp3','pipe:1']).stdout;
   const sendPreview=(source,headers)=>{
     const form=new FormData();form.set('preview',new Blob([preview]),'preview.mp3');form.set('mp3Hash',hash(preview));
     return request('night/preview/d36/'+source,form,headers);
@@ -154,6 +157,13 @@ test('Only a fresh pair can move notes into review, and returning one keeps its 
   const linked=(await (await request()).json()).tracks.find(t=>t.id===one);
   assert.equal(linked.versions[0].masterPreview.media,hash(preview));
   assert.equal(linked.versions[0].media,hash(mp3));
+  assert.deepEqual(linked.versions[0].mixReport,report);
+  const compare=at=>request('night/analysis',{items:[{track:one,media:hash(preview),report:{...report,at},gainDb:-1.5}]});
+  assert.equal((await (await compare(1)).json()).added,0);
+  assert.equal((await (await compare(0)).json()).added,1);
+  const annotated=(await (await request()).json()).tracks.find(t=>t.id===one);
+  assert.equal(annotated.versions[0].masterPreview.mixReport.gainDb,-1.5);
+  assert.equal(annotated.revision,linked.revision);
   assert.deepEqual(linked.notes,payload.track.notes);
   assert.equal(linked.revision,payload.track.revision);
   assert.equal((await request('media/'+hash(preview))).status,401);

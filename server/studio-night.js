@@ -70,18 +70,29 @@ module.exports = function night({library,commit,getTrack,change,receive,handleFi
       check(typeof row?.track==='string'&&/^[a-z0-9_-]{1,64}$/i.test(row.track)&&typeof row.media==='string'&&/^[a-f0-9]{64}$/.test(row.media));
       const key=row.track+'/'+row.media;
       check(!pending.has(key));
-      pending.set(key,readReport(row.report));
+      const report=readReport(row.report);
+      if(row.gainDb!==undefined){
+        check(Number.isFinite(row.gainDb)&&row.gainDb<=0&&row.gainDb>=-24,'Проверь запас MP3');
+        report.gainDb=row.gainDb;
+      }
+      pending.set(key,report);
     }
     let added=0;
     const next=library().tracks.map(t=>{
       if(!scope(t)||active(t,clock()))return t;
       let touched=false;
-      const versions=t.versions.map(v=>{
-        const report=pending.get(t.id+'/'+v.media);
-        if(!report||v.mixReport)return v;
-        if(!report.short&&v.duration&&report.at+report.length>v.duration+1)return v;
+      function annotated(file,mix){
+        if(!file||file.mixReport)return file;
+        const report=pending.get(t.id+'/'+file.media);
+        if(!report||(!report.short&&file.duration&&report.at+report.length>file.duration+1))return file;
+        if(mix&&!sameWindow(mix.mixReport,report))return file;
         touched=true;added++;
-        return {...v,mixReport:report};
+        return {...file,mixReport:report};
+      }
+      const versions=t.versions.map(v=>{
+        const mix=annotated(v);
+        const preview=annotated(v.masterPreview,mix);
+        return preview===v.masterPreview?mix:{...mix,masterPreview:preview};
       });
       return touched?{...t,versions}:t;
     });
@@ -89,6 +100,9 @@ module.exports = function night({library,commit,getTrack,change,receive,handleFi
     res.json({added,skipped:rows.length-added});
   });
   // Keep the listening master on its source version, never in the editable mix chain.
+  function sameWindow(a,b){
+    return a&&b&&!a.short&&!b.short&&a.bpm===b.bpm&&Math.abs(a.at-b.at)<.05&&Math.abs(a.length-b.length)<.1;
+  }
   const previewSource=(id,media)=>{
     const t=getTrack(id);
     const v=t.versions.find(x=>x.media===media);
@@ -106,6 +120,12 @@ module.exports = function night({library,commit,getTrack,change,receive,handleFi
     check(Math.abs(preview.duration-v.duration)<.16&&preview.media!==v.media,'Сверь синхронизацию',409);
     check(!tracks().some(t=>t.versions.some(row=>row.media===preview.media||row.masterPreview?.media===preview.media)),'Уже загружено',409);
     const masterPreview={...preview,source,preset:'BandLab Universal',uploadedAt:new Date(clock()).toISOString()};
+    if(req.body.mixReport){
+      const report=readReport(req.body.mixReport);
+      const gainDb=Number(req.body.gainDb);
+      check(sameWindow(v.mixReport,report)&&Number.isFinite(gainDb)&&gainDb>=-24&&gainDb<=0,'Сверь фрагмент мастера');
+      masterPreview.mixReport={...report,gainDb};
+    }
     store(req.file,preview.media);
     commit({tracks:library().tracks.map(t=>t.id!==track?t:{...t,versions:t.versions.map(x=>x!==v?x:{...x,masterPreview})})});
     res.json({track,source,media:preview.media,duration:preview.duration});

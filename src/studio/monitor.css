@@ -26,6 +26,13 @@
 .s-mix-report summary strong{color:var(--lav);float:right;letter-spacing:.03em}
 .s-eval{margin-top:14px;color:var(--ink);font-size:14px;line-height:1.6}
 .s-eval p{max-width:71ch;margin:10px 0}
+.s-eval .s-row{align-items:center;gap:8px}
+.s-eval .s-row small{flex:1 1 130px}
+.s-eval .s-cue{white-space:nowrap;font-size:13px}
+.s-after-master{margin:10px 0;padding:10px 13px;border-radius:10px;background:#2b2937;font-size:13px}
+.s-after-master>div{display:flex;flex-wrap:wrap;gap:3px 16px;margin:4px 0;font-variant-numeric:tabular-nums}
+.s-after-master b{color:var(--lav)}
+.s-after-master span b{color:var(--pop)}
 .s-axes{display:grid;grid-template-columns:1fr 1fr;gap:8px 18px;margin:14px 0;font-size:12px}
 .s-axes b{float:right}
 .s-axes progress{display:block;width:100%;height:6px;accent-color:var(--lav);margin-top:5px}

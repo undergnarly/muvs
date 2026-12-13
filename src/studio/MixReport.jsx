@@ -19,18 +19,26 @@ function advice({values:v,refs:r,shortForm}){
     if(!shortForm&&v.spread<3)out.push('Участки близки по энергии. Сравни последний такт перед дропом с первым тактом после него.');
     return out.length?out.slice(0,3):['Сильных расхождений по этим проверкам нет. Сравни хук, паузу перед дропом и возврат ударных на одинаковой громкости.'];
 }
-export default function MixReport({report:r,go}){
+export default function MixReport({report:r,original,go}){
     if(!r)return null;
     if(r.short)return <div className="s-report-short">Короткий фрагмент · для оценки нужна более длинная фраза</div>;
     return <details className="s-mix-report">
-        <summary><span>Разбор микса</span> <strong>{r.score} / 100</strong></summary>
+        <summary><span>{original?'Разбор мастера':'Разбор микса'}</span> <strong>{r.score} / 100</strong></summary>
         <div className="s-eval">
             <div className="s-row"><button className="s-cue" onClick={()=>go(r.at)}>▶ {clock(r.at)} – {clock(r.at+r.length)}</button>
                 <small>{r.count} референсов · {r.cesco} из подборки Cesco · ±{r.radius} BPM</small></div>
+            {original&&<div className="s-after-master">
+                <b>Universal · 50</b>
+                <div>{[['Низ','low'],['Верх','top'],['Пик/RMS','crest']].map(([name,k])=>{
+                    const d=r.values[k]-original.values[k];
+                    return <span key={name}>{name} <b>{d>=.05?'+':''}{num(Math.abs(d)<.05?0:d)}</b></span>;
+                })}</div>
+                <small>Разница с миксом на той же фразе. {r.gainDb<0&&'Для запаса на пиках уровень MP3 изменён на '+num(r.gainDb)+'.'}</small>
+            </div>}
             <div className="s-axes">{sections.map(([label,max],i)=><div key={label}>
                 <span>{label}</span><b>{r.parts[i]}/{max}</b><progress max={max} value={r.parts[i]}/></div>)}</div>
             {advice(r).map(t=><p key={t}>{t}</p>)}
-            <table><thead><tr><th>Показатель</th><th>Микс</th><th>Ориентир</th></tr></thead><tbody>
+            <table><thead><tr><th>Показатель</th><th>{original?'Мастер':'Микс'}</th><th>Ориентир</th></tr></thead><tbody>
                 {bands.filter(([,k])=>k!=='spread'||!r.shortForm).map(([title,k,u])=><tr key={k}><th>{title}</th>
                     <td>{num(r.values[k],u)}</td><td>{num(r.refs[k],u)}</td></tr>)}</tbody></table>
             <p className="s-caption">Полосы измерены относительно 250 Гц – 2 кГц. Повтор показывает сходство огибающих от −1 до 1. {r.shortForm?'Для короткого скетча развитие всей формы не оценивается. ':''}
