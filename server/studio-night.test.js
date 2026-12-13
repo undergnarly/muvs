@@ -11,8 +11,8 @@ const create=require('./studio');
 const hash=x=>crypto.createHash('sha256').update(x).digest('hex');
 const dec='dec-26';
 const one='d36',two='d37';
-const note=(id,index)=>({id,text:'Music',date:new Date(1e12+index).toISOString(),done:false});
-async function fixture(t){
+const note=(id,index)=>({id,text:'Music',date:new Date(1e12+index).toISOString(),done:false,version:'old'});
+async function fixture(t,approved=[]){
   const dataDir=fs.mkdtempSync(path.join(os.tmpdir(),'night-test-'));
   const root=path.join(dataDir,'studio');
   const audio=hash('abc'),privateHash=hash('vault');
@@ -28,7 +28,7 @@ async function fixture(t){
   const token=crypto.randomBytes(48).toString('base64');
   let ms=Date.parse('2026-12-13T14:00:00Z');
   const app=express();app.set('trust proxy','loopback');app.use(express.json());
-  app.use('/api/studio',create({dataDir,nightOptions:{clock:()=>ms,verifier:hash(token)},
+  app.use('/api/studio',create({dataDir,nightOptions:{clock:()=>ms,verifier:hash(token),approved},
     requireAdmin:(req,res,next)=>req.get('Cookie')==='admin=yes'?next():res.sendStatus(401)}));
   const srv=app.listen(0,'127.0.0.1');
   await new Promise(ok=>srv.once('listening',ok));
@@ -94,14 +94,52 @@ test('FIFO, no overlaps, stale snapshots, expiry and rolling three edits per hou
   jump(5);assert.equal((await (await request()).json()).open,false);
   assert.equal((await claim(one,['a'],3)).status,423);
 });
+test('An approved complete transfer is bound to both hashes, the source, answers and a hard deadline',async t=>{
+  const mp3=spawnSync(require('ffmpeg-static'),['-loglevel','error','-f','lavfi','-i','sine=duration=6','-b:a','320k','-f','mp3','pipe:1']).stdout;
+  const als=gzip('<Ableton Creator="Test"></Ableton>');
+  const replies=JSON.stringify([{id:'a',text:'Проверка'}]),finishedAt='2026-12-13T13:00:00.000+08:00';
+  const proof=hash(JSON.stringify([one,0,'old',null,hash('abc'),'V1','check.als','test',hash(als),hash(mp3),replies,finishedAt]));
+  const {request,jump,admin,claim}=await fixture(t,[proof]);
+  function send(changes='test',job=proof) {
+    const form=new FormData();
+    for (const [key,value] of Object.entries({name:'V1',changes,mp3Hash:hash(mp3),alsHash:hash(als),replies,finishedAt,setName:'check.als'}))form.set(key,value);
+    form.set('audio',new Blob([mp3]),'check.mp3');
+    form.set('set',new Blob([als]),'check.als');
+    return request('night/prechecked/'+one,form,{'X-Muvs-Job':job});
+  }
+  assert.equal((await send()).status,423);
+  jump(-50);
+  assert.equal((await claim(one,['a'])).status,423);
+  assert.equal((await send('test','other')).status,423);
+  assert.equal((await send('other')).status,409);
+  assert.equal((await admin('night-settings',{paused:true})).status,200);
+  assert.equal((await send()).status,423);
+  assert.equal((await admin('night-settings',{paused:false})).status,200);
+  const res=await send(),data=await res.json();
+  assert.equal(res.status,200,JSON.stringify(data.error));
+  assert.equal(data.track.versions[0].replies[0].text,'Проверка');
+  assert.equal(data.track.versions[0].basedOn,'old');
+  assert.ok(data.track.notes.find(n=>n.id==='a').review);
+  assert.ok(!data.track.notes.find(n=>n.id==='b').review);
+  assert.equal((await send()).status,409);
+});
+test('Higher ratings take precedence over older notes on other tracks',async t=>{
+  const {admin,claim}=await fixture(t);
+  assert.equal((await admin('tracks/d37',{revision:0,patch:{rating:5}})).status,200);
+  assert.equal((await claim(one,['a'])).status,409);
+  assert.equal((await claim(two,['d'],1)).status,409);
+  assert.equal((await claim(two,['c','d'],1)).status,200);
+});
 test('Only a fresh pair can move notes into review, and returning one keeps its submission history',async t=>{
   const {request,claim,admin,release}=await fixture(t);
   const mp3=spawnSync(require('ffmpeg-static'),['-loglevel','error','-f','lavfi','-i','sine=duration=6','-b:a','320k','-f','mp3','pipe:1']).stdout;
   const als=gzip('<Ableton Creator="Test"></Ableton>');
-  const send=(job,withSet=true)=>{
+  const replies=[{id:'a',text:'First'},{id:'b',text:'Second'}];
+  const send=(job,withSet=true,answers=replies)=>{
     const form=new FormData();form.set('audio',new Blob([mp3]),'check.mp3');
     if(withSet)form.set('set',new Blob([als]),'check.als');
     form.set('changes','test mix');form.set('mp3Hash',hash(mp3));form.set('alsHash',hash(als));
+    form.set('replies',JSON.stringify(answers));form.set('finishedAt','2026-12-13T13:00:00Z');
     return request('night/tracks/d36/deliver',form,{'X-Muvs-Job':job});
   };
   const first=(await (await claim(one,['a'])).json()).track.night.id;
@@ -110,6 +148,8 @@ test('Only a fresh pair can move notes into review, and returning one keeps its 
   assert.equal((await send(first)).status,409);
   assert.equal((await release(one,first)).status,200);
   const id=(await (await claim(one,['a','b'],3)).json()).track.night.id;
+  assert.equal((await send(id,true,[replies[0]])).status,409);
+  assert.equal((await send(id,true,[replies[0],replies[0]])).status,400);
   const response=await send(id),payload=await response.json();
   assert.equal(response.status,200,JSON.stringify(payload.error));
   assert.equal((await send(id)).status,409);
@@ -119,4 +159,8 @@ test('Only a fresh pair can move notes into review, and returning one keeps its 
   const row=(await (await request()).json()).tracks.find(t=>t.id===one);
   assert.ok(!row.notes.find(n=>n.id==='a').review);
   assert.deepEqual(row.versions[0].nightNotes,['a','b']);
+  assert.deepEqual(row.versions[0].replies,replies);
+  assert.equal(row.versions[0].basedOn,'old');
+  assert.equal(row.versions[0].finishedAt,'2026-12-13T13:00:00.000Z');
+  assert.ok(payload.track.versions[0].uploadedAt);
 });

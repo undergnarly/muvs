@@ -201,7 +201,8 @@ module.exports = function studio({ dataDir, requireAdmin, nightOptions }) {
     const rows = lib.tracks.filter(t => t.selected || t.rating || t.structure || t.notes?.length || t.status || t.priority || t.updated)
       .map(({id,number,name,workingTitle,finalTitle,bpm,key,tags,collection,preferred,updated,selected,rating,status,priority,structure,versions,notes}) => ({
         id,number,name,workingTitle,finalTitle,bpm,key,tags,collection,preferred,updated,selected,rating,status,priority,structure,
-        versions: versions.map(({id,date,name,changes,setHash,setName,duration,lufs}) => ({id,date,name,changes,setHash,setName,duration,lufs})),
+        versions: versions.map(({id,date,name,changes,setHash,setName,duration,lufs,nightNotes,replies,finishedAt,basedOn}) =>
+          ({id,date,name,changes,setHash,setName,duration,lufs,nightNotes,replies,finishedAt,basedOn})),
         notes: (notes || []).map(n => ({...n, voiceUrl:n.media ? "/api/studio/media/" + n.media : undefined})),
       }));
     res.attachment("muvs-feedback.json").json({revision:lib.revision || 0, exported:now(), tracks:rows});
@@ -291,6 +292,8 @@ module.exports = function studio({ dataDir, requireAdmin, nightOptions }) {
         sourceFormat:"MP3", name:label, changes, setHash, setName, bpm:t.bpm, origin:"Studio", check:"Загружен в Studio",
         bitrate:Math.round(upload.size*8/analysis.duration/1000),
         duration:analysis.duration,wave:analysis.peaks.map(p=>Math.round(100*p)),lufs};
+      v.basedOn=t.preferred||t.versions[0]?.id||null;
+      v.uploadedAt=v.date;
       if(onVersion)onVersion(t,v);
       store(upload,hash);
       if (project) store(project,setHash,sets);

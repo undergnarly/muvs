@@ -10,7 +10,7 @@ export default function Night({tracks,paused,setDb,show,fail,busy}) {
     const items=tracks.flatMap(t=>openNotes(t).map(n=>({t,n,
         stage:n.review?'review':n.question?'question':n.deferred||t.status==='shelve'?'later':
             t.night?.until>now&&t.night.notes.includes(n.id)?'working':'pending'
-    }))).sort((a,b)=>a.n.date.localeCompare(b.n.date)||a.n.id.localeCompare(b.n.id));
+    }))).sort((a,b)=>(b.t.rating||0)-(a.t.rating||0)||a.n.date.localeCompare(b.n.date)||a.n.id.localeCompare(b.n.id));
     const count=key=>key==='all'?items.length:items.filter(row=>row.stage===key).length;
     const toggle=async()=>{
         try{setSaving(true);setDb(await request('/night-settings','PATCH',{paused:!paused}));}
@@ -22,7 +22,7 @@ export default function Night({tracks,paused,setDb,show,fail,busy}) {
         <div className="s-between"><small>22:00–09:00 · Сингапур<br/>До трёх правок в час</small>
             <button className="s-chip" disabled={busy||saving} onClick={toggle}>{paused?<><Play/>Возобновить</>:<><Pause/>Пауза</>}</button>
         </div>
-        <p>{paused?'Доступ агента приостановлен. Новые заметки остаются в очереди.':'Новые заметки идут по времени создания. После загрузки MP3 и сета можно принять результат или вернуть правку.'}</p>
+        <p>{paused?'Доступ агента приостановлен. Новые заметки остаются в очереди.':'Сначала треки с высокой оценкой. При равной оценке первой идёт более ранняя заметка. После прослушивания можно принять или вернуть правку.'}</p>
         <div className="s-chips">{Object.entries(stages).map(([key,label])=>(key==='all'||count(key)>0||view===key)&&
             <button key={key} onClick={()=>setView(key)} className={view===key?'active':''}>{label} {count(key)}</button>)}</div>
         <div className="s-jobs">

@@ -22,8 +22,8 @@ const digest = value=>crypto.createHash('sha256').update(value).digest();
 const brief = t => {
   const {id,number,workingTitle,finalTitle,name,bpm,preferred,priority,rating,selected,status,revision=0,setHash,setName,
     structure,notes=[],night,live,tags,key,updated} = t;
-  const versions=t.versions.map(({id,date,name,media,setHash,setName,changes,duration,lufs,nightNotes,origin}) =>
-    ({id,date,name,media,setHash,setName,changes,duration,lufs,nightNotes,origin}));
+  const versions=t.versions.map(({id,date,name,media,setHash,setName,changes,duration,lufs,nightNotes,origin,replies,finishedAt,basedOn}) =>
+    ({id,date,name,media,setHash,setName,changes,duration,lufs,nightNotes,origin,replies,finishedAt,basedOn}));
   return {id,number,workingTitle,finalTitle,name,bpm,preferred,priority,rating,selected,status,revision,setHash,setName,
     structure,notes,night,live,tags,key,updated,versions};
 };
@@ -43,12 +43,45 @@ module.exports = function night({library,commit,getTrack,change,receive,handleFi
     if(!req.secure||!/^Bearer [A-Za-z0-9+/]{64}$/.test(token)||
       !crypto.timingSafeEqual(digest(token.slice(7)),Buffer.from(verifier,'hex')))return res.sendStatus(401);
     if(!enabled())return res.status(423).json({paused:true});
+    next();
+  });
+  // Temporary, artist-approved transfer of three already rendered pairs only.
+  // The commitments pin the full form, both files and the exact source revision.
+  const approved=new Set(options.approved||[
+    '9d36fd515b19909bda71d405e58a5099cf7c52df6599071acb5fc576229bedf7',
+    '4540d1f35cdd10602845de00ccb4ee1c59d0ac208e1dca06bec5c306890b475e',
+    'c8c8a40cc6423babce0c9e282812c9cbefc8bca37c6651b9b61593adf0ce551b'
+  ]);
+  function transferable(t,proof) {
+    check(enabled()&&clock()<Date.parse('2026-12-13T14:00:00Z')&&approved.has(proof),'Сдача недоступна',423);
+    check(eligible(t)&&!tracks().some(track=>active(track,clock())),'Проверь очередь',409);
+  }
+  router.post('/prechecked/:track',(req,res,next)=>{
+    transferable(getTrack(req.params.track),req.get('X-Muvs-Job'));
+    next();
+  },receive('audio',70),handleFile(async(req,res)=>{
+    const proof=req.get('X-Muvs-Job');
+    check(req.files?.set?.[0]&&req.body?.changes?.trim(),'Нужна полная пара');
+    await uploadVersion(req,res,(t,v)=>{
+      transferable(t,proof);
+      const base=t.versions.find(row=>row.id===t.preferred);
+      const {replies,finishedAt}=req.body;
+      const actual=digest(JSON.stringify([t.id,t.revision||0,t.preferred,base?.setHash||t.setHash,
+        base?.media,v.name,v.setName,v.changes,v.setHash,v.media,replies,finishedAt])).toString('hex');
+      check(actual===proof,'Проверь исходник, ревизию и оба файла',409);
+      const ids=parseReplies(replies).map(r=>r.id);
+      check(ids.every(id=>t.notes.some(n=>n.id===id&&pending(n)&&n.version===t.preferred)),'Обнови заметки',409);
+      forReview(t,v,req.body,ids);
+      v.origin='MUVS Studio';
+    });
+  }));
+  router.use((req,res,next)=>{
     if(req.method!=='GET'&&req.method!=='HEAD'&&req.path!=='/plan')windowCheck();
     next();
   });
   router.get('/queue',(req,res)=>{
     const ms=clock(), rows=tracks(),{open,stop}=slot(ms);
-    res.json({collection:'dec-26',asOf:ms,open,stop,remaining:remaining(rows,ms),revision:library().revision,
+    res.json({collection:'dec-26',reports:1,asOf:ms,open,stop,remaining:remaining(rows,ms),revision:library().revision,
       tracks:rows.filter(t=>t.notes?.length||t.structure||t.updated||t.selected||t.rating).map(brief)});
   });
   // Planning is available during the day. A brief may be added once. It never
@@ -102,9 +135,9 @@ module.exports = function night({library,commit,getTrack,change,receive,handleFi
     check(stop-ms>10*60000,'Смена заканчивается',423);
     check(Array.isArray(ids)&&ids.length>0&&ids.length<=remaining(list,ms)&&new Set(ids).size===ids.length,'Лимит правок за час',409);
     check(req.body.revision===(t.revision||0),'Обнови очередь',409);
-    const ordered=list.filter(eligible).flatMap(row=>(row.notes||[]).filter(pending).map(n=>({track:row.id,n})))
-      .sort((a,b)=>a.n.date.localeCompare(b.n.date)||a.n.id.localeCompare(b.n.id));
-    check(ids.every((id,i)=>ordered[i]?.track===t.id&&ordered[i]?.n.id===id),'Сначала более ранние правки',409);
+    const ordered=list.filter(eligible).flatMap(row=>(row.notes||[]).filter(pending).map(n=>({track:row.id,rating:row.rating||0,n})))
+      .sort((a,b)=>b.rating-a.rating||a.n.date.localeCompare(b.n.date)||a.n.id.localeCompare(b.n.id));
+    check(ids.every((id,i)=>ordered[i]?.track===t.id&&ordered[i]?.n.id===id),'Сначала треки с высокой оценкой, затем более ранние правки',409);
     t.nightStarts=[...(t.nightStarts||[]).filter(v=>v>ms-hour),...ids.map(()=>ms)];
     t.night={id:crypto.randomUUID(),started:ms,until:Math.min(stop,ms+55*60000),notes:ids,revision:(t.revision||0)+1};
   }));
@@ -127,6 +160,31 @@ module.exports = function night({library,commit,getTrack,change,receive,handleFi
     }
     delete t.night;
   }));
+  function parseReplies(value) {
+    let rows;
+    try { rows=JSON.parse(value); } catch { check(false,'Проверь формат отчёта'); }
+    check(Array.isArray(rows)&&rows.length>=1&&rows.length<=3&&
+      rows.every(r=>typeof r?.id==='string'&&typeof r.text==='string'&&r.text.trim()&&r.text.length<=2000)&&
+      new Set(rows.map(r=>r.id)).size===rows.length,'Нужен отдельный ответ на каждую заметку');
+    return rows.map(({id,text})=>({id,text:text.trim()}));
+  }
+  function forReview(t,v,body,ids) {
+    check(v.bitrate>=315&&v.bitrate<=325&&Number.isFinite(v.lufs),'Проверь MP3 320 и уровень сигнала',415);
+    check(v.media===body.mp3Hash&&v.setHash===body.alsHash,'Не совпали контрольные суммы',409);
+    if(body.replies!=null) {
+      const rows=parseReplies(body.replies);
+      check(rows.length===ids.length&&rows.every(r=>ids.includes(r.id)),'Ответы не совпали с заметками',409);
+      v.replies=rows;
+    }
+    if(body.finishedAt) {
+      const at=Date.parse(body.finishedAt);
+      check(Number.isFinite(at)&&at<=clock()+60000&&at>=0,'Проверь время работы');
+      v.finishedAt=new Date(at).toISOString();
+    }
+    v.nightNotes=ids;
+    v.origin='Ночная смена';
+    t.notes=t.notes.map(n=>ids.includes(n.id)?{...n,review:v.id}:n);
+  }
   router.post('/tracks/:track/deliver',(req,res,next)=>{
     fresh(getTrack(req.params.track),req.get('X-Muvs-Job'));
     next();
@@ -135,11 +193,7 @@ module.exports = function night({library,commit,getTrack,change,receive,handleFi
     check(req.files?.set?.[0]&&req.body?.changes?.trim(),'Нужны проект и описание');
     await uploadVersion(req,res,(t,v)=>{
       fresh(t,job);
-      check(v.bitrate>=315&&v.bitrate<=325&&Number.isFinite(v.lufs),'Проверь MP3 320 и уровень сигнала',415);
-      check(v.media===req.body.mp3Hash&&v.setHash===req.body.alsHash,'Не совпали контрольные суммы',409);
-      v.nightNotes=t.night.notes;
-      v.origin='Ночная смена';
-      t.notes=t.notes.map(n=>v.nightNotes.includes(n.id)?{...n,review:v.id}:n);
+      forReview(t,v,req.body,t.night.notes);
       delete t.night;
     });
   }));
