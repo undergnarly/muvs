@@ -43,6 +43,22 @@ async function fixture(t){
   t.after(()=>{srv.close();srv.closeAllConnections();fs.rmSync(dataDir,{recursive:true,force:true});});
   return {audio,privateHash,request,admin,jump,claim,release};
 }
+test('Bounded private analysis follows December bytes without touching the queue',async t=>{
+  const {request,admin,audio,privateHash,jump}=await fixture(t);jump(-30);
+  const send=(items,headers)=>request('night/analysis',{items},headers);
+  const row={track:one,media:audio,report:{short:true}};
+  assert.equal((await send([row],{authorization:''})).status,401);
+  assert.equal((await send([{...row,report:{score:88}}])).status,400);
+  const values=Object.fromEntries('low sub upper body top upperMid presence crest snap attack loFill loCrest sync repeat bar four spread mono lowSM'.split(' ').map(k=>[k,0]));
+  const report={score:81,parts:[35,20,12,14],values,refs:values,curve:Array(29).fill(0),shortForm:false,length:28,at:0,bpm:136,radius:6,count:42,cesco:12};
+  assert.deepEqual(await (await send([{...row,report},{...row,track:'s',media:privateHash}])).json(),{added:1,skipped:1});
+  assert.deepEqual(await (await send([row])).json(),{added:0,skipped:1});
+  const track=(await (await request()).json()).tracks.find(t=>t.id===one);
+  assert.equal(track.revision,0);assert.equal(track.preferred,'old');
+  assert.deepEqual(track.versions[0].mixReport,report);
+  assert.equal((await admin('night-settings',{paused:true})).status,200);
+  assert.equal((await send([row])).status,423);
+});
 test('Worker has a separate TLS credential scoped to December tasks, with administrator revocation',async t=>{
   const {audio,privateHash,request,claim,admin}=await fixture(t);
   for (const headers of [{authorization:''},{'x-forwarded-proto':'http'},{authorization:'Bearer '+ 'z'.repeat(64)}])
@@ -94,18 +110,6 @@ test('FIFO, no overlaps, stale snapshots, expiry and rolling three edits per hou
   jump(5);assert.equal((await (await request()).json()).open,false);
   assert.equal((await claim(one,['a'],3)).status,423);
 });
-test('Only a selected review can receive one follow-up within the artist window',async t=>{
-  const {request,claim,jump,admin}=await fixture(t);
-  jump(-1);
-  assert.equal((await claim(one,['a'])).status,423);
-  assert.equal((await request('night/mix-review/d36',{})).status,409);
-  assert.equal((await request('night/mix-review/d36',{}, {authorization:''})).status,401);
-  assert.equal((await admin('night-settings',{paused:true})).status,200);
-  assert.equal((await request('night/mix-review/d36',{})).status,423);
-  assert.equal((await admin('night-settings',{paused:false})).status,200);
-  jump(1);
-  assert.equal((await request('night/mix-review/d36',{})).status,423);
-});
 test('Higher ratings take precedence over older notes on other tracks',async t=>{
   const {admin,claim}=await fixture(t);
   assert.equal((await admin('tracks/d37',{revision:0,patch:{rating:5}})).status,200);
@@ -138,6 +142,22 @@ test('Only a fresh pair can move notes into review, and returning one keeps its 
   assert.equal((await send(id)).status,409);
   assert.ok(payload.track.notes.every(n=>!n.done&&n.review===payload.track.versions[0].id));
   assert.equal(payload.track.versions[0].setHash,hash(als));
+  const preview=spawnSync(require('ffmpeg-static'),['-loglevel','error','-f','lavfi','-i','sine=frequency=280:duration=6','-b:a','320k','-f','mp3','pipe:1']).stdout;
+  const sendPreview=(source,headers)=>{
+    const form=new FormData();form.set('preview',new Blob([preview]),'preview.mp3');form.set('mp3Hash',hash(preview));
+    return request('night/preview/d36/'+source,form,headers);
+  };
+  assert.equal((await sendPreview(hash(mp3),{authorization:''})).status,401);
+  assert.equal((await sendPreview(hash('wrong'))).status,409);
+  assert.equal((await sendPreview(hash(mp3))).status,200);
+  assert.equal((await sendPreview(hash(mp3))).status,409);
+  const linked=(await (await request()).json()).tracks.find(t=>t.id===one);
+  assert.equal(linked.versions[0].masterPreview.media,hash(preview));
+  assert.equal(linked.versions[0].media,hash(mp3));
+  assert.deepEqual(linked.notes,payload.track.notes);
+  assert.equal(linked.revision,payload.track.revision);
+  assert.equal((await request('media/'+hash(preview))).status,401);
+  assert.equal((await request('media/'+hash(preview),undefined,{Cookie:'admin=yes'})).status,200);
   const unread={items:[{track:one,version:payload.track.preferred}]};
   assert.equal((await request('notifications',unread,{},'PATCH')).status,401);
   assert.equal((await admin('notifications',{items:[...unread.items,{track:one,version:'old'}]})).status,409);

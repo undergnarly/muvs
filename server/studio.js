@@ -161,8 +161,18 @@ module.exports = function studio({ dataDir, requireAdmin, nightOptions }) {
     res.vary("Cookie");
     next();
   });
+  async function analyzePreview(upload,expected) {
+    check(upload&&audioKind(await header(upload.path))==="mp3","Нужен MP3",415);
+    const media=await checksum(upload.path);
+    check(media===expected,"Аудио изменилось",409);
+    const a=await analyzeAudio(ffmpeg,"mp3",upload.path);
+    const lufs=await analyzeLoudness(ffmpeg,"mp3",upload.path);
+    const bitrate=Math.round(upload.size*8/a.duration/1000);
+    check(bitrate>=315&&bitrate<=325&&Number.isFinite(lufs),"Нужен MP3 320",415);
+    return {media,type:"audio/mpeg",duration:a.duration,size:upload.size,bitrate,lufs,wave:a.peaks.map(p=>Math.round(100*p))};
+  }
   router.use('/night', require('./studio-night')({library,commit,getTrack,change,receive,handleFile,
-    uploadVersion,check,media,sets,options:nightOptions}));
+    uploadVersion,check,media,sets,analyzePreview,store,options:nightOptions}));
   router.use(requireAdmin);
   router.use((req, res, next) => {
     if (!["GET","HEAD"].includes(req.method)) check(req.get("X-Muvs-Studio") === "1", "Недопустимый запрос", 403);
@@ -232,7 +242,7 @@ module.exports = function studio({ dataDir, requireAdmin, nightOptions }) {
     if (!sha.test(key)) return res.sendStatus(404);
     let item;
     for (const t of library().tracks) {
-      item = t.versions.find(v => v.media === key) || t.notes?.find(n => n.media === key);
+      item = t.versions.find(v => v.media === key) || t.versions.find(v => v.masterPreview?.media === key)?.masterPreview || t.notes?.find(n => n.media === key);
       if (item) break;
     }
     if (!item) return res.sendStatus(404);

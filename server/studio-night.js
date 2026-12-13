@@ -22,13 +22,13 @@ const digest = value=>crypto.createHash('sha256').update(value).digest();
 const brief = t => {
   const {id,number,workingTitle,finalTitle,name,bpm,preferred,priority,rating,selected,status,revision=0,setHash,setName,
     structure,notes=[],night,live,tags,key,updated} = t;
-  const versions=t.versions.map(({id,date,name,media,setHash,setName,changes,duration,lufs,nightNotes,origin,replies,finishedAt,basedOn,uploadedAt}) =>
-    ({id,date,name,media,setHash,setName,changes,duration,lufs,nightNotes,origin,replies,finishedAt,basedOn,uploadedAt}));
+  const versions=t.versions.map(({id,date,name,media,setHash,setName,changes,duration,lufs,nightNotes,origin,replies,finishedAt,basedOn,uploadedAt,mixReport,masterPreview}) =>
+    ({id,date,name,media,setHash,setName,changes,duration,lufs,nightNotes,origin,replies,finishedAt,basedOn,uploadedAt,mixReport,masterPreview}));
   return {id,number,workingTitle,finalTitle,name,bpm,preferred,priority,rating,selected,status,revision,setHash,setName,
     structure,notes,night,live,tags,key,updated,versions};
 };
 module.exports = function night({library,commit,getTrack,change,receive,handleFile,uploadVersion,check,media,sets,
-  options={}}) {
+  analyzePreview,store,options={}}) {
   const {clock=Date.now,verifier=productionDigest}=options;
   const router=express.Router();
   const enabled=()=>!library().nightPaused;
@@ -45,32 +45,70 @@ module.exports = function night({library,commit,getTrack,change,receive,handleFi
     if(!enabled())return res.status(423).json({paused:true});
     next();
   });
-  // One continuation per artist-selected review snapshot for 13 Dec.
-  // Revoked by any track edit, a pause, a concurrent shift or the regular start.
-  const revision='29966b7147a5abbb1092a8153fd9491cc5f3caa50fe56eacffcf25113700f182';
-  function reviewSource(t,proof){
-    const ms=clock();
-    check(enabled()&&ms>=Date.parse('2026-12-13T11:38Z')&&ms<Date.parse('2026-12-13T14:00Z'),'Вне времени передачи',423);
-    check(eligible(t)&&!tracks().some(row=>active(row,ms))&&remaining(tracks(),ms)>0,'Очередь занята',409);
-    const v=t.versions.find(v=>v.id===t.preferred);
-    const ids=t.notes.filter(n=>n.version===v?.id&&pending(n)).map(n=>n.id);
-    check(v?.setHash&&v.media&&ids.length===1,'Сверь версию',409);
-    const sha=digest(JSON.stringify([t.id,t.revision,v.id,v.media,v.setHash,ids])).toString('hex');
-    check(proof===sha&&sha===revision,'Обнови карточку',409);
-    return ids;
+  // Only bounded measurements tied to one exact December audio hash. No strings,
+  // filenames or changes to the author's ratings, notes, selected version or lease.
+  function readReport(value) {
+    let r=value;
+    if(typeof value==='string'){try{r=JSON.parse(value);}catch{check(false,'Проверь анализ');}}
+    if(r?.short===true)return {short:true};
+    const num=(v,min,max)=>Number.isFinite(v)&&v>=min&&v<=max;
+    const int=(v,min,max)=>Number.isInteger(v)&&num(v,min,max);
+    check(Array.isArray(r?.parts)&&r.parts.length===4&&r.parts.every((x,i)=>int(x,0,[40,25,15,20][i]))&&
+      r.score===r.parts.reduce((s,x)=>s+x,0)&&num(r.bpm,60,220)&&num(r.at,0,3600)&&num(r.length,8,120)&&
+      int(r.count,5,5000)&&int(r.cesco,0,r.count)&&int(r.radius,1,30)&&typeof r.shortForm==='boolean'&&
+      Array.isArray(r.curve)&&r.curve.length===29&&r.curve.every(x=>num(x,-140,60)),'Проверь измерения');
+    const bands='low sub upper body top upperMid presence crest snap attack loFill loCrest sync repeat bar four spread mono lowSM'.split(' ');
+    const read=o=>Object.fromEntries(bands.map(k=>{check(num(o?.[k],-200,200),'Проверь спектр');return [k,o[k]];}));
+    const {score,parts,bpm,at,length,count,cesco,radius,shortForm,curve}=r;
+    return {score,parts,bpm,at,length,count,cesco,radius,shortForm,curve,values:read(r.values),refs:read(r.refs)};
   }
-  router.post('/mix-review/:track',(req,res,next)=>{
-    reviewSource(getTrack(req.params.track),req.get('X-Muvs-Job'));
-    next();
-  },receive('audio',70),handleFile(async(req,res)=>{
-    check(req.files?.set?.[0]&&req.body?.changes?.trim()&&req.body.replies&&req.body.finishedAt,'Нужна пара с ответами');
-    await uploadVersion(req,res,(t,v)=>{
-      const ids=reviewSource(t,req.get('X-Muvs-Job'));
-      check(t.versions.every(row=>row.setHash!==v.setHash),'Сет уже в карточке',409);
-      forReview(t,v,req.body,ids);
-      v.origin='MUVS Studio';
-      t.nightStarts=[...(t.nightStarts||[]).filter(start=>start>clock()-hour),clock()];
+  router.post('/analysis',(req,res)=>{
+    const rows=req.body?.items;
+    check(Array.isArray(rows)&&rows.length>0&&rows.length<=20,'Проверь число версий');
+    const pending=new Map();
+    for(const row of rows){
+      check(typeof row?.track==='string'&&/^[a-z0-9_-]{1,64}$/i.test(row.track)&&typeof row.media==='string'&&/^[a-f0-9]{64}$/.test(row.media));
+      const key=row.track+'/'+row.media;
+      check(!pending.has(key));
+      pending.set(key,readReport(row.report));
+    }
+    let added=0;
+    const next=library().tracks.map(t=>{
+      if(!scope(t)||active(t,clock()))return t;
+      let touched=false;
+      const versions=t.versions.map(v=>{
+        const report=pending.get(t.id+'/'+v.media);
+        if(!report||v.mixReport)return v;
+        if(!report.short&&v.duration&&report.at+report.length>v.duration+1)return v;
+        touched=true;added++;
+        return {...v,mixReport:report};
+      });
+      return touched?{...t,versions}:t;
     });
+    if(added)commit({tracks:next});
+    res.json({added,skipped:rows.length-added});
+  });
+  // Keep the listening master on its source version, never in the editable mix chain.
+  const previewSource=(id,media)=>{
+    const t=getTrack(id);
+    const v=t.versions.find(x=>x.media===media);
+    check(enabled()&&eligible(t)&&!active(t,clock())&&v?.setHash&&v?.nightNotes?.length&&
+      t.preferred===v.id&&!v.masterPreview,'Проверь основную версию',409);
+    return v;
+  };
+  router.post('/preview/:track/:source',(req,res,next)=>{
+    previewSource(req.params.track,req.params.source);
+    next();
+  },receive('preview',70),handleFile(async(req,res)=>{
+    const {track,source}=req.params;
+    const preview=await analyzePreview(req.file,req.body?.mp3Hash);
+    const v=previewSource(track,source);
+    check(Math.abs(preview.duration-v.duration)<.16&&preview.media!==v.media,'Сверь синхронизацию',409);
+    check(!tracks().some(t=>t.versions.some(row=>row.media===preview.media||row.masterPreview?.media===preview.media)),'Уже загружено',409);
+    const masterPreview={...preview,source,preset:'BandLab Universal',uploadedAt:new Date(clock()).toISOString()};
+    store(req.file,preview.media);
+    commit({tracks:library().tracks.map(t=>t.id!==track?t:{...t,versions:t.versions.map(x=>x!==v?x:{...x,masterPreview})})});
+    res.json({track,source,media:preview.media,duration:preview.duration});
   }));
   router.use((req,res,next)=>{
     if(req.method!=='GET'&&req.method!=='HEAD'&&req.path!=='/plan')windowCheck();
@@ -114,7 +152,7 @@ module.exports = function night({library,commit,getTrack,change,receive,handleFi
     if(!/^[0-9a-f]{64}$/.test(k))return res.sendStatus(404);
     const allowed=tracks().some(t=>(t.notes||[]).some(n=>!n.done) && (kind==='sets' ?
       (t.setHash===k||t.versions.some(v=>v.setHash===k)) :
-      (t.versions.some(v=>v.media===k)||t.notes.some(n=>!n.done&&n.media===k))));
+      (t.versions.some(v=>v.media===k||v.masterPreview?.media===k)||t.notes.some(n=>!n.done&&n.media===k))));
     if(!allowed)return res.sendStatus(404);
     res.type('application/octet-stream');
     res.sendFile(path.join(kind==='sets'?sets:media,k),{cacheControl:false,lastModified:false},err=>{
@@ -179,6 +217,7 @@ module.exports = function night({library,commit,getTrack,change,receive,handleFi
       v.finishedAt=new Date(at).toISOString();
     }
     v.nightNotes=ids;
+    if(body.mixReport)v.mixReport=readReport(body.mixReport);
     v.origin='Ночная смена';
     t.notes=t.notes.map(n=>ids.includes(n.id)?{...n,review:v.id}:n);
   }

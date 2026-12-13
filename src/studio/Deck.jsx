@@ -2,6 +2,13 @@ import React, {useState,useEffect,useRef,useImperativeHandle,forwardRef} from 'r
 import {ArrowLeft, Bookmark, FileMusic, Pause, Play, Plus, Repeat, SkipBack, SkipForward, Star, Volume2} from 'lucide-react';
 import {clock,primary,stamp,pad,versionName,source,statuses,priorities,openNotes,reference} from './studio';
 import {Details,Notes,Structure,Versions} from './Panels';
+import MixReport from './MixReport';
+import MeterBar from './MeterBar';
+import {forget,resumeMeters} from './meters';
+
+function resolved(v,masters){
+    return v?.masterPreview&&masters[v.id]?{...v,...v.masterPreview,isMaster:true}:v;
+}
 
 let listeningVolume=.76, equalize=true;
 function Wave({v,time,seek,track}) {
@@ -30,7 +37,9 @@ const Deck=forwardRef(function Deck({track:t,busy,patch,update,onStep,playReques
     const [volume,setVolume]=useState(listeningVolume),[match,setMatch]=useState(equalize),[loop,setLoop]=useState(null);
     const [tab,setTab]=useState('notes');
     const va=t.versions.find(v=>v.id===a)||primary(t),vb=local?.id===b?local:t.versions.find(v=>v.id===b);
-    const current=side==='B'&&vb?vb:va;
+    const [masters,setMasters]=useState({});
+    const mix=side==='B'&&vb?vb:va;
+    const current=resolved(mix,masters);
     const positionNow=()=>pendingSeek.current?.time??audio.current?.currentTime??time;
     const level=React.useCallback(v=>volume*(match&&Number.isFinite(v?.lufs)?Math.min(1,10**((-16-v.lufs)/20)):1),[match,volume]);
     const jump=React.useCallback((v,where,start)=>{
@@ -38,6 +47,7 @@ const Deck=forwardRef(function Deck({track:t,busy,patch,update,onStep,playReques
         const old=audio.current,spare=old===first.current?second.current:first.current;
         const url=source(v),k=++command.current;
         const el=spare.getAttribute('src')===url?spare:old;
+        if(start)resumeMeters(el);
         if(old!==el){audio.current=el;old.pause();}
         if(el.getAttribute('src')!==url||el.error)el.src=url;
         el.volume=level(v);
@@ -70,24 +80,32 @@ const Deck=forwardRef(function Deck({track:t,busy,patch,update,onStep,playReques
         else {setB(v.id);if(v.id===a&&vb&&!vb.local)setA(vb.id);}
         setSide(next);
         if(!switching||loop?.end>v.duration)setLoop(null);
-        jump(v,position,start);
+        jump(resolved(v,masters),position,start);
+    }
+    function mastering(on){
+        const prefs={...masters,[mix.id]:on};
+        const v=resolved(mix,prefs);
+        if(!v||!!v.isMaster!==on)return;
+        const at=positionNow();
+        if(at>=v.duration-.05)return fail('Для сравнения выбери более раннее место.');
+        setMasters(prefs);jump(v,at,!audio.current.paused);
     }
     function compare(){if(vb)side==='A'?pick('B',vb):pick('A',va);}
     useImperativeHandle(ref,()=>({toggle}));
     useEffect(()=>{
         const players=[first.current,second.current];
         audio.current=players[0];
-        return()=>{audio.current=null;for(const el of players){el.pause();el.removeAttribute('src');el.load();}};
+        return()=>{audio.current=null;forget(players);for(const el of players){el.pause();el.removeAttribute('src');el.load();}};
     },[]);
     useEffect(()=>{
         // Warm only the comparison source once playback starts. Never play two mixes.
         if(!playing||!vb||!va||!audio.current)return;
-        const other=side==='A'?vb:va;
+        const other=resolved(side==='A'?vb:va,masters);
         const spare=audio.current===first.current?second.current:first.current;
         if(spare.getAttribute('src')!==source(other)){
             spare.preload='auto';spare.src=source(other);
         }
-    },[va,vb,side,playing]);
+    },[va,vb,side,playing,masters]);
     useEffect(()=>()=>{if(local)URL.revokeObjectURL(local.local);},[local]);
     useEffect(()=>{
         listeningVolume=volume;equalize=match;
@@ -105,6 +123,7 @@ const Deck=forwardRef(function Deck({track:t,busy,patch,update,onStep,playReques
         const v=t.versions.find(row=>row.id===reviewRequest.version);
         if(!v)return;
         opened.current=reviewRequest;
+        setMasters({});
         const base=t.versions.find(row=>row.id===v.basedOn)||t.versions.find(row=>row.id!==v.id);
         const note=t.notes?.find(n=>v.nightNotes?.includes(n.id));
         setSide('A');setA(v.id);setB(base?.id||'');setLoop(null);setTab(note?'notes':'versions');
@@ -170,6 +189,11 @@ const Deck=forwardRef(function Deck({track:t,busy,patch,update,onStep,playReques
                 {vb&&<button className="s-compare-now" title="Переключить на той же секунде (X)" aria-label="Переключить A/B на той же секунде" onClick={compare}>A ⇄ B</button>}
                 <input ref={fileInput} hidden type="file" accept="audio/*" onChange={addRef}/>
             </div>
+            {mix.masterPreview&&<div className="s-master-switch">
+                <button aria-pressed={!current.isMaster} onClick={()=>mastering(false)}>Микс</button>
+                <button aria-pressed={!!current.isMaster} onClick={()=>mastering(true)}>Мастер</button>
+                <small>{side} · {current.isMaster?'BandLab Universal':'Рендер Live'}</small>
+            </div>}
             <Wave v={current} time={time} seek={seek} track={t}/>
             <div className="s-between s-controls">
                 <div className="s-row">
@@ -189,6 +213,9 @@ const Deck=forwardRef(function Deck({track:t,busy,patch,update,onStep,playReques
                 {vb&&<button onClick={()=>fileInput.current.click()}>Референс с устройства</button>}
             </div>
         </div>:<div className="s-silent"><FileMusic/><b>Рендера пока нет</b><span>{t.bars} тактов в основном фрагменте · {clock(t.span)}</span><button className="s-secondary" onClick={()=>setTab('versions')}>Добавить MP3</button></div>}
+        {current&&<MeterBar {...{audio,first,second,fail}} report={mix.mixReport||t.versions.find(v=>v.mixReport?.curve)?.mixReport}
+            label={side+' · '+(current.isMaster?'Мастер':current.local?'Референс':'Микс')}/>}
+        {current&&!current.isMaster&&<MixReport report={mix.mixReport} go={at=>{setLoop(null);jump(current,at,true);}}/>}
         <div className="s-status">
             <label>Решение<select aria-label="Решение" disabled={busy} value={t.status||'listen'} onChange={e=>patch({status:e.target.value})}>{Object.entries(statuses).map(([k,n])=><option value={k} key={k}>{n}</option>)}</select></label>
             <label>Приоритет<select aria-label="Приоритет" disabled={busy} value={t.priority||'normal'} onChange={e=>patch({priority:e.target.value})}>{Object.entries(priorities).map(([k,n])=><option value={k} key={k}>{n}</option>)}</select></label>

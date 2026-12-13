@@ -5,6 +5,7 @@ import Deck from './Deck';
 import Night from './Night';
 import Notifications from './Notifications';
 import './studio.css';
+import './monitor.css';
 
 const title = t => t.finalTitle || t.workingTitle || t.name;
 const dateLabel = d => new Date(d+'T00:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'short'});
