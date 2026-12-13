@@ -2,6 +2,7 @@ import React, {useEffect,useRef,useState} from 'react';
 import {ArrowUpRight, Bookmark, ChevronRight, CirclePlus, Download, Headphones, ListChecks, ListFilter, LockKeyhole, LogOut, MessageSquare, Music2, Pause, Play, Plus, RefreshCw, Search, X} from 'lucide-react';
 import {request,pad,clock,primary,openNotes,statuses} from './studio';
 import Deck from './Deck';
+import Night from './Night';
 import './studio.css';
 
 const title = t => t.finalTitle || t.workingTitle || t.name;
@@ -161,6 +162,8 @@ export default function Studio() {
                 <div className="s-between s-listhead"><h2>Треки <span>{tracks.length}</span></h2>
                     <div className="s-row"><span className="s-quiet">{playable.length} с аудио</span><button className="s-icon" onClick={()=>setCreate('track')} title="Добавить трек"><Plus/></button></div></div>
                 {collection.target>0&&<div className="s-progress"><div><i style={{width:Math.min(100,selected*100/collection.target)+'%'}}/></div><span>В отборе <b>{selected} / {collection.target}</b></span></div>}
+                    {collection.id==='dec-26'&&<Night tracks={tracks} paused={!!db.nightPaused} setDb={setDb}
+                        busy={busy} fail={fail} show={t=>{setPage('notes');setQuery('');show(t);}}/>}
                 <div className="s-filters"><label className="s-find"><Search/><input type="search" placeholder="Трек, номер, BPM, тег" value={query} onChange={e=>setQuery(e.target.value)} aria-label="Поиск"/></label>
                     <label className="s-sort"><ListFilter/><select value={sort} onChange={e=>setSort(e.target.value)} aria-label="Сортировка"><option value="start">С аудио</option><option value="num">Номер</option><option value="new">Новые</option><option value="stars">Оценка</option><option value="priority">Приоритет</option><option value="bpm">BPM</option></select></label></div>
                 <div className="s-chips">{Object.entries(filters).map(([k,[label,items]])=><button key={k} className={page===k?'active':''} onClick={()=>setPage(k)}>{label}<small>{items.length}</small></button>)}</div>

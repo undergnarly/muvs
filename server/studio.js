@@ -77,7 +77,7 @@ function patchTrack(track, patch) {
     track[key] = value;
   }
 }
-module.exports = function studio({ dataDir, requireAdmin }) {
+module.exports = function studio({ dataDir, requireAdmin, nightOptions }) {
   const router = express.Router();
   const root = path.resolve(dataDir, "studio");
   const file = path.join(root, "library.json");
@@ -159,14 +159,29 @@ module.exports = function studio({ dataDir, requireAdmin }) {
   router.use((req, res, next) => {
     res.set({ "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow, noarchive", "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin" });
     res.vary("Cookie");
-    requireAdmin(req, res, next);
+    next();
   });
+  router.use('/night', require('./studio-night')({library,getTrack,change,receive,handleFile,
+    uploadVersion,check,media,sets,options:nightOptions}));
+  router.use(requireAdmin);
   router.use((req, res, next) => {
     if (!["GET","HEAD"].includes(req.method)) check(req.get("X-Muvs-Studio") === "1", "Недопустимый запрос", 403);
     if (req.get("Sec-Fetch-Site") === "cross-site") return res.sendStatus(403);
     next();
   });
   router.get("/", (req, res) => res.json(library()));
+  router.patch("/night-settings", (req,res) => {
+    const lib=library();
+    const paused=req.body?.paused;
+    check(typeof paused==="boolean"&&!!lib.nightPaused!==paused,"Обнови состояние смены",409);
+    const tracks=lib.tracks.map(t=>{
+      if(!paused||t.collection!=="dec-26"||!t.night)return t;
+      const copy={...t,revision:(t.revision||0)+1};
+      delete copy.night;
+      return copy;
+    });
+    res.json(commit({tracks,nightPaused:paused}));
+  });
   router.get("/revision", (req, res) => res.json({ revision: library().revision || 0 }));
   router.get("/sets/:hash", (req,res,next) => {
     const hash = req.params.hash;
@@ -231,7 +246,10 @@ module.exports = function studio({ dataDir, requireAdmin }) {
   router.patch("/tracks/:track/notes/:note", (req,res) => change(req,res,t => {
     const i = t.notes.findIndex(n=>n.id === req.params.note);
     check(i !== -1 && typeof req.body?.done === "boolean");
-    t.notes[i] = {...t.notes[i],done:req.body.done,changed:now()};
+    const note = {...t.notes[i],done:req.body.done,changed:now()};
+    if(!note.done){delete note.review;delete note.question;}
+    t.notes[i]=note;
+    if(t.night?.notes.includes(note.id))delete t.night;
   }));
   router.post("/tracks/:track/versions/:version/pair", (req, res) => change(req,res,t => {
     check((t.revision || 0) === req.body?.revision, "Сначала обнови данные", 409);
@@ -242,7 +260,7 @@ module.exports = function studio({ dataDir, requireAdmin }) {
     check(fs.existsSync(path.join(sets, t.setHash)), "Не найден файл проекта", 404);
     t.versions[i] = { ...v, setHash: t.setHash, setName: t.setName, pairedByOwner: now() };
   }));
-  router.post("/tracks/:track/versions", receive("audio", 70), handleFile(async (req,res) => {
+  async function uploadVersion(req,res,onVersion) {
     const upload = req.files?.audio?.[0], project = req.files?.set?.[0];
     check(upload, "Выбери MP3");
     const kind = audioKind(await header(upload.path));
@@ -269,16 +287,19 @@ module.exports = function studio({ dataDir, requireAdmin }) {
     change(req,res,t => {
       check(!t.versions.some(v=>v.media === hash), "Такое аудио уже есть в треке", 409);
       const id = "v"+hash.slice(0,20);
-      store(upload,hash);
-      if (project) store(project,setHash,sets);
-      t.versions.unshift({id, media:hash, type:"audio/mpeg", size:upload.size, date:now(),
+      const v={id, media:hash, type:"audio/mpeg", size:upload.size, date:now(),
         sourceFormat:"MP3", name:label, changes, setHash, setName, bpm:t.bpm, origin:"Studio", check:"Загружен в Studio",
         bitrate:Math.round(upload.size*8/analysis.duration/1000),
-        duration:analysis.duration,wave:analysis.peaks.map(p=>Math.round(100*p)),lufs});
+        duration:analysis.duration,wave:analysis.peaks.map(p=>Math.round(100*p)),lufs};
+      if(onVersion)onVersion(t,v);
+      store(upload,hash);
+      if (project) store(project,setHash,sets);
+      t.versions.unshift(v);
       t.preferred = id;
       t.check = "Загружен в Studio";
     });
-  }));
+  }
+  router.post("/tracks/:track/versions", receive("audio", 70), handleFile(uploadVersion));
   router.post("/collections", (req,res) => {
     const {name,start,end,kind,target} = req.body || {};
     const validDate = d => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(Date.parse(d)) && new Date(d).toISOString().slice(0,10)===d;

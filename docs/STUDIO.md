@@ -11,6 +11,12 @@ Entry point [/admin/studio](https://muvs.dev/admin/studio). The app uses the exi
 * A menu entry links to the existing content application. No publishing or background production queue is enabled. The signed-in feedback export is `/api/studio/feedback`. Follow its version references when making changes. The export contains no session credential.
 * Back up the catalog, media and sets together. Include them in the active backup job on the host as described in [Production operations](PRODUCTION-OPERATIONS.md). The release repository and the rolling metadata history are insufficient for disaster recovery. Restore into a private staging directory, verify digests and install only with the writer stopped.
 
+## December night worker
+
+The single artist workstation reads the December queue and submits version pairs through the dedicated `/api/studio/night` router. The laptop stores a high-entropy bearer credential using Windows DPAPI for the current user. The repository contains its one-way SHA-256 verifier. For rotation, provision a new random credential on the workstation and deploy the corresponding verifier. Never add credentials or notes to Git. Studio's administrator-only pause switch immediately suspends worker access and cancels reservations. The normal login and all other releases are independent.
+
+Only outstanding December notes generate tasks. Track metadata, ratings and selection alone do not request edits. The worker processes notes in creation order with a single 55-minute reservation and at most three starts per rolling hour. Writes require the Singapore night window, 22:00 through 08:59. The server rejects concurrent changes, incomplete pairs and mismatched file hashes. A delivery records its note IDs, leaves the result for review and preserves earlier versions. The artist can accept or requeue each note. Pausing via the administrator account, expiration and recovery never mark a task as completed. Standalone tests use a separate verifier, simulated clock and synthetic audio.
+
 ## Microphone
 
 The site-wide microphone policy stays disabled. Enable the dedicated `server/studio-nginx.conf` include only in the artist domain's TLS server. Back up the active configuration, run `nginx -t` and reload only after validation. This is a shared host. Other routes retain the existing policy. The browser will still ask the user before recording. File attachment works independently.

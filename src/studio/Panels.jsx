@@ -78,13 +78,20 @@ export function Notes({t,current,time,update,busy,fail,pause,goto}) {
             <button className="s-chip" onClick={()=>nativeCapture.current.click()}><Mic/> Запись с устройства</button></>}
         {(t.notes||[]).map(n=>{
             const v=t.versions.find(x=>x.id===n.version);
+            const render=t.versions.find(x=>x.id===n.review);
             return <article key={n.id} className={'s-note '+(n.done?'done':'')}>
                 <div className="s-between"><div className="s-row">
                     {v&&n.time!=null?<button className="s-at" title="Послушать с этого места" onClick={()=>goto(v,n.time)}><Play/>{versionName(t,v)} · {clock(n.time)}</button>:<b>{v?versionName(t,v):'К треку'}</b>}
                     <small>{stamp(n.date)}</small></div>
-                    <button disabled={busy} onClick={()=>update('/notes/'+n.id,'PATCH',{done:!n.done})} className="s-resolve">{n.done?<><CircleCheck/> Вернуть</>:<><Circle/> Закрыть</>}</button>
+                    <button disabled={busy} onClick={()=>update('/notes/'+n.id,'PATCH',{done:!n.done})} className="s-resolve">{n.done?<><CircleCheck/> Вернуть</>:<><Circle/> {render?'Принять':'Закрыть'}</>}</button>
                 </div>
                 {n.text&&<p>{n.text}</p>}{n.media&&<audio preload="none" controls src={source(n)} onPlay={pause}/>}
+                {n.question&&!n.done&&<p className="s-ask">Нужно уточнение · {n.question}</p>}
+                {(render||n.question)&&<div className="s-row s-result">
+                    {render&&<button className="s-chip" onClick={()=>goto(render,n.time||0)}><Play/>Послушать {versionName(t,render)}</button>}
+                    {!n.done&&<button className="s-chip" disabled={busy} onClick={()=>update('/notes/'+n.id,'PATCH',{done:false})}>Вернуть в очередь</button>}
+                </div>}
+                {!n.done&&t.night?.notes.includes(n.id)&&<small>Задача закреплена до {stamp(t.night.until)}</small>}
             </article>;
         })}
         {t.review&&<article className="s-review"><span className="s-kicker">{t.cue!=null?'По фрагменту':'По сету Live'}</span><p>{t.review}</p></article>}

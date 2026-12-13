@@ -61,6 +61,24 @@ html.studio-page body,.studio :where(h1,h2,h3,h4,p,dl,dt,dd){margin:0}
 .s-progress i{display:block;background:var(--pop);height:100%;border-radius:inherit}
 .s-progress span{font-size:12px;color:var(--sub)}
 .s-progress b{font-weight:600;color:var(--ink);margin-left:3px}
+.s-night{border:1px solid var(--edge);border-radius:10px;padding:0 12px;margin:0 0 12px;background:#191a1f}
+.s-night summary{list-style:none;display:flex;align-items:center;gap:8px;cursor:pointer;padding:11px 0;font-size:13px}
+.s-night summary::-webkit-details-marker{display:none}
+.s-night summary svg:first-child,.s-jobs small.review{color:var(--pop)}
+.s-night summary span{margin-left:auto;font-size:12px;color:var(--sub)}
+.s-night[open] summary svg:last-child{transform:rotate(180deg)}
+.s-night>.s-between{border-top:1px solid var(--edge);padding:12px 0 8px}
+.s-night p,.s-night small{font-size:12px;line-height:1.5;color:var(--sub);margin:0}
+.s-night .s-chips{margin:6px 0;padding:0;flex-wrap:wrap}
+.s-jobs{max-height:290px;overflow:auto;overscroll-behavior:contain;padding-bottom:9px}
+.studio .s-jobs>button{width:100%;border-top:1px solid var(--edge);padding:9px 0;gap:10px;font-size:13px;text-align:left}
+.s-jobs>button:hover b,.s-jobs small.working{color:var(--pop)}
+.s-jobs>button>span{font-variant-numeric:tabular-nums;color:var(--weak)}
+.s-jobs>button div{flex:1;min-width:0}
+.s-jobs>button b,.s-jobs>button p{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.s-jobs small.question,.s-ask{color:#fac884}
+.s-result{margin-top:10px;flex-wrap:wrap}
+@media(max-width:475px){.s-night summary{flex-wrap:wrap;gap:6px}.s-night summary span{order:3;width:100%;padding-left:24px}.s-night summary svg:last-child{margin-left:auto}}
 .s-filters label{display:flex;gap:9px;align-items:center;background:#191a1f;border:1px solid var(--edge);border-radius:9px;padding:10px 12px;color:var(--sub)}
 .s-filters label:focus-within{border-color:#898989}
 .s-find{flex:1;min-width:0}
