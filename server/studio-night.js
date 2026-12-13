@@ -45,6 +45,37 @@ module.exports = function night({library,commit,getTrack,change,receive,handleFi
     if(!enabled())return res.status(423).json({paused:true});
     next();
   });
+  // One continuation per artist-selected review snapshot for 13 Dec.
+  // Revoked by any track edit, a pause, a concurrent shift or the regular start.
+  const revisions=new Set(options.revisions||[
+    '3874f16051f66f9e3381ed03a7feb4e6a04fc6c8a06f84e75e8842e0841fc00d',
+    '655a6a714b937d8b666149f90920687829f19a560556af2438818882fd13e867',
+    'ebdba84f8a78010732c6087380e9a4fa6c9d93c967f3734ee1e60ad4d2734a38'
+  ]);
+  function reviewSource(t,proof){
+    const ms=clock();
+    check(enabled()&&ms>=Date.parse('2026-12-13T11:38Z')&&ms<Date.parse('2026-12-13T14:00Z'),'Вне времени передачи',423);
+    check(eligible(t)&&!tracks().some(row=>active(row,ms))&&remaining(tracks(),ms)>0,'Очередь занята',409);
+    const v=t.versions.find(v=>v.id===t.preferred);
+    const ids=v?.nightNotes;
+    check(v?.setHash&&v.media&&ids?.length&&ids.every(i=>t.notes.some(n=>n.id===i&&n.review===v.id&&!n.done&&!n.deferred&&!n.question)),'Сверь версию',409);
+    const sha=digest(JSON.stringify([t.id,t.revision,v.id,v.media,v.setHash,ids])).toString('hex');
+    check(proof===sha&&revisions.has(sha),'Обнови карточку',409);
+    return v;
+  }
+  router.post('/mix-review/:track',(req,res,next)=>{
+    reviewSource(getTrack(req.params.track),req.get('X-Muvs-Job'));
+    next();
+  },receive('audio',70),handleFile(async(req,res)=>{
+    check(req.files?.set?.[0]&&req.body?.changes?.trim()&&req.body.replies&&req.body.finishedAt,'Нужна пара с ответами');
+    await uploadVersion(req,res,(t,v)=>{
+      const old=reviewSource(t,req.get('X-Muvs-Job'));
+      check(t.versions.every(row=>row.setHash!==v.setHash),'Сет уже в карточке',409);
+      forReview(t,v,req.body,old.nightNotes);
+      v.origin='MUVS Studio';
+      t.nightStarts=[...(t.nightStarts||[]).filter(start=>start>clock()-hour),clock()];
+    });
+  }));
   router.use((req,res,next)=>{
     if(req.method!=='GET'&&req.method!=='HEAD'&&req.path!=='/plan')windowCheck();
     next();

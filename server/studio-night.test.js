@@ -94,6 +94,18 @@ test('FIFO, no overlaps, stale snapshots, expiry and rolling three edits per hou
   jump(5);assert.equal((await (await request()).json()).open,false);
   assert.equal((await claim(one,['a'],3)).status,423);
 });
+test('Only a selected review can receive one follow-up within the artist window',async t=>{
+  const {request,claim,jump,admin}=await fixture(t);
+  jump(-1);
+  assert.equal((await claim(one,['a'])).status,423);
+  assert.equal((await request('night/mix-review/d36',{})).status,409);
+  assert.equal((await request('night/mix-review/d36',{}, {authorization:''})).status,401);
+  assert.equal((await admin('night-settings',{paused:true})).status,200);
+  assert.equal((await request('night/mix-review/d36',{})).status,423);
+  assert.equal((await admin('night-settings',{paused:false})).status,200);
+  jump(1);
+  assert.equal((await request('night/mix-review/d36',{})).status,423);
+});
 test('Higher ratings take precedence over older notes on other tracks',async t=>{
   const {admin,claim}=await fixture(t);
   assert.equal((await admin('tracks/d37',{revision:0,patch:{rating:5}})).status,200);
