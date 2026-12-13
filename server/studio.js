@@ -183,6 +183,26 @@ module.exports = function studio({ dataDir, requireAdmin, nightOptions }) {
     res.json(commit({tracks,nightPaused:paused}));
   });
   router.get("/revision", (req, res) => res.json({ revision: library().revision || 0 }));
+  router.patch("/notifications", (req,res) => {
+    const items=req.body?.items;
+    check(Array.isArray(items)&&items.length&&items.every(i=>typeof i?.track==="string"&&typeof i.version==="string"),"Укажи версии");
+    const wanted=new Set(items.map(i=>JSON.stringify([i.track,i.version])));
+    const seenAt=now(), lib=library();
+    let changed=false;
+    // An acknowledgement only concerns the versions displayed when clicked.
+    // Leave track revisions, pending notes and any active lease untouched.
+    const tracks=lib.tracks.map(t=>{
+      let edited=false;
+      const versions=t.versions.map(v=>{
+        if(!v.uploadedAt||!wanted.delete(JSON.stringify([t.id,v.id]))||v.seenAt)return v;
+        edited=changed=true;
+        return {...v,seenAt};
+      });
+      return edited?{...t,versions}:t;
+    });
+    check(!wanted.size,"Обнови список уведомлений",409);
+    res.json(changed?commit({tracks}):lib);
+  });
   router.get("/sets/:hash", (req,res,next) => {
     const hash = req.params.hash;
     if (!sha.test(hash)) return res.sendStatus(404);

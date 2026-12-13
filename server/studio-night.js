@@ -45,36 +45,6 @@ module.exports = function night({library,commit,getTrack,change,receive,handleFi
     if(!enabled())return res.status(423).json({paused:true});
     next();
   });
-  // Temporary, artist-approved transfer of three already rendered pairs only.
-  // The commitments pin the full form, both files and the exact source revision.
-  const approved=new Set(options.approved||[
-    '9d36fd515b19909bda71d405e58a5099cf7c52df6599071acb5fc576229bedf7',
-    '4540d1f35cdd10602845de00ccb4ee1c59d0ac208e1dca06bec5c306890b475e',
-    'c8c8a40cc6423babce0c9e282812c9cbefc8bca37c6651b9b61593adf0ce551b'
-  ]);
-  function transferable(t,proof) {
-    check(enabled()&&clock()<Date.parse('2026-12-13T14:00:00Z')&&approved.has(proof),'Сдача недоступна',423);
-    check(eligible(t)&&!tracks().some(track=>active(track,clock())),'Проверь очередь',409);
-  }
-  router.post('/prechecked/:track',(req,res,next)=>{
-    transferable(getTrack(req.params.track),req.get('X-Muvs-Job'));
-    next();
-  },receive('audio',70),handleFile(async(req,res)=>{
-    const proof=req.get('X-Muvs-Job');
-    check(req.files?.set?.[0]&&req.body?.changes?.trim(),'Нужна полная пара');
-    await uploadVersion(req,res,(t,v)=>{
-      transferable(t,proof);
-      const base=t.versions.find(row=>row.id===t.preferred);
-      const {replies,finishedAt}=req.body;
-      const actual=digest(JSON.stringify([t.id,t.revision||0,t.preferred,base?.setHash||t.setHash,
-        base?.media,v.name,v.setName,v.changes,v.setHash,v.media,replies,finishedAt])).toString('hex');
-      check(actual===proof,'Проверь исходник, ревизию и оба файла',409);
-      const ids=parseReplies(replies).map(r=>r.id);
-      check(ids.every(id=>t.notes.some(n=>n.id===id&&pending(n)&&n.version===t.preferred)),'Обнови заметки',409);
-      forReview(t,v,req.body,ids);
-      v.origin='MUVS Studio';
-    });
-  }));
   router.use((req,res,next)=>{
     if(req.method!=='GET'&&req.method!=='HEAD'&&req.path!=='/plan')windowCheck();
     next();
