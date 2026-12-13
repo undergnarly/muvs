@@ -3,6 +3,7 @@ import {ArrowUpRight, Bookmark, ChevronRight, CirclePlus, Download, Headphones, 
 import {request,pad,clock,primary,openNotes,statuses} from './studio';
 import Deck from './Deck';
 import Night from './Night';
+import Notifications from './Notifications';
 import './studio.css';
 
 const title = t => t.finalTitle || t.workingTitle || t.name;
@@ -61,6 +62,10 @@ export default function Studio() {
     const [open,setOpen]=useState(false),[play,setPlay]=useState(null),[busy,setBusy]=useState(false);
     const [fresh,setFresh]=useState(false);
     const deck=useRef(), toast=useRef();
+    const receive=React.useCallback(next=>{
+        setDb(prev=>prev&&(next.revision||0)>=(prev.revision||0)?next:prev);
+        setFresh(false);
+    },[]);
     const fail=msg=>{clearTimeout(toast.current);setError(msg);toast.current=setTimeout(()=>setError(''),8500);};
     const reload=React.useCallback(async()=>{
         try{
@@ -79,11 +84,27 @@ export default function Studio() {
     },[reload]);
     useEffect(()=>{
         if(!db)return;
-        const probe=async()=>{if(!document.hidden)try{const r=await request('/revision');if(r.revision!==(db.revision||0))setFresh(true);}catch{/* the next manual save can retry */}};
-        const interval=setInterval(probe,60000);
+        let pending=false,disposed=false;
+        const probe=async()=>{
+            if(document.hidden||pending)return;
+            pending=true;
+            try{
+                const r=await request('/revision');
+                if(!disposed&&(fresh||r.revision>(db.revision||0))){
+                    const next=await request();
+                    if(!disposed)receive(next);
+                }
+            }catch{/* Retry on the next foreground check. */}
+            finally{pending=false;}
+        };
+        if(fresh)probe();
+        const interval=setInterval(probe,15000);
         window.addEventListener('focus',probe);
-        return()=>{clearInterval(interval);window.removeEventListener('focus',probe);};
-    },[db]);
+        document.addEventListener('visibilitychange',probe);
+        return()=>{disposed=true;clearInterval(interval);window.removeEventListener('focus',probe);document.removeEventListener('visibilitychange',probe);};
+    },[db,fresh,receive]);
+    const unread=React.useMemo(()=>db?.tracks.flatMap(t=>t.versions.filter(v=>v.uploadedAt&&!v.seenAt).map(()=>t.id))||[],[db]);
+    useEffect(()=>{document.title=(unread.length?'('+unread.length+') ':'')+'MUVS Studio';},[unread.length]);
     const collection=db?.collections.find(c=>c.id===cid)||db?.collections[0];
     const tracks=(db?.tracks||[]).filter(t=>t.collection===collection?.id);
     const selected=tracks.filter(t=>t.selected).length;
@@ -118,6 +139,15 @@ export default function Studio() {
         }
         if(!automatic)fail('В этом направлении больше нет записей');
     }
+    function openVersion(t,v) {
+        if(t.id!==track?.id){
+            if(document.querySelector('.s-deck [data-draft=true]')&&
+               !window.confirm('В открытом треке есть несохранённые изменения. Перейти к другому треку без сохранения?'))return false;
+        }
+        setCid(t.collection);setPage('all');setQuery('');show(t);
+        setPlay({id:t.id,review:{version:v.id}});
+        return true;
+    }
     const update=async(t,sub,method,body)=>{
         try {
             setBusy(true);
@@ -145,8 +175,12 @@ export default function Studio() {
                 <button className={page==='notes'?'s-current':''} onClick={()=>{setPage('notes');setQuery('');setOpen(false);if(issues[0])setId(issues[0].id);}}><ListChecks/>Правки <small>{issues.reduce((s,t)=>s+openNotes(t).length,0)}</small></button>
                 <a className="s-desktop" href="/content/" target="_blank" rel="noreferrer">Контент <ArrowUpRight/></a>
             </nav>
-            <div className="s-row"><a href="/admin" className="s-desktop s-quiet">Админка</a><button title="Скачать список решений и заметок" className="s-icon" onClick={()=>location.assign('/api/studio/feedback')}><Download/></button><button className="s-icon" title="Выйти" onClick={logout}><LogOut/></button></div>
+            <div className="s-row"><a href="/admin" className="s-desktop s-quiet">Админка</a>
+                <button title="Скачать список решений и заметок" className="s-icon" onClick={()=>location.assign('/api/studio/feedback')}><Download/></button>
+                <Notifications tracks={db.tracks} {...{openVersion,receive,fail}}/>
+                <button className="s-icon" title="Выйти" onClick={logout}><LogOut/></button></div>
         </header>
+        <span className="s-announcement" role="status">{unread.length?'Непрочитанных версий · '+unread.length:''}</span>
         {fresh&&<button className="s-refresh" onClick={reload}><RefreshCw/> Есть изменения на другом устройстве. Обновить</button>}
         <section className="s-cycles">
             {db.collections.map(c=>{
@@ -175,7 +209,7 @@ export default function Studio() {
                                 {current&&play?.playing?<Pause fill="currentColor"/>:v?<Play fill="currentColor"/>:<Music2/>}</button>
                             <button className="s-song" onClick={()=>show(t)}>
                                 <span className="s-trackname"><small>{pad(t.number)}</small> {title(t)} {t.priority==='high'&&<i/>}</span>
-                                <span className="s-under">{page==='notes'&&n.length?n[0].text||'Голосовая заметка':t.hook||statuses[t.status||'listen']}</span>
+                                <span className="s-under">{unread.includes(t.id)&&<b className="lit">Новая версия · </b>}{page==='notes'&&n.length?n[0].text||'Голосовая заметка':t.hook||statuses[t.status||'listen']}</span>
                             </button>
                             <span className="s-tiny">{n.length>0?<span><MessageSquare/>{n.length}</span>:t.rating?<em>★ {t.rating}</em>:t.versions.length>1?<span>{t.versions.length} вер.</span>:null}</span>
                             <button className="s-stats" onClick={()=>show(t)}>{t.bpm||'—'}<small>{v?clock(v.duration):'Без MP3'}</small></button>
@@ -187,7 +221,8 @@ export default function Studio() {
             </section>
             <section className="s-focus">
                 {track?<Deck key={track.id} ref={deck} track={track} busy={busy} patch={data=>patch(track,data)} update={(...args)=>update(track,...args)}
-                    onStep={shift} playRequest={play?.id===track.id?play.key:null} onPlayback={yes=>setPlay(p=>({...p,playing:yes}))}
+                    onStep={shift} playRequest={play?.id===track.id?play.key:null} reviewRequest={play?.id===track.id?play.review:null}
+                    onPlayback={yes=>setPlay(p=>({...p,playing:yes}))}
                     back={()=>setOpen(false)} fail={fail} notesMode={page==='notes'}/>:<button className="s-addempty" onClick={()=>setCreate('track')}><Plus/> Добавить первый трек</button>}
             </section>
         </main>:<div className="s-empty"><p>В студии ещё нет треков.</p><button onClick={reload}>Обновить</button></div>}

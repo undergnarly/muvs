@@ -144,5 +144,6 @@ test('Only a fresh pair can move notes into review, and returning one keeps its 
   assert.deepEqual(row.versions[0].replies,replies);
   assert.equal(row.versions[0].basedOn,'old');
   assert.equal(row.versions[0].finishedAt,'2026-12-13T13:00:00.000Z');
-  assert.ok(payload.track.versions[0].uploadedAt);
+  assert.equal(row.versions[0].uploadedAt,payload.track.versions[0].date);
+  assert.ok(!row.versions[0].seenAt);
 });

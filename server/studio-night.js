@@ -22,8 +22,8 @@ const digest = value=>crypto.createHash('sha256').update(value).digest();
 const brief = t => {
   const {id,number,workingTitle,finalTitle,name,bpm,preferred,priority,rating,selected,status,revision=0,setHash,setName,
     structure,notes=[],night,live,tags,key,updated} = t;
-  const versions=t.versions.map(({id,date,name,media,setHash,setName,changes,duration,lufs,nightNotes,origin,replies,finishedAt,basedOn}) =>
-    ({id,date,name,media,setHash,setName,changes,duration,lufs,nightNotes,origin,replies,finishedAt,basedOn}));
+  const versions=t.versions.map(({id,date,name,media,setHash,setName,changes,duration,lufs,nightNotes,origin,replies,finishedAt,basedOn,uploadedAt}) =>
+    ({id,date,name,media,setHash,setName,changes,duration,lufs,nightNotes,origin,replies,finishedAt,basedOn,uploadedAt}));
   return {id,number,workingTitle,finalTitle,name,bpm,preferred,priority,rating,selected,status,revision,setHash,setName,
     structure,notes,night,live,tags,key,updated,versions};
 };

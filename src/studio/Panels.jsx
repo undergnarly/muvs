@@ -6,6 +6,26 @@ import {analyzeBlob} from './spectrum';
 function SetLink({hash,children}){
     return <a className="s-set" href={'/api/studio/sets/'+hash} title="Скачать файл проекта Live"><Download/>{children||'ALS'}</a>;
 }
+function Reply({t,n,v,goto}){
+    const text=v.replies?.find(r=>r.id===n.id)?.text||v.changes||'Загружена новая версия.';
+    const base=t.versions.find(row=>row.id===v.basedOn);
+    return <section className="s-reply" id={'reply-'+n.id+'-'+v.id}>
+        <div className="s-between">
+            <b>{base&&versionName(t,base)+' → '}{versionName(t,v)} · {v.id===n.review&&!n.done?'На прослушивании':'Что изменилось'}</b>
+            <small>{stamp(v.finishedAt||v.date)}</small>
+        </div>
+        <p>{text.split(/\b(\d{1,3}:[0-5]\d)\b/).map((part,i)=>{
+            if(i%2===0)return part;
+            const [min,sec]=part.split(':').map(Number),at=min*60+sec;
+            return at<v.duration?<button className="s-cue" key={i} onClick={()=>goto(v,at)}
+                aria-label={'Слушать '+versionName(t,v)+' с '+part}>{part}</button>:part;
+        })}</p>
+        <div className="s-row s-result">
+            <button className="s-chip" onClick={()=>goto(v,0)}><Play/>Слушать {versionName(t,v)}</button>
+            {v.setHash&&<SetLink hash={v.setHash}>.als · {versionName(t,v)}</SetLink>}
+        </div>
+    </section>;
+}
 function MediaNote({file,onPlay}) {
     const preview=useRef();
     useEffect(()=>{const link=URL.createObjectURL(file);preview.current.src=link;return()=>URL.revokeObjectURL(link);},[file]);
@@ -60,7 +80,7 @@ export function Notes({t,current,time,update,busy,fail,pause,goto}) {
     }
     const pos=anchor||spot(),onVersion=t.versions.find(v=>v.id===pos.version);
     return <div className="s-panel">
-        <div className="s-compose">
+        <div className="s-compose" data-draft={!!(value.trim()||voice||recording||starting)}>
             <div className="s-between"><button className="s-at" onClick={()=>{setAnchor(spot());setUntimed(false);}} title="Взять текущее время">
                 <Clock3/>{onVersion?versionName(t,onVersion)+(untimed?'':' · '+clock(pos.time)):'К треку'}</button>
                 {onVersion&&<label><input type="checkbox" checked={!untimed} onChange={e=>setUntimed(!e.target.checked)}/> Таймкод</label>}
@@ -79,18 +99,20 @@ export function Notes({t,current,time,update,busy,fail,pause,goto}) {
         {(t.notes||[]).map(n=>{
             const v=t.versions.find(x=>x.id===n.version);
             const render=t.versions.find(x=>x.id===n.review);
-            return <article key={n.id} className={'s-note '+(n.done?'done':'')}>
+            const history=t.versions.filter(x=>x.nightNotes?.includes(n.id)||x.id===n.review);
+            return <article key={n.id} id={'note-'+n.id} className={'s-note '+(n.done?'done':'')}>
                 <div className="s-between"><div className="s-row">
                     {v&&n.time!=null?<button className="s-at" title="Послушать с этого места" onClick={()=>goto(v,n.time)}><Play/>{versionName(t,v)} · {clock(n.time)}</button>:<b>{v?versionName(t,v):'К треку'}</b>}
                     <small>{stamp(n.date)}</small></div>
                     <button disabled={busy} onClick={()=>update('/notes/'+n.id,'PATCH',{done:!n.done})} className="s-resolve">{n.done?<><CircleCheck/> Вернуть</>:<><Circle/> {render?'Принять':'Закрыть'}</>}</button>
                 </div>
-                {n.brief&&<div className="s-brief"><small>{n.deferred?'Отложено':'План правки'}</small><p>{n.brief}</p></div>}
-                {n.text&&(n.brief?<details><summary>Исходная заметка</summary><p>{n.text}</p></details>:<p>{n.text}</p>)}{n.media&&<audio preload="none" controls src={source(n)} onPlay={pause}/>}
+                {n.brief&&!history.length&&<div className="s-brief"><small>{n.deferred?'Отложено':'План правки'}</small><p>{n.brief}</p></div>}
+                {n.text&&(n.brief&&!history.length?<details><summary>Исходная заметка</summary><p>{n.text}</p></details>:<p>{n.text}</p>)}{n.media&&<audio preload="none" controls src={source(n)} onPlay={pause}/>}
+                {history.length>0&&n.brief&&<details><summary>План правки</summary><p>{n.brief}</p></details>}
+                {history.map(x=><Reply key={x.id} v={x} {...{t,n,goto}}/>)}
                 {n.question&&!n.done&&<p className="s-ask">Нужно уточнение · {n.question}</p>}
-                {(render||n.question||n.deferred)&&<div className="s-row s-result">
-                    {render&&<button className="s-chip" onClick={()=>goto(render,n.time||0)}><Play/>Послушать {versionName(t,render)}</button>}
-                    {!n.done&&<button className="s-chip" disabled={busy} onClick={()=>update('/notes/'+n.id,'PATCH',{done:false})}>Вернуть в очередь</button>}
+                {!n.done&&(render||n.question||n.deferred)&&<div className="s-row s-result">
+                    <button className="s-chip" disabled={busy} onClick={()=>update('/notes/'+n.id,'PATCH',{done:false})}>Вернуть в очередь</button>
                 </div>}
                 {!n.done&&t.night?.notes.includes(n.id)&&<small>Задача закреплена до {stamp(t.night.until)}</small>}
             </article>;
@@ -166,6 +188,7 @@ export function Versions(props){
             <div className="s-between"><span className="s-row"><b>{versionName(t,v)}</b>{stamp(v.date)}{v.id===t.preferred&&<small>Основная</small>}</span>
                 <div className="s-row">{['A','B'].map(k=><button key={k} className={'s-chip '+((k==='A'?va:vb)===v?'lit':'')} disabled={k==='B'&&v===va} onClick={()=>pick(k,v)}>{k}</button>)}</div></div>
             <h4>{v.name}</h4>
+            {v.basedOn&&<small>Основа · {versionName(t,t.versions.find(x=>x.id===v.basedOn))}{v.finishedAt&&' · Работа завершена '+stamp(v.finishedAt)}</small>}
             <p>{clock(v.duration)} · {v.lufs??'—'} LUFS-I · {v.origin} · {v.check}</p>
             {v.changes&&<p>{v.changes}</p>}
             <div className="s-row"><a className="s-set" href={source(v)} download={v.name+'.mp3'}><Download/> MP3</a>
@@ -186,8 +209,14 @@ function Confirm({busy,done}){
 }
 export function Structure({t,patch,busy,seek}){
     const [done,setDone]=useState(false);
+    const [original,setOriginal]=useState(null);
     const marks=t.markers||[];
-    return <form className="s-panel s-fields" onChange={()=>setDone(false)} onSubmit={async e=>{e.preventDefault();if(await patch({structure:e.target.elements.structure.value}))setDone(true);}}>
+    async function save(e){
+        e.preventDefault();
+        if(original!==null&&original!==(t.structure||'')&&!window.confirm('План уже изменён на другом устройстве. Заменить его этим текстом?'))return;
+        if(await patch({structure:e.target.elements.structure.value})){setOriginal(null);setDone(true);}
+    }
+    return <form className="s-panel s-fields" data-draft={original!==null} onChange={()=>{setDone(false);setOriginal(original??t.structure??'');}} onSubmit={save}>
         {marks.length?<><h3>Метки из Live</h3><div className="s-row">{marks.map((m,i)=><button type="button" className="s-chip" key={i} onClick={()=>seek(m.seconds)}>{clock(m.seconds)} · {m.name}</button>)}</div>
             <p>Время рассчитано от начала основного участка. Границы рендера могут отличаться.</p></>:<p>В основном участке нет меток Live.</p>}
         <label>План аранжировки<textarea name="structure" rows="7" maxLength={12000} defaultValue={t.structure||''} placeholder={'0:00  Вступление\n0:32  Первая тема\n1:04  Переход и смена грува'}/></label>
@@ -196,13 +225,16 @@ export function Structure({t,patch,busy,seek}){
 }
 export function Details({t,current:v,patch,busy}){
     const [done,setDone]=useState(false);
+    const [original,setOriginal]=useState(null);
+    const snapshot=JSON.stringify([t.workingTitle||t.name,t.finalTitle,t.key,t.bpm,t.tags]);
     const save=async e=>{
         e.preventDefault();const p=Object.fromEntries(new FormData(e.currentTarget));
         p.bpm=p.bpm?Number(p.bpm):null;
-        if(await patch(p))setDone(true);
+        if(original!==null&&snapshot!==original&&!window.confirm('Данные трека изменились на другом устройстве. Заменить их этой версией?'))return;
+        if(await patch(p)){setOriginal(null);setDone(true);}
     };
     const specs=[['Длина MP3',v&&clock(v.duration)],['LUFS-I',v?.lufs],['Пик отсчётов',v?.peak!=null?v.peak+' dBFS':null],['Битрейт',v?.bitrate&&v.bitrate+' кбит/с'],['Частота',v?.sampleRate&&v.sampleRate+' Гц'],['Каналы',v?.channels],['Live',t.live],['Дорожки с клипами',t.channels],['Клипы',t.clips],['Такты при 4/4',t.bars],['Время работы',t.activeSeconds!=null?Math.floor(t.activeSeconds/3600)+' ч '+Math.floor(t.activeSeconds/60%60)+' м':null],['Пути к проверке',t.missing]];
-    return <div className="s-panel"><form className="s-fields" key={t.id} onSubmit={save} onChange={()=>setDone(false)}>
+    return <div className="s-panel"><form className="s-fields" key={t.id} data-draft={original!==null} onSubmit={save} onChange={()=>{setOriginal(original??snapshot);setDone(false);}}>
         <div className="s-row"><label>Рабочее название<input name="workingTitle" maxLength="120" defaultValue={t.workingTitle||t.name} required/></label>
             <label>Финальное название<input name="finalTitle" maxLength="120" defaultValue={t.finalTitle} placeholder="Пока не выбрано"/></label></div>
         <div className="s-row"><label>BPM<input type="number" name="bpm" min="1" max="999" step="any" defaultValue={t.bpm??''}/></label>

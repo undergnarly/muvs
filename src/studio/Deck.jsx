@@ -22,9 +22,9 @@ function Wave({v,time,seek,track}) {
         <div className="s-markers">{lanes.map((m,i)=><button key={i} title={'Ориентир из Live · '+m.name+' · '+clock(m.seconds)} style={{left:m.seconds/v.duration*100+'%'}} onClick={()=>seek(m.seconds)}>{m.name}</button>)}</div>
     </div>;
 }
-const Deck=forwardRef(function Deck({track:t,busy,patch,update,onStep,playRequest,onPlayback,back,fail,notesMode},ref) {
+const Deck=forwardRef(function Deck({track:t,busy,patch,update,onStep,playRequest,reviewRequest,onPlayback,back,fail,notesMode},ref) {
     const audio=useRef(null), fileInput=useRef(null), last=useRef(null), command=useRef(0);
-    const [a,setA]=useState(t.preferred),[b,setB]=useState(t.versions.find(v=>v.id!==t.preferred)?.id||''),[side,setSide]=useState('A');
+    const [a,setA]=useState(t.preferred),[b,setB]=useState(primary(t)?.basedOn||t.versions.find(v=>v.id!==t.preferred)?.id||''),[side,setSide]=useState('A');
     const [local,setLocal]=useState(null),[playing,setPlaying]=useState(false),[time,setTime]=useState(0);
     const [volume,setVolume]=useState(listeningVolume),[match,setMatch]=useState(equalize),[loop,setLoop]=useState(null);
     const [tab,setTab]=useState('notes');
@@ -71,6 +71,21 @@ const Deck=forwardRef(function Deck({track:t,busy,patch,update,onStep,playReques
         }
     },[playRequest,current,jump]);
     useEffect(()=>{if(notesMode)setTab('notes');},[notesMode]);
+    const opened=useRef(null);
+    useEffect(()=>{
+        if(!reviewRequest||opened.current===reviewRequest)return;
+        const v=t.versions.find(row=>row.id===reviewRequest.version);
+        if(!v)return;
+        opened.current=reviewRequest;
+        const base=t.versions.find(row=>row.id===v.basedOn)||t.versions.find(row=>row.id!==v.id);
+        const note=t.notes?.find(n=>v.nightNotes?.includes(n.id));
+        setSide('A');setA(v.id);setB(base?.id||'');setLoop(null);setTab(note?'notes':'versions');
+        jump(v,0,false);
+        requestAnimationFrame(()=>{
+            const target=note?document.getElementById('reply-'+note.id+'-'+v.id):document.querySelector('.s-version.on');
+            target?.scrollIntoView({block:'nearest'});
+        });
+    },[reviewRequest,t,jump]);
     useEffect(()=>{
         const keys=e=>{
             if(e.target.closest('input,select,textarea,button,[contenteditable]')||e.metaKey||e.ctrlKey||e.altKey)return;
