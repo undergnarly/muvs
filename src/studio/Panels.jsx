@@ -6,25 +6,69 @@ import {analyzeBlob} from './spectrum';
 function SetLink({hash,children}){
     return <a className="s-set" href={'/api/studio/sets/'+hash} title="Скачать файл проекта Live"><Download/>{children||'ALS'}</a>;
 }
-function Reply({t,n,v,goto}){
-    const text=v.replies?.find(r=>r.id===n.id)?.text||v.changes||'Загружена новая версия.';
-    const base=t.versions.find(row=>row.id===v.basedOn);
-    return <section className="s-reply" id={'reply-'+n.id+'-'+v.id}>
-        <div className="s-between">
-            <b>{base&&versionName(t,base)+' → '}{versionName(t,v)} · {v.id===n.review&&!n.done?'На прослушивании':'Что изменилось'}</b>
-            <small>{stamp(v.finishedAt||v.date)}</small>
-        </div>
-        <p>{text.split(/\b(\d{1,3}:[0-5]\d)\b/).map((part,i)=>{
-            if(i%2===0)return part;
-            const [min,sec]=part.split(':').map(Number),at=min*60+sec;
-            return at<v.duration?<button className="s-cue" key={i} onClick={()=>goto(v,at)}
-                aria-label={'Слушать '+versionName(t,v)+' с '+part}>{part}</button>:part;
-        })}</p>
-        <div className="s-row s-result">
-            <button className="s-chip" onClick={()=>goto(v,0)}><Play/>Слушать {versionName(t,v)}</button>
-            {v.setHash&&<SetLink hash={v.setHash}>.als · {versionName(t,v)}</SetLink>}
-        </div>
-    </section>;
+function MessageText({text,v,t,goto}){
+    const paragraphs=String(text||'').split(/\n+|(?<=[.!?])\s+(?=(?:На |С |В |После |Проверь|Сравни|Послушай|Около |При |К |Убрал|Укоротил|Сохранил|Вместо |Мастер|Сейчас |Для ))/);
+    return paragraphs.filter(Boolean).map((para,j)=><p key={j}>{para.split(/\b(\d{1,3}:[0-5]\d)\b/).map((part,i)=>{
+        if(i%2===0||!v)return part;
+        const [min,sec]=part.split(':').map(Number),at=min*60+sec;
+        return at<v.duration?<button className="s-cue" key={i} onClick={()=>goto(v,at)}
+            aria-label={'Слушать '+versionName(t,v)+' с '+part}>{part}</button>:part;
+    })}</p>);
+}
+function Conversation({t,goto,busy,update,pause}){
+    const messages=(t.notes||[]).flatMap(n=>[
+        {n,date:n.date},
+        ...t.versions.filter(v=>v.nightNotes?.includes(n.id)||v.id===n.review).map(v=>({n,v,date:v.uploadedAt||v.date}))
+    ]).sort((a,b)=>Date.parse(b.date)-Date.parse(a.date)||Date.parse(b.n.date)-Date.parse(a.n.date));
+    const go=id=>document.getElementById(id)?.scrollIntoView({block:'center'});
+    return <div className="s-conversation">
+        {messages.length>0&&<div className="s-between s-thread-head"><b>Обсуждение</b><small>Сначала новые · Сингапур</small></div>}
+        {messages.map(({n,v,date})=>{
+            const origin=t.versions.find(x=>x.id===n.version);
+            const base=v&&t.versions.find(x=>x.id===v.basedOn);
+            const current=v&&v.id===n.review;
+            const id=v?'reply-'+n.id+'-'+v.id:'note-'+n.id;
+            const resolve=done=>update('/notes/'+n.id,'PATCH',{done});
+            const reply=v?.replies?.find(r=>r.id===n.id)?.text||v?.changes;
+            return <article key={id} id={id} className={'s-note s-message '+(v?'s-reply':'s-author')}>
+                <div className="s-between s-message-head">
+                    <b><i/>{v?'Codex':'Никита'}</b>
+                    <time dateTime={date}>{stamp(date)}</time>
+                </div>
+                {v?<><button className="s-quote" onClick={()=>go('note-'+n.id)}>
+                    <small>В ответ Никите · {stamp(n.date)}</small>
+                    <span>{n.text||n.brief||'Голосовая заметка'}</span>
+                </button>
+                <div className="s-message-version"><strong>{base&&versionName(t,base)+' → '}{versionName(t,v)}</strong> · {v.name}</div>
+                <MessageText text={reply||'Готова новая версия.'} {...{v,t,goto}}/>
+                <div className="s-row s-result">
+                    <button className="s-chip" onClick={()=>goto(v,0)}><Play/>Слушать {versionName(t,v)}</button>
+                    {v.setHash&&<SetLink hash={v.setHash}>.als · {versionName(t,v)}</SetLink>}
+                    {v.finishedAt&&<small>Сет готов · {stamp(v.finishedAt)}</small>}
+                </div>
+                {current&&!n.done&&<div className="s-row s-decide">
+                    <button className="s-resolve" disabled={busy} onClick={()=>resolve(true)}><CircleCheck/>Принять</button>
+                    <button className="s-quiet" disabled={busy} onClick={()=>resolve(false)}>Вернуть в очередь</button>
+                </div>}
+                {current&&n.done&&<small className="s-done">Принято Никитой</small>}
+                </>:<>
+                <div className="s-message-version">{origin&&n.time!=null?
+                    <button className="s-at" onClick={()=>goto(origin,n.time)}><Play/>{versionName(t,origin)} · {clock(n.time)}</button>:
+                    <b>{origin?versionName(t,origin):'К треку'}</b>}</div>
+                <MessageText text={n.text} v={origin} {...{t,goto}}/>
+                {n.media&&<audio preload="none" controls src={source(n)} onPlay={pause}/>}
+                {n.brief&&<details><summary>{n.deferred?'Отложено':'План правки'}</summary><p>{n.brief}</p></details>}
+                {n.question&&!n.done&&<p className="s-ask">Codex · {n.question}</p>}
+                {!n.done&&t.night?.notes.includes(n.id)&&<small>В работе до {stamp(t.night.until)}</small>}
+                <div className="s-row s-result">
+                    {n.review&&<button className="s-quiet" onClick={()=>go('reply-'+n.id+'-'+n.review)}>К ответу ↑</button>}
+                    {(n.done||!n.review)&&<button disabled={busy} onClick={()=>resolve(!n.done)} className="s-resolve">{n.done?<><CircleCheck/> Вернуть</>:<><Circle/> Закрыть</>}</button>}
+                    {!n.done&&!n.review&&(n.question||n.deferred)&&<button className="s-chip" disabled={busy} onClick={()=>resolve(false)}>Вернуть в очередь</button>}
+                </div>
+                </>}
+            </article>;
+        })}
+    </div>;
 }
 function MediaNote({file,onPlay}) {
     const preview=useRef();
@@ -96,27 +140,7 @@ export function Notes({t,current,time,update,busy,fail,pause,goto}) {
         {msg&&<><p role="alert">{msg}</p>
             <input type="file" accept="audio/*" capture="user" hidden ref={nativeCapture} onChange={e=>{addFile(e.target.files[0]);e.target.value='';}}/>
             <button className="s-chip" onClick={()=>nativeCapture.current.click()}><Mic/> Запись с устройства</button></>}
-        {(t.notes||[]).map(n=>{
-            const v=t.versions.find(x=>x.id===n.version);
-            const render=t.versions.find(x=>x.id===n.review);
-            const history=t.versions.filter(x=>x.nightNotes?.includes(n.id)||x.id===n.review);
-            return <article key={n.id} id={'note-'+n.id} className={'s-note '+(n.done?'done':'')}>
-                <div className="s-between"><div className="s-row">
-                    {v&&n.time!=null?<button className="s-at" title="Послушать с этого места" onClick={()=>goto(v,n.time)}><Play/>{versionName(t,v)} · {clock(n.time)}</button>:<b>{v?versionName(t,v):'К треку'}</b>}
-                    <small>{stamp(n.date)}</small></div>
-                    <button disabled={busy} onClick={()=>update('/notes/'+n.id,'PATCH',{done:!n.done})} className="s-resolve">{n.done?<><CircleCheck/> Вернуть</>:<><Circle/> {render?'Принять':'Закрыть'}</>}</button>
-                </div>
-                {n.brief&&!history.length&&<div className="s-brief"><small>{n.deferred?'Отложено':'План правки'}</small><p>{n.brief}</p></div>}
-                {n.text&&(n.brief&&!history.length?<details><summary>Исходная заметка</summary><p>{n.text}</p></details>:<p>{n.text}</p>)}{n.media&&<audio preload="none" controls src={source(n)} onPlay={pause}/>}
-                {history.length>0&&n.brief&&<details><summary>План правки</summary><p>{n.brief}</p></details>}
-                {history.map(x=><Reply key={x.id} v={x} {...{t,n,goto}}/>)}
-                {n.question&&!n.done&&<p className="s-ask">Нужно уточнение · {n.question}</p>}
-                {!n.done&&(render||n.question||n.deferred)&&<div className="s-row s-result">
-                    <button className="s-chip" disabled={busy} onClick={()=>update('/notes/'+n.id,'PATCH',{done:false})}>Вернуть в очередь</button>
-                </div>}
-                {!n.done&&t.night?.notes.includes(n.id)&&<small>Задача закреплена до {stamp(t.night.until)}</small>}
-            </article>;
-        })}
+        <Conversation {...{t,goto,busy,update,pause}}/>
         {t.review&&<article className="s-review"><span className="s-kicker">{t.cue!=null?'По фрагменту':'По сету Live'}</span><p>{t.review}</p></article>}
     </div>;
 }
