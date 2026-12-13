@@ -47,10 +47,57 @@ module.exports = function night({library,commit,getTrack,change,receive,handleFi
   });
   // Only bounded measurements tied to one exact December audio hash. No strings,
   // filenames or changes to the author's ratings, notes, selected version or lease.
+  const number=(x,min,max)=>Number.isFinite(x)&&x>=min&&x<=max;
+  const integer=(x,min,max)=>Number.isInteger(x)&&number(x,min,max);
+  function readComparison(c){
+    const {at,length,bpm,radius,hz,spots}=c||{};
+    check(number(at,0,3600)&&number(length,1,120)&&number(bpm,60,220)&&integer(radius,1,30)&&
+      integer(hz,30,115)&&hz%5===0,'Проверь фрагмент');
+    const bandKeys=['sub','bass','lo','body','warm','peak','on','sideMid','sideTop'];
+    const inBand=(k,x)=>k==='on'?number(x,0,100):number(x,-200,200);
+    const values=Object.fromEntries(bandKeys.map(k=>{
+      const x=c.values?.[k];
+      check(inBand(k,x),'Проверь уровни');
+      return [k,x];
+    }));
+    check(Array.isArray(spots)&&spots.length>=1&&spots.length<=60&&spots.every((row,i)=>
+      Array.isArray(row)&&row.length===3&&number(row[0],at,at+length)&&
+      (i?row[0]>spots[i-1][0]:row[0]===at)&&row.slice(1).every(x=>number(x,-200,200))),'Проверь метки');
+    const result={at,length,bpm,radius,hz,spots,values};
+    const short=length<8||length*bpm<7*240;
+    if(!short)bandKeys.push('upperMid','presence','top','snap','crest','mono','lowSM','bar','four','spread');
+    let total=0;
+    for(const kind of ['cesco','dj']){
+      const group=c[kind];
+      if(!group)continue;
+      check(integer(group.n,1,5000),'Проверь подборку');
+      total+=group.n;
+      const bands=Object.fromEntries(bandKeys.map(k=>{
+        const q=group.bands?.[k];
+        check(Array.isArray(q)&&q.length===3&&q.every(x=>inBand(k,x))&&q[0]<=q[1]&&q[1]<=q[2],'Проверь разброс');
+        return [k,q];
+      }));
+      result[kind]={n:group.n,bands};
+    }
+    check(total>=5&&total<=5000,'Проверь размер подборки');
+    return result;
+  }
+  function fits(r,c){
+    if(!r)return false;
+    if(r.short)return c.length<8||c.length*c.bpm<7*240;
+    return c.length>=8&&c.length*c.bpm>=7*240&&sameWindow(r,c)&&r.radius===c.radius&&
+      r.cesco===(c.cesco?.n||0)&&r.count===r.cesco+(c.dj?.n||0);
+  }
+  function withComparison(report,raw){
+    if(raw===undefined)return report;
+    const comparison=readComparison(raw);
+    check(fits(report,comparison),'Сверь фрагмент и подборки');
+    return {...report,comparison};
+  }
   function readReport(value) {
     let r=value;
     if(typeof value==='string'){try{r=JSON.parse(value);}catch{check(false,'Проверь анализ');}}
-    if(r?.short===true)return {short:true};
+    if(r?.short===true)return withComparison({short:true},r.comparison);
     const num=(v,min,max)=>Number.isFinite(v)&&v>=min&&v<=max;
     const int=(v,min,max)=>Number.isInteger(v)&&num(v,min,max);
     check(Array.isArray(r?.parts)&&r.parts.length===4&&r.parts.every((x,i)=>int(x,0,[40,25,15,20][i]))&&
@@ -60,7 +107,7 @@ module.exports = function night({library,commit,getTrack,change,receive,handleFi
     const bands='low sub upper body top upperMid presence crest snap attack loFill loCrest sync repeat bar four spread mono lowSM'.split(' ');
     const read=o=>Object.fromEntries(bands.map(k=>{check(num(o?.[k],-200,200),'Проверь спектр');return [k,o[k]];}));
     const {score,parts,bpm,at,length,count,cesco,radius,shortForm,curve}=r;
-    return {score,parts,bpm,at,length,count,cesco,radius,shortForm,curve,values:read(r.values),refs:read(r.refs)};
+    return withComparison({score,parts,bpm,at,length,count,cesco,radius,shortForm,curve,values:read(r.values),refs:read(r.refs)},r.comparison);
   }
   router.post('/analysis',(req,res)=>{
     const rows=req.body?.items;
@@ -70,21 +117,33 @@ module.exports = function night({library,commit,getTrack,change,receive,handleFi
       check(typeof row?.track==='string'&&/^[a-z0-9_-]{1,64}$/i.test(row.track)&&typeof row.media==='string'&&/^[a-f0-9]{64}$/.test(row.media));
       const key=row.track+'/'+row.media;
       check(!pending.has(key));
+      if(row.comparison!==undefined){
+        check(row.report===undefined&&row.gainDb===undefined);
+        pending.set(key,{comparison:readComparison(row.comparison)});
+        continue;
+      }
       const report=readReport(row.report);
       if(row.gainDb!==undefined){
         check(Number.isFinite(row.gainDb)&&row.gainDb<=0&&row.gainDb>=-24,'Проверь запас MP3');
         report.gainDb=row.gainDb;
       }
-      pending.set(key,report);
+      pending.set(key,{report});
     }
     let added=0;
     const next=library().tracks.map(t=>{
       if(!scope(t)||active(t,clock()))return t;
       let touched=false;
       function annotated(file,mix){
-        if(!file||file.mixReport)return file;
-        const report=pending.get(t.id+'/'+file.media);
-        if(!report||(!report.short&&file.duration&&report.at+report.length>file.duration+1))return file;
+        if(!file)return file;
+        const row=pending.get(t.id+'/'+file.media);
+        if(!row)return file;
+        let report=row.report;
+        if(row.comparison){
+          if(file.mixReport?.comparison||!fits(file.mixReport,row.comparison))return file;
+          report={...file.mixReport,comparison:row.comparison};
+        }else if(file.mixReport)return file;
+        const section=report.comparison||report;
+        if(file.duration&&section.at+section.length>file.duration+1)return file;
         if(mix&&!sameWindow(mix.mixReport,report))return file;
         touched=true;added++;
         return {...file,mixReport:report};
@@ -136,7 +195,13 @@ module.exports = function night({library,commit,getTrack,change,receive,handleFi
   });
   router.get('/queue',(req,res)=>{
     const ms=clock(), rows=tracks(),{open,stop}=slot(ms);
+    const versions=rows.flatMap(t=>t.versions.filter(v=>v.media));
+    const previews=versions.flatMap(v=>v.masterPreview?[v.masterPreview]:[]);
+    const measured=arr=>arr.filter(v=>v.mixReport?.comparison).length;
+    const comparisonStats={tracks:rows.length,rendered:rows.filter(t=>t.versions.some(v=>v.media)).length,
+      versions:versions.length,compared:measured(versions),previews:previews.length,comparedPreviews:measured(previews)};
     res.json({collection:'dec-26',reports:1,asOf:ms,open,stop,remaining:remaining(rows,ms),revision:library().revision,
+      comparisonStats,
       tracks:rows.filter(t=>t.notes?.length||t.structure||t.updated||t.selected||t.rating).map(brief)});
   });
   // Planning is available during the day. A brief may be added once. It never

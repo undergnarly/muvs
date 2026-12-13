@@ -43,6 +43,47 @@ async function fixture(t){
   t.after(()=>{srv.close();srv.closeAllConnections();fs.rmSync(dataDir,{recursive:true,force:true});});
   return {audio,privateHash,request,admin,jump,claim,release};
 }
+function comparison({length=28,at=0,short=false}={}){
+  const low='sub bass lo body warm peak on sideMid sideTop'.split(' ');
+  const keys=short?low:low.concat('upperMid presence top snap crest mono lowSM bar four spread'.split(' '));
+  const bands=Object.fromEntries(keys.map(k=>[k,[0,1,2]]));
+  return {at,length,bpm:136,radius:6,hz:75,spots:[[at,1,3]],values:Object.fromEntries(low.map(k=>[k,1])),
+    cesco:{n:12,bands},dj:{n:30,bands}};
+}
+test('Reference comparisons are append-only and stay on the scored phrase and audio',async t=>{
+  const {request,admin,audio,privateHash,claim,release}=await fixture(t);
+  const send=(items,headers)=>request('night/analysis',{items},headers);
+  const values=Object.fromEntries('low sub upper body top upperMid presence crest snap attack loFill loCrest sync repeat bar four spread mono lowSM'.split(' ').map(k=>[k,0]));
+  const report={score:81,parts:[35,20,12,14],values,refs:values,curve:Array(29).fill(0),shortForm:false,length:28,at:0,bpm:136,radius:6,count:42,cesco:12};
+  const row={track:one,media:audio,comparison:comparison()};
+  assert.equal((await send([row],{authorization:''})).status,401);
+  assert.equal((await (await send([row])).json()).added,0);
+  assert.equal((await (await send([{track:one,media:audio,report}])).json()).added,1);
+  const invalid=comparison();invalid.cesco.bands.on=[3,2,1];
+  assert.equal((await send([{...row,comparison:invalid}])).status,400);
+  assert.equal((await send([{...row,comparison:{...row.comparison,spots:[[29,1,2]]}}])).status,400);
+  assert.equal((await (await send([{...row,comparison:comparison({at:3})}])).json()).added,0);
+  assert.equal((await (await send([{...row,track:'s',media:privateHash}])).json()).added,0);
+  const job=(await (await claim(one,['a'])).json()).track.night.id;
+  assert.ok(job);
+  assert.equal((await (await send([row])).json()).added,0);
+  await release(one,job);
+  const query=async()=>await (await request()).json();
+  const before=await query();
+  assert.equal((await (await send([{...row,comparison:{...row.comparison,ignore:'metadata'}}])).json()).added,1);
+  assert.equal((await (await send([{...row,comparison:{...row.comparison,hz:40}}])).json()).added,0);
+  const result=await query();
+  const track=x=>x.tracks.find(t=>t.id===one);
+  assert.deepEqual(track(result).versions[0].mixReport,{...report,comparison:row.comparison});
+  assert.deepEqual(track(result).notes,track(before).notes);
+  assert.equal(track(result).revision,track(before).revision);
+  assert.deepEqual(result.comparisonStats,{tracks:2,rendered:2,versions:2,compared:1,previews:0,comparedPreviews:0});
+  const short={short:true,comparison:comparison({length:7,short:true})};
+  assert.equal((await (await send([{track:two,media:audio,report:short}])).json()).added,1);
+  assert.deepEqual((await query()).tracks.find(t=>t.id===two).versions[0].mixReport,short);
+  await admin('night-settings',{paused:true});
+  assert.equal((await send([row])).status,423);
+});
 test('Bounded private analysis follows December bytes without touching the queue',async t=>{
   const {request,admin,audio,privateHash,jump}=await fixture(t);jump(-30);
   const send=(items,headers)=>request('night/analysis',{items},headers);
@@ -121,7 +162,7 @@ test('Only a fresh pair can move notes into review, and returning one keeps its 
   const {request,claim,admin,release}=await fixture(t);
   const mp3=spawnSync(require('ffmpeg-static'),['-loglevel','error','-f','lavfi','-i','sine=duration=12','-b:a','320k','-f','mp3','pipe:1']).stdout;
   const values=Object.fromEntries('low sub upper body top upperMid presence crest snap attack loFill loCrest sync repeat bar four spread mono lowSM'.split(' ').map(k=>[k,0]));
-  const report={score:81,parts:[35,20,12,14],values,refs:values,curve:Array(29).fill(0),shortForm:true,length:10,at:0,bpm:136,radius:6,count:42,cesco:12};
+  const report={score:81,parts:[35,20,12,14],values,refs:values,curve:Array(29).fill(0),shortForm:true,length:10,at:0,bpm:170,radius:6,count:42,cesco:12};
   const als=gzip('<Ableton Creator="Test"></Ableton>');
   const replies=[{id:'a',text:'First'},{id:'b',text:'Second'}];
   const send=(job,withSet=true,answers=replies)=>{
@@ -163,6 +204,12 @@ test('Only a fresh pair can move notes into review, and returning one keeps its 
   assert.equal((await (await compare(0)).json()).added,1);
   const annotated=(await (await request()).json()).tracks.find(t=>t.id===one);
   assert.equal(annotated.versions[0].masterPreview.mixReport.gainDb,-1.5);
+  const c={...comparison({length:10}),bpm:report.bpm};
+  const previewRow={track:one,media:hash(preview),comparison:c};
+  assert.equal((await (await request('night/analysis',{items:[previewRow]})).json()).added,1);
+  const updated=(await (await request()).json()).tracks.find(t=>t.id===one).versions[0];
+  assert.deepEqual(updated.masterPreview.mixReport,{...report,gainDb:-1.5,comparison:c});
+  assert.deepEqual(updated.mixReport,report);
   assert.equal(annotated.revision,linked.revision);
   assert.deepEqual(linked.notes,payload.track.notes);
   assert.equal(linked.revision,payload.track.revision);

@@ -212,10 +212,13 @@ const Deck=forwardRef(function Deck({track:t,busy,patch,update,onStep,playReques
                 <label><input type="checkbox" checked={match} onChange={()=>setMatch(!match)}/> Выровнять по LUFS</label>
                 {vb&&<button onClick={()=>fileInput.current.click()}>Референс с устройства</button>}
             </div>
-        </div>:<div className="s-silent"><FileMusic/><b>Рендера пока нет</b><span>{t.bars} тактов в основном фрагменте · {clock(t.span)}</span><button className="s-secondary" onClick={()=>setTab('versions')}>Добавить MP3</button></div>}
+        </div>:<div className="s-silent"><FileMusic/><b>Рендера пока нет</b>
+            {t.bars>0&&<span>{t.bars} тактов в основном фрагменте · {clock(t.span)}</span>}
+            <span>Для сравнения с референсами нужен рендер со звуком. Лучше взять дроп на 8–16 тактов или весь трек.</span>
+            <button className="s-secondary" onClick={()=>setTab('versions')}>Добавить MP3</button></div>}
         {current&&<MeterBar {...{audio,first,second,fail}} report={mix.mixReport||t.versions.find(v=>v.mixReport?.curve)?.mixReport}
             label={side+' · '+(current.isMaster?'Мастер':current.local?'Референс':'Микс')}/>}
-        {current&&<MixReport report={current.isMaster?mix.masterPreview.mixReport:mix.mixReport} original={current.isMaster?mix.mixReport:null}
+        {current&&!current.local&&<MixReport report={current.isMaster?mix.masterPreview.mixReport:mix.mixReport} original={current.isMaster?mix.mixReport:null}
             go={at=>{setLoop(null);jump(current,at,true);}}/>}
         <div className="s-status">
             <label>Решение<select aria-label="Решение" disabled={busy} value={t.status||'listen'} onChange={e=>patch({status:e.target.value})}>{Object.entries(statuses).map(([k,n])=><option value={k} key={k}>{n}</option>)}</select></label>

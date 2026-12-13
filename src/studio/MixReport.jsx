@@ -1,5 +1,6 @@
 import React from 'react';
 import {clock} from './studio';
+import ReferenceGuide from './ReferenceGuide';
 
 const sections=[['Баланс',40],['Атаки',25],['Динамика и моно',15],['Вариативность',20]];
 const bands=[['Низ · 30–120 Гц','low'],['Саб · 30–70 Гц','sub'],['Бас · 70–120 Гц','upper'],
@@ -20,10 +21,11 @@ function advice({values:v,refs:r,shortForm}){
     return out.length?out.slice(0,3):['Сильных расхождений по этим проверкам нет. Сравни хук, паузу перед дропом и возврат ударных на одинаковой громкости.'];
 }
 export default function MixReport({report:r,original,go}){
-    if(!r)return null;
-    if(r.short)return <div className="s-report-short">Короткий фрагмент · для оценки нужна более длинная фраза</div>;
-    return <details className="s-mix-report">
-        <summary><span>{original?'Разбор мастера':'Разбор микса'}</span> <strong>{r.score} / 100</strong></summary>
+    if(!r)return <div className="s-report-short">Для этой версии ещё нет измерений по референсам.</div>;
+    const guide=r.comparison&&<ReferenceGuide report={r} master={!!original} go={go}/>;
+    if(r.short)return guide||<div className="s-report-short">Короткий фрагмент · для оценки нужна более длинная фраза</div>;
+    return <>{guide}<details className="s-mix-report">
+        <summary><span>{original?'Разбор мастера':'Разбор микса'}{guide?' · общая оценка':''}</span> <strong>{r.score} / 100</strong></summary>
         <div className="s-eval">
             <div className="s-row"><button className="s-cue" onClick={()=>go(r.at)}>▶ {clock(r.at)} – {clock(r.at+r.length)}</button>
                 <small>{r.count} референсов · {r.cesco} из подборки Cesco · ±{r.radius} BPM</small></div>
@@ -37,12 +39,12 @@ export default function MixReport({report:r,original,go}){
             </div>}
             <div className="s-axes">{sections.map(([label,max],i)=><div key={label}>
                 <span>{label}</span><b>{r.parts[i]}/{max}</b><progress max={max} value={r.parts[i]}/></div>)}</div>
-            {advice(r).map(t=><p key={t}>{t}</p>)}
+            {guide?<p className="s-caption">Балл рассчитан по общей подборке. Выбор Cesco или DJ меняет сравнение выше. Здесь используются более широкие полосы частот.</p>:advice(r).map(t=><p key={t}>{t}</p>)}
             <table><thead><tr><th>Показатель</th><th>{original?'Мастер':'Микс'}</th><th>Ориентир</th></tr></thead><tbody>
                 {bands.filter(([,k])=>k!=='spread'||!r.shortForm).map(([title,k,u])=><tr key={k}><th>{title}</th>
                     <td>{num(r.values[k],u)}</td><td>{num(r.refs[k],u)}</td></tr>)}</tbody></table>
             <p className="s-caption">Полосы измерены относительно 250 Гц – 2 кГц. Повтор показывает сходство огибающих от −1 до 1. {r.shortForm?'Для короткого скетча развитие всей формы не оценивается. ':''}
             Баллы показывают близость к подборке по измеримым признакам. Они зависят от тональности и мастеринга, не предсказывают реакцию зала и не влияют на звёзды.</p>
         </div>
-    </details>;
+    </details></>;
 }
