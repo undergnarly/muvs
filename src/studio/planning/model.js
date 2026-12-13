@@ -23,7 +23,7 @@ export const contentUrl=(hash,scope)=>'/admin/studio/content?release='+(scope||'
 export const calendarUrl=(day,scope)=>'/admin/studio/calendar?release='+(scope||'all')+'&day='+day;
 export const refKey=o=>o&&o.kind+':'+o.id;
 export const sourceHash=o=>o.kind==='reel'?'review:'+o.id:refKey(o);
-const complete=t=>t.status==='ready'&&!(t.notes||[]).some(n=>!n.done);
+export const complete=t=>t.status==='ready'&&!(t.notes||[]).some(n=>!n.done);
 
 // A shared ID wins over names. Only infer a unique exact match, never a month,
 // genre, partial title or position. An explicit unlink suppresses inference.
@@ -67,6 +67,26 @@ export function workspace({db,plan,studio,media,masters}){
         const detail=total?ready+' / '+total+' готовы'+(notes?' · правок '+notes:'')+(masters?' · мастеров выбрано '+mastered:''):'Состав не выбран';
         return [c.id,{...c,tracks,pool,ready,total,notes,mastered,release,out,detail,ok:out||!!total&&ready===total}];
     }));
+    const cardsByTrack=new Map(),musicByCard=new Map();
+    for(const c of groups.values()){
+        if(!c.release)continue;
+        const assigned=(plan.trackLinks||[]).filter(x=>x.collection===c.id&&x.release===c.release.id);
+        const cards=objects.filter(o=>o.kind==='track'&&o.releaseId===c.release.id);
+        const matches=(t,o)=>[t.finalTitle,t.workingTitle,t.name].some(name=>name&&clean(name)===clean(o.title));
+        for(const t of c.tracks){
+            const saved=assigned.find(x=>x.track===t.id);
+            const options=saved?cards.filter(o=>o.id===saved.card):cards.filter(o=>matches(t,o)&&!assigned.some(x=>x.card===o.id));
+            if(options.length!==1||(!saved&&c.tracks.filter(x=>matches(x,options[0])).length!==1))continue;
+            cardsByTrack.set(t.id,options[0]);musicByCard.set(options[0].id,t);
+        }
+    }
+    function musicFor(o){
+        if(!o)return null;
+        const refs=o.kind==='reel'?objects.filter(i=>i.kind==='idea'&&i.reelId===o.id).map(i=>i.trackId):
+            o.kind==='track'?[o.id]:[o.trackId,...(o.trackIds||[]),...(o.ideaIds||[]).map(i=>byId.get(i)?.trackId)];
+        const ids=[...new Set(refs.filter(Boolean))];
+        return ids.length===1?musicByCard.get(ids[0]):null;
+    }
     const events=[];
     function add(row){if(isDay(row.day))events.push(row);}
     for(const c of groups.values()){
@@ -94,6 +114,7 @@ export function workspace({db,plan,studio,media,masters}){
         const o=findSource(e.source),t=db.tracks.find(t=>t.id===e.track),c=groups.get(e.collection),row=masterRows.get(t?.id);
         const ok=e.status==='auto'?!!auto(e,o,t,c):e.status==='done';
         const info=e.kind==='master'?(row?.winner?'Выбран мастер · '+row.winner:row?.active?'Тест идёт':'Победитель не выбран'):
+            e.kind==='shoot'&&o?.kind==='shoot'?({filmed:'Снято',ready:'План готов',preparing:'Подготовка'})[o.stage]:
             t?(complete(t)?'Трек готов':'Трек в работе')+' · '+(t.notes||[]).filter(n=>!n.done).length+' открытых правок':
             e.kind==='release'?c?.detail:o?.kind==='shoot'?({filmed:'Снято',ready:'План готов',preparing:'Подготовка'})[o.stage]:null;
         const href=o?contentUrl(sourceHash(o),e.collection):t?'/admin/studio'+(e.kind==='master'?'/mastering':'')+'#'+t.id:
@@ -118,5 +139,5 @@ export function workspace({db,plan,studio,media,masters}){
             detail:[p.platform,p.goal].filter(Boolean).join(' · '),href:contentUrl('analytics',scopes(o)[0]),ok:true});
     }
     events.sort((a,b)=>a.day.localeCompare(b.day)||(a.time||'').localeCompare(b.time||'')||a.title.localeCompare(b.title,'ru'));
-    return {db,plan,studio,media,objects,choices,links,linked,byId,parents,scopes,findSource,masterRows,groups,events};
+    return {db,plan,studio,media,objects,choices,links,linked,byId,parents,scopes,findSource,masterRows,groups,events,cardsByTrack,musicFor};
 }

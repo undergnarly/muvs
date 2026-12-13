@@ -64,6 +64,12 @@
 .p-cycles>section{padding:18px}
 .p-cycles .s-between{flex-wrap:wrap;font-weight:550;overflow-wrap:anywhere}
 .p-cycles .p-date{font-size:12px;font-weight:400;color:var(--lav)}
+.p-tracklist{font-size:12px;color:var(--sub);margin-top:11px}
+.p-tracklist summary{cursor:pointer;color:var(--ink)}
+.p-tracklist>div{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line)}
+.p-tracklist a{color:var(--lav);overflow-wrap:anywhere}
+.p-tracklist a:first-child{margin-right:auto;color:var(--ink);font-size:13px}
+.p-tracklist a:first-child svg{color:var(--flag);width:15px;height:15px}
 .p-line{background:#37393e;height:5px;border-radius:6px;margin:16px 0 8px;overflow:hidden}
 .p-line i{display:block;background:var(--pop);height:100%}
 .p-links{margin-top:12px;gap:18px;flex-wrap:wrap}

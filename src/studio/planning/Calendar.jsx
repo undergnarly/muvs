@@ -1,6 +1,7 @@
 import React,{useState} from 'react';
 import {ArrowUpRight, CalendarPlus, Check, ChevronLeft, ChevronRight, Circle, CircleCheck, Clock3, Dot, Pencil, Plus, SlidersHorizontal} from 'lucide-react';
-import {contentUrl,format,localDay,monthGrid,refKey,shiftMonth,sourceHash,trackName} from './model';
+import {complete,contentUrl,format,localDay,monthGrid,refKey,shiftMonth,sourceHash,trackName} from './model';
+import {statuses} from '../studio';
 
 const tone=e=>e.ok===null?'neutral':e.ok?'done':'pending';
 const when=d=>format(d,{day:'numeric',month:'long'});
@@ -93,6 +94,18 @@ export default function Calendar({model,collection,open,day,choose,save,activeTr
                                 <button className="p-date" onClick={()=>choose(c.start)}>{format(c.start)} – {format(c.end)}</button></div>
                             <div className="p-line"><i style={{width:(c.total?c.ready*100/c.total:0)+'%'}}/></div>
                             <small>{c.detail}</small>
+                            {!!c.pool.length&&<details className="p-tracklist"><summary>Готовность по трекам</summary>
+                                {c.pool.map(t=>{
+                                    const openNotes=(t.notes||[]).filter(n=>!n.done).length;
+                                    const winner=model.masterRows.get(t.id)?.winner;
+                                    return <div key={t.id}>
+                                        <a href={'/admin/studio#'+t.id} className={complete(t)?'done':'pending'}>
+                                            {complete(t)?<CircleCheck/>:<Circle/>}{trackName(t)}</a>
+                                        <small>{openNotes?'Открытых правок · '+openNotes:statuses[t.status||'listen']}</small>
+                                        <a href={'/admin/studio/mastering#'+t.id}>{winner?'Мастер · '+winner:'К мастерингу ↗'}</a>
+                                    </div>;
+                                })}
+                            </details>}
                             <div className="p-links">
                                 {planned?<button onClick={()=>{setFilter('all');choose(planned.day);}}>Релиз · {when(planned.day)}</button>:
                                     <button onClick={()=>open({kind:'release',title:c.name,collection:c.id,track:'',

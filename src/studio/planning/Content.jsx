@@ -1,6 +1,7 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {ArrowUpRight, CalendarPlus, CalendarDays, Link2, Upload} from 'lucide-react';
 import {calendarUrl,contentUrl,format,refKey,trackName} from './model';
+import {primary,source} from '../studio';
 import {mountContent} from './media';
 import './content.css';
 
@@ -16,11 +17,11 @@ export default function Content(props){
     useLayoutEffect(()=>{live.current=props;});
     const group=model.groups.get(collection?.id);
     const bound=group?.release;
-    const settings=useRef(null);
     useEffect(()=>{
         const group=()=>live.current.model.groups.get(live.current.collection?.id);
         const bridge={
             group,track:()=>live.current.activeTrack,
+            card:()=>live.current.model.cardsByTrack.get(live.current.activeTrack?.id),
             updateStudio:studio=>live.current.update({studio}),
             updateMedia:media=>live.current.update({media}),
             media:()=>live.current.model.media,
@@ -37,16 +38,28 @@ export default function Content(props){
         wait(true);fail('');
         try{
             await save({op:'link',collection:collection.id,release});
-            location.replace(contentUrl('studio',collection.id));
-            if(location.hash==='#studio')location.reload();
+            history.replaceState(null,'',contentUrl('studio',collection.id));
+            location.reload();
         }catch(err){fail(err.message);wait(false);}
     }
     function dateFor(o){
         const kind=eventKind[o.kind];
-        const ids=model.scopes(o);
-        open({title:o.title,kind,source:{kind:o.kind,id:o.id},collection:collection?.id||ids[0]||''});
+        const ids=model.scopes(o),t=model.musicFor(o)||activeTrack;
+        open({title:o.title,kind,source:{kind:o.kind,id:o.id},collection:t?.collection||ids[0]||collection?.id||'',track:t?.id||''});
+    }
+    async function bindTrack(event){
+        const card=event.target.value;
+        wait(true);fail('');
+        try{
+            await save({op:'trackLink',collection:group.id,release:bound.id,track:activeTrack.id,card});
+            history.replaceState(null,'',location.pathname+location.search);
+            location.reload();
+        }catch(err){fail(err.message);wait(false);}
     }
     const current=object&&eventKind[object.kind]?object:null;
+    const music=model.musicFor(current)||activeTrack;
+    const version=music&&primary(music);
+    const card=model.cardsByTrack.get(activeTrack?.id);
     const planned=current&&model.events.filter(e=>refKey(e.source)===refKey(current));
     const linked=model.objects.filter(o=>o.kind==='release');
     return <div className="c-shell">
@@ -58,7 +71,7 @@ export default function Content(props){
             <button className="s-lime" disabled={busy} onClick={()=>controller.current.upload()}><Upload/>Загрузить ролик</button>
         </div>
         {group&&<div className="c-linkbar">
-            <details ref={settings} open={!bound||undefined}>
+            <details open={!bound||undefined}>
                 <summary><Link2/>{bound?'Контент · '+bound.title:'Связать с карточкой контента'}</summary>
                 <label>Карточка для «{group.name}»
                     <select aria-label="Карточка контента" disabled={busy} onChange={bind} value={bound?.id||''}>
@@ -71,7 +84,16 @@ export default function Content(props){
             </details>
             <a href={contentUrl(view==='review'?'library':(active[view]||view),'all')}>Весь контент <ArrowUpRight/></a>
         </div>}
-        {activeTrack&&<div className="p-context">Трек · <a href={'/admin/studio#'+activeTrack.id}>{trackName(activeTrack)}<ArrowUpRight/></a></div>}
+        {music&&<div className="c-music">
+            <a href={'/admin/studio#'+music.id}>{trackName(music)}<ArrowUpRight/></a>
+            {version&&<audio key={version.media} aria-label="Рендер из релиза" controls preload="none" src={source(version)}/>}
+            <a href={'/admin/studio/mastering#'+music.id}>Мастеринг ↗</a>
+            {activeTrack&&bound&&<select aria-label="Связать трек с карточкой контента" value={card?.id||''} disabled={busy} onChange={bindTrack}>
+                <option value="">Связать трек с карточкой</option>
+                {model.objects.filter(o=>o.kind==='track'&&o.releaseId===bound.id).map(o=>
+                    <option key={o.id} disabled={!!model.musicFor(o)&&model.musicFor(o).id!==activeTrack.id} value={o.id}>{o.title}</option>)}
+            </select>}
+        </div>}
         {error&&<p role="alert" className="p-error">{error}</p>}
         {current&&<div className="c-schedule">
             <button className="s-chip" onClick={()=>dateFor(current)}><CalendarPlus/>{current.kind==='release'?'Запланировать релиз':'В календарь'}</button>

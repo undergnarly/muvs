@@ -30,7 +30,7 @@ function EventForm({draft,model,save,close}){
         if(busy||remove&&!window.confirm('Удалить только это событие из календаря? Трек и материалы сохранятся.'))return;
         wait(true);fail('');
         try{
-            await save({op:remove?'remove':e.id?'edit':'add',id:e.id,item:e});
+            await save({op:remove?'remove':e.id?'edit':'add',id:e.id,item:e,revision:e.revisionAtOpen});
             close(remove?null:e);
         }catch(err){fail(err.message);wait(false);}
     }
@@ -57,7 +57,9 @@ function EventForm({draft,model,save,close}){
                 <option key={t.id} value={t.id}>{trackName(t)}{!e.collection?' · '+model.groups.get(t.collection)?.name:''}</option>)}</select></label>
             <label>Карточка контента<select value={refKey(e.source)||''} onChange={ev=>{
                 const o=options.find(o=>refKey(o)===ev.target.value);
-                set({...e,source:o?{kind:o.kind,id:o.id}:null,collection:e.collection||model.scopes(o)[0]||''});
+                const t=model.musicFor(o);
+                set({...e,source:o?{kind:o.kind,id:o.id}:null,collection:e.collection||t?.collection||model.scopes(o)[0]||'',
+                    track:e.track||(!e.collection||t?.collection===e.collection?t?.id:'')||''});
             }}>
                 <option value="">Без привязки</option>
                 {e.source&&!source&&<option value={refKey(e.source)}>Карточка временно недоступна</option>}
@@ -113,14 +115,14 @@ export default function Planner({db,collection,section,lock}){
     const model=useMemo(()=>data?workspace({db,...data,plan:data.plan||{links:[],events:[]}}):null,[db,data]);
     async function save(change){
         if(data?.plan==null)throw Error('Не удалось загрузить план. Обнови страницу.');
-        const plan=await request('/planning','PATCH',{...change,revision:data.plan.revision});
+        const plan=await request('/planning','PATCH',{revision:data.plan.revision,...change});
         setData(prev=>({...prev,plan}));return plan;
     }
     function open(fields={}){
         if(!data.plan){reload(x=>x+1);return;}
         const t=activeTrack;
         edit({day,time:'',kind:t?'track':'task',collection:collection?.id||'',track:t?.id||'',source:null,
-            status:'auto',note:'',title:t?trackName(t):'',...fields});
+            status:'auto',note:'',title:t?trackName(t):'',...fields,revisionAtOpen:data.plan.revision});
     }
     const choose=value=>{
         setDay(value);const url=new URL(location.href);

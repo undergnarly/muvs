@@ -47,6 +47,14 @@ module.exports = function planning({root, library, check, atomic}) {
       check(!release || !old.links.some(l=>l.release===release && l.collection!==collection),
         'Эта карточка уже связана с другим релизом',409);
       next.links=[...old.links.filter(l=>l.collection!==collection),{collection,release}];
+    } else if(op==='trackLink'){
+      const {track,card}=req.body;
+      check(library().tracks.some(t=>t.id===track&&t.collection===collection),'Трек не найден');
+      check(validId(release)&&(card===''||validId(card)));
+      const entries=old.trackLinks||[];
+      check(!card||!entries.some(l=>l.release===release&&l.card===card&&l.track!==track),
+        'У карточки уже есть трек. Сначала отвяжи его.',409);
+      next.trackLinks=[...entries.filter(l=>l.release!==release||l.track!==track),{collection,track,release,card}];
     } else if(op==='add'){
       next.events=[...old.events,event(item,randomUUID())];
     } else {

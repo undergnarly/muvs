@@ -22,7 +22,9 @@ export async function renderStudio({api,main,openDialog,notify,legacy,root,bridg
   const releases=of('release').sort((a,b)=>(a.month||'9999').localeCompare(b.month||'9999')),tracks=of('track'),ideas=of('idea'),assets=data.assets;
   const binding=bridge.group(), chosen=byId(binding?.release?.id);
   const hash=location.hash.slice(1);
-  const [view,id,tab='']=((!hash||hash==='studio')&&chosen?'release:'+chosen.id+':ideas':hash).split(':');
+  const selectedTrack=bridge.card();
+  const fallback=selectedTrack?'track:'+selectedTrack.id+':ideas':chosen?'release:'+chosen.id+':ideas':'studio';
+  const [view,id,tab='']=(!hash||hash==='studio'?fallback:hash).split(':');
   const object=byId(id),release=object?.kind==='release'?object:byId(object?.releaseId)||chosen,track=object?.kind==='track'?object:null;
   bridge.current(object||chosen||null);
   const scoped=rows=>!binding?rows:rows.filter(o=>chosen&&(o.releaseId===chosen.id||
@@ -30,8 +32,7 @@ export async function renderStudio({api,main,openDialog,notify,legacy,root,bridg
   main.onclick=null;
   const scope={releaseId:release?.id??'',trackId:track?.id??''};
   const focus=bridge.track();
-  const similar=focus&&tracks.filter(t=>t.releaseId===release?.id&&[focus.workingTitle,focus.finalTitle,focus.name].includes(t.title));
-  if(!scope.trackId&&similar?.length===1)scope.trackId=similar[0].id;
+  if(!scope.trackId&&selectedTrack&&selectedTrack.releaseId===release?.id)scope.trackId=selectedTrack.id;
   const image=(o,field='assetId')=>{const a=assets.find(a=>a.id===o[field]&&a.type==='image');return a?`<img src="${esc(a.url)}" alt="${esc(o.title)}" loading="lazy">`:'';};
   const assetList=(o,type)=>assets.filter(a=>a.objectId===o.id&&(!type||a.type===type));
   const parentLink=o=>`<a class="back" href="#release:${o.releaseId}">${esc(byId(o.releaseId)?.title??'Релиз')}</a>`;
@@ -62,7 +63,7 @@ export async function renderStudio({api,main,openDialog,notify,legacy,root,bridg
       `<section class="studio-section"><div class="section-top"><h2>Мысли, которые хочется развить</h2><a href="#ideas">Все идеи ↗</a></div>${ideaRows(ideas.filter(i=>i.stage==='idea'||!i.stage).slice(0,4))}</section>`;
   }else if(view==='release'&&object?.kind==='release'){
     const r=object,rt=tracks.filter(t=>t.releaseId===r.id),ri=ideas.filter(i=>i.releaseId===r.id),active=tab||'tracks';
-    main.innerHTML=`<a class="back" href="#studio">Все релизы</a>`+heading(r.title,r.genres||r.concept,edit(r)+button(`data-context="${r.id}"`,'Контекст для чата'))+
+    main.innerHTML=(binding?'':'<a class="back" href="#studio">Все релизы</a>')+heading(r.title,r.genres||r.concept,edit(r)+button(`data-context="${r.id}"`,'Контекст для чата'))+
       `<div class="release-meta">${chip(month(r.month))}${chip(`${rt.length} из ~${r.targetTracks||10} треков`)}${drive(r)}</div>`+
       tabs([['Музыка',`#release:${r.id}:tracks`,'tracks'],['Концепция и образы',`#release:${r.id}:world`,'world'],['Идеи и ролики',`#release:${r.id}:ideas`,'ideas'],['Съёмки',`#release:${r.id}:shoots`,'shoots']],active);
     if(active==='tracks')main.innerHTML+=`<div class="section-top"><h2>Музыка релиза</h2>${add('track','Добавить трек')}</div>${trackRows(rt)}<div class="studio-section"><h2>Следующий шаг</h2>${prose(r.nextAction||'Выбрать трек и подготовить первый сценарий.')}</div>`;

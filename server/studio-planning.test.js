@@ -37,7 +37,11 @@ test('Private planning stores cross-app links, date, status and change history o
     assert.equal((await run({op:'link',revision:2,collection:'a',release:'release-7'})).status,200);
     assert.equal((await run({op:'link',revision:3,collection:'b',release:'release-7'})).status,409);
     assert.equal((await run({op:'remove',id,revision:3})).status,200);
+    const link={op:'trackLink',collection:'a',release:'release-7',track:'one',card:'ct',revision:4};
+    assert.equal((await run({...link,track:'two'})).status,400);
+    assert.equal((await run(link)).status,200);
     const plan=await (await run()).json();
+    assert.equal(plan.trackLinks[0].card,'ct');
     assert.deepEqual(plan.links,[{collection:'a',release:'release-7'}]);assert.deepEqual(plan.events,[]);
     assert.equal(JSON.parse(fs.readFileSync(path.join(root,'planning-history','3.json'))).events[0].id,id);
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root,'library.json'))),db);
@@ -66,6 +70,13 @@ test('Calendar dates stay in Bali calendar days and annotate real completion wit
     assert.equal(find('end-a').ok,true); assert.equal(find('m').ok,true);
     assert.equal(find('e').ok,false);assert.deepEqual(find('e').groups,['a']);
     assert.deepEqual(find('pub-pub1').groups,['a']);assert.equal(find('reel-v1').day,'2026-12-14');
+    plan.trackLinks=[{release:'r',collection:'a',card:'ct',track:'one'}];
+    const linked=make();
+    assert.equal(linked.musicFor(studio.objects[1]).id,'one');
+    assert.equal(linked.musicFor(linked.findSource({kind:'reel',id:'v1'})),null);
+    studio.objects.find(o=>o.id==='i1').trackId='ct';
+    assert.equal(linked.musicFor(linked.findSource({kind:'reel',id:'v1'})).id,'one');
+    assert.equal(linked.cardsByTrack.get('one').id,'ct');
     studio.objects[1].stage='filmed';assert.equal(find('e').ok,true);
     masters.rows[0].winner=null;assert.equal(find('m').ok,false);
     const changed=workspace({db:{...db,tracks:[{...db.tracks[0],notes:[{done:false}]}]},studio,media,plan,masters});

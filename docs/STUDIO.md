@@ -8,8 +8,18 @@ Entry point [/admin/studio](https://muvs.dev/admin/studio). The app uses the exi
 * Use a single API writer, as in the supplied production PM2 configuration. The application reads the catalog on demand and keeps a working copy in memory. Uploads hash the bytes, then save media before atomically replacing the catalog. Concurrent form changes return HTTP 409. Refresh before editing stale data.
 * A track can have multiple MP3 versions. A Live set on a track is an inventory snapshot. A set on a version is the specific file uploaded with that render or a snapshot deliberately confirmed by the owner. A close timestamp is only a hint. A Live set may need the original project samples and plug-ins.
 * Playable music uploads are MP3 only. Allow at most 70 MiB per file, 92 MiB total in the form. The backend uses the existing FFmpeg helper to calculate peaks and integrated loudness. Voice memos are separate attachments up to 16 MiB. Local reference files are decoded in the browser.
-* A menu entry links to the existing content application. No publishing or background production queue is enabled. The signed-in feedback export is `/api/studio/feedback`. Follow its version references when making changes. The export contains no session credential.
+* The signed-in feedback export is `/api/studio/feedback`. Follow its version references when making changes. The export contains no session credential.
 * Back up the catalog, media and sets together. Include them in the active backup job on the host as described in [Production operations](PRODUCTION-OPERATIONS.md). The release repository and the rolling metadata history are insufficient for disaster recovery. Restore into a private staging directory, verify digests and install only with the writer stopped.
+
+## Workspace
+
+The four private views share the header and release selector at `/admin/studio`, `/admin/studio/mastering`, `/admin/studio/content` and `/admin/studio/calendar`. A track hash takes precedence over a release in the listening and mastering views. The Content view keeps the original hash routes for each card, review and publication view.
+
+* The Content view uses the existing same-origin `/content/api` service and its administrator session. Existing links under `/content/` still work. The adapted editors and review tools use the same card revisions, file parts, drafts and history. Keep changes to their API contracts aligned with the standalone client. Studio does not automatically publish anything.
+* Explicit release and track links are saved alongside calendar entries. With no saved binding, only unique matching names are paired. An explicit unlink disables inference. A shoot can span releases. The all-releases view includes unbound material.
+* The planner reads the current library, mastering results, content cards, media and publications. Dates use local calendar days in UTC+8. The start and end of a work cycle stay distinct from a planned release. A month alone does not specify a publication date. Readiness uses the selection target, ready tracks and outstanding notes. Manual overrides apply to one scheduled event. Changing or removing one leaves music, shots, and publication records intact.
+* The private `/api/studio/planning` endpoint stores schedule and link changes in `DATA_DIR/studio/planning.json` using a single writer with revision checks and atomic replacement. Include this file, `studio/planning-history` and `studio/mastering` in backups. Original content objects and media remain under the Content service's separate backup routine.
+* Blind A/B tests add one point per win and compare tied leaders until a winner emerges. Uploaded masters and ongoing tests remain private, separate from the track revision and the night queue.
 
 ## December night worker
 
