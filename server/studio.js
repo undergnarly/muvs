@@ -177,10 +177,10 @@ module.exports = function studio({ dataDir, requireAdmin, nightOptions }) {
   // bound to this exact private payload. Grants no general read or write access.
   router.post('/cycle-import', (req,res) => {
     const auth=req.get('Authorization')||'';
-    check(req.secure && Date.now()<Date.parse('2026-12-14T01:00:00Z') &&
+    check(req.secure && Date.now()<Date.parse('2026-12-14T12:00:00Z') &&
       /^Bearer [A-Za-z0-9+/]{43}=$/.test(auth) && req.is('application/json') &&
       crypto.timingSafeEqual(crypto.createHash('sha256').update(auth+'\n'+JSON.stringify(req.body)).digest(),
-        Buffer.from('500c9cc05818d047e65ec20da2196ed6e5ac368eba74df7eec2806d2f467ab44','hex')),'Недоступно',403);
+        Buffer.from('4ad1f2dc283b3c99636e4a3698a600269fee749796b1d740731107ee348a31d3','hex')),'Недоступно',403);
     const {updates,months}=req.body;
     const old=library();
     const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
