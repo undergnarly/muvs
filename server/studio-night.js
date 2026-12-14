@@ -8,6 +8,13 @@ const scope = t => t.collection === 'dec-26';
 const pending = n => !n.done && !n.review && !n.question && !n.deferred;
 const eligible = t => scope(t) && t.status !== 'shelve';
 const hour = 3600000;
+// A single additionally authenticated receipt window for this worker. The
+// ordinary schedule and the administrator's pause always remain independent.
+const extraShift = {
+  from:Date.parse('2026-12-14T12:52:00+08:00'),
+  stop:Date.parse('2026-12-14T22:00:00+08:00'),
+  verifier:'8577b3abb4c9246c837a36e40d5bbc44c2447e3a53c2dc76d2e8fb249f8c59dc',
+};
 function slot(ms) {
   const local = new Date(ms+8*hour);
   const h = local.getUTCHours();
@@ -34,10 +41,18 @@ module.exports = function night({library,commit,getTrack,change,receive,handleFi
   const router=express.Router();
   const enabled=()=>!library().nightPaused;
   const tracks=()=>library().tracks.filter(scope);
-  const windowCheck=()=>{
+  const requestSlot=(req,ms)=>{
+    const proof=req.get('X-Muvs-Shift');
+    if(proof===undefined)return slot(ms);
+    const {from,stop}=extraShift;
+    const open=ms>=from&&ms<stop&&/^[a-f0-9]{64}$/.test(proof)&&
+      crypto.timingSafeEqual(digest(proof),Buffer.from(options.shiftVerifier??extraShift.verifier,'hex'));
+    return {open,stop};
+  };
+  const windowCheck=req=>{
     const ms=clock();
     check(enabled(),'Ночная смена приостановлена',423);
-    check(slot(ms).open,'Вне ночной смены',423);
+    check(requestSlot(req,ms).open,'Вне ночной смены',423);
   };
   router.use((req,res,next)=>{
     const token=req.get('Authorization')||'';
@@ -191,11 +206,11 @@ module.exports = function night({library,commit,getTrack,change,receive,handleFi
     res.json({track,source,media:preview.media,duration:preview.duration});
   }));
   router.use((req,res,next)=>{
-    if(req.method!=='GET'&&req.method!=='HEAD'&&req.path!=='/plan')windowCheck();
+    if(req.method!=='GET'&&req.method!=='HEAD'&&req.path!=='/plan')windowCheck(req);
     next();
   });
   router.get('/queue',(req,res)=>{
-    const ms=clock(), rows=tracks(),{open,stop}=slot(ms);
+    const ms=clock(), rows=tracks(),{open,stop}=requestSlot(req,ms);
     const versions=rows.flatMap(t=>t.versions.filter(v=>v.media));
     const previews=versions.flatMap(v=>v.masterPreview?[v.masterPreview]:[]);
     const measured=arr=>arr.filter(v=>v.mixReport?.comparison).length;
@@ -250,7 +265,7 @@ module.exports = function night({library,commit,getTrack,change,receive,handleFi
     next();
   });
   router.post('/tracks/:track/claim',(req,res)=>change(req,res,t=>{
-    const ms=clock(),list=tracks(),{stop}=slot(ms);
+    const ms=clock(),list=tracks(),{stop}=requestSlot(req,ms);
     const ids=req.body?.notes;
     check(eligible(t)&&!list.some(row=>active(row,ms)),'Сет отложен или уже есть активная задача',409);
     check(stop-ms>10*60000,'Смена заканчивается',423);
@@ -261,20 +276,20 @@ module.exports = function night({library,commit,getTrack,change,receive,handleFi
     check(ids.every((id,i)=>ordered[i]?.track===t.id&&ordered[i]?.n.id===id),'Сначала треки с высокой оценкой, затем более ранние правки',409);
     t.night={id:crypto.randomUUID(),started:ms,until:Math.min(stop,ms+55*60000),notes:ids,revision:(t.revision||0)+1};
   }));
-  function owns(t,id) {
-    windowCheck();
+  function owns(t,id,req) {
+    windowCheck(req);
     check(active(t,clock())&&t.night.id===id,'Задача больше не закреплена',409);
   }
-  function fresh(t,id) {
-    owns(t,id);
+  function fresh(t,id,req) {
+    owns(t,id,req);
     check(eligible(t)&&t.revision===t.night.revision&&t.night.notes.every(key=>t.notes.some(n=>n.id===key&&pending(n))),
       'Проект изменился. Обнови очередь',409);
   }
   router.post('/tracks/:track/release',(req,res)=>change(req,res,t=>{
     const {job,question}=req.body||{};
-    owns(t,job);
+    owns(t,job,req);
     if(question) {
-      fresh(t,job);
+      fresh(t,job,req);
       check(typeof question==='string'&&question.trim()&&question.length<=500,'Укажи короткий вопрос');
       t.notes=t.notes.map(n=>t.night.notes.includes(n.id)?{...n,question:question.trim()}:n);
     }
@@ -307,13 +322,13 @@ module.exports = function night({library,commit,getTrack,change,receive,handleFi
     t.notes=t.notes.map(n=>ids.includes(n.id)?{...n,review:v.id}:n);
   }
   router.post('/tracks/:track/deliver',(req,res,next)=>{
-    fresh(getTrack(req.params.track),req.get('X-Muvs-Job'));
+    fresh(getTrack(req.params.track),req.get('X-Muvs-Job'),req);
     next();
   },receive('audio',70),handleFile(async(req,res)=>{
     const job=req.get('X-Muvs-Job');
     check(req.files?.set?.[0]&&req.body?.changes?.trim(),'Нужны проект и описание');
     await uploadVersion(req,res,(t,v)=>{
-      fresh(t,job);
+      fresh(t,job,req);
       forReview(t,v,req.body,t.night.notes);
       delete t.night;
     });

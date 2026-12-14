@@ -12,7 +12,7 @@ const hash=x=>crypto.createHash('sha256').update(x).digest('hex');
 const dec='dec-26';
 const one='d36',two='d37';
 const note=(id,index)=>({id,text:'Music',date:new Date(1e12+index).toISOString(),done:false,version:'old'});
-async function fixture(t){
+async function fixture(t,shiftVerifier){
   const dataDir=fs.mkdtempSync(path.join(os.tmpdir(),'night-test-'));
   const root=path.join(dataDir,'studio');
   const audio=hash('abc'),privateHash=hash('vault');
@@ -28,7 +28,7 @@ async function fixture(t){
   const token=crypto.randomBytes(48).toString('base64');
   let ms=Date.parse('2026-12-13T14:00:00Z');
   const app=express();app.set('trust proxy','loopback');app.use(express.json());
-  app.use('/api/studio',create({dataDir,nightOptions:{clock:()=>ms,verifier:hash(token)},
+  app.use('/api/studio',create({dataDir,nightOptions:{clock:()=>ms,verifier:hash(token),shiftVerifier},
     requireAdmin:(req,res,next)=>req.get('Cookie')==='admin=yes'?next():res.sendStatus(401)}));
   const srv=app.listen(0,'127.0.0.1');
   await new Promise(ok=>srv.once('listening',ok));
@@ -43,6 +43,56 @@ async function fixture(t){
   t.after(()=>{srv.close();srv.closeAllConnections();fs.rmSync(dataDir,{recursive:true,force:true});});
   return {audio,privateHash,request,admin,jump,claim,release};
 }
+test('One approved session can deliver privately before the normal window, retaining all other checks',async t=>{
+  const proof=crypto.randomBytes(32).toString('hex');
+  const {request,claim,jump,admin}=await fixture(t,hash(proof));
+  const hdr={'X-Muvs-Shift':proof};
+  const queue=async h=>await (await request('night/queue',undefined,h)).json();
+  const begin=(headers=hdr,track=one,revision=0)=>request('night/tracks/'+track+'/claim',{notes:['a'],revision},headers);
+  jump(891); // 12:51 SGT
+  assert.equal((await begin()).status,423);
+  jump(1);
+  assert.equal((await queue()).open,false);
+  assert.equal((await claim(one,['a'])).status,423);
+  assert.equal((await begin({...hdr,authorization:''})).status,401);
+  assert.equal((await begin({'X-Muvs-Shift':'f'.repeat(64)})).status,423);
+  assert.equal((await begin(hdr,'s')).status,404);
+  assert.equal((await begin(hdr,two)).status,409);
+  const q=await queue(hdr);
+  assert.equal(q.open,true);
+  assert.equal(q.stop,Date.parse('2026-12-14T14:00:00Z'));
+  let job=(await (await begin()).json()).track.night.id;
+  assert.equal((await begin()).status,409);
+  const post=async headers=>{
+    const mp3=spawnSync(require('ffmpeg-static'),['-loglevel','error','-f','lavfi','-i','sine=duration=10','-b:a','320k','-f','mp3','pipe:1']).stdout;
+    const als=gzip('<Ableton Creator="Test"></Ableton>');
+    const form=new FormData();
+    form.set('audio',new Blob([mp3]),'check.mp3');form.set('set',new Blob([als]),'check.als');
+    form.set('changes','test');form.set('mp3Hash',hash(mp3));form.set('alsHash',hash(als));
+    return request('night/tracks/'+one+'/deliver',form,{'X-Muvs-Job':job,...headers});
+  };
+  assert.equal((await post({})).status,423);
+  await admin('night-settings',{paused:true});
+  assert.equal((await post(hdr)).status,423);
+  await admin('night-settings',{paused:false});
+  assert.equal((await post(hdr)).status,409);
+  job=(await (await begin(hdr,one,2)).json()).track.night.id;
+  const res=await post(hdr);
+  assert.equal(res.status,200);
+  const track=(await res.json()).track;
+  assert.equal(track.notes.find(n=>n.id==='a').review,track.versions[0].id);
+  assert.equal((await post(hdr)).status,409);
+  jump(547);
+  assert.equal((await queue(hdr)).open,true);
+  assert.equal((await begin()).status,423);
+  jump(1); // 22:00 SGT
+  assert.equal((await queue(hdr)).open,false);
+  assert.equal((await begin()).status,423);
+  assert.equal((await queue()).open,true);
+  jump(15*60);
+  assert.equal((await queue(hdr)).open,false);
+  assert.equal((await queue()).open,false);
+});
 function comparison({length=28,at=0,short=false}={}){
   const low='sub bass lo body warm peak on sideMid sideTop'.split(' ');
   const keys=short?low:low.concat('upperMid presence top snap crest mono lowSM bar four spread'.split(' '));
