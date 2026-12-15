@@ -11,9 +11,9 @@ const hour = 3600000;
 // A single additionally authenticated receipt window for this worker. The
 // ordinary schedule and the administrator's pause always remain independent.
 const extraShift = {
-  from:Date.parse('2026-12-14T12:52:00+08:00'),
-  stop:Date.parse('2026-12-14T22:00:00+08:00'),
-  verifier:'8577b3abb4c9246c837a36e40d5bbc44c2447e3a53c2dc76d2e8fb249f8c59dc',
+  from:Date.parse('2026-12-15T15:35:00+08:00'),
+  stop:Date.parse('2026-12-15T22:00:00+08:00'),
+  verifier:'4e2e265c3a1e0d2102cd5c26bc55cf5b8cd71d1885cb0fd659a54e9b4a85512c',
 };
 function slot(ms) {
   const local = new Date(ms+8*hour);
