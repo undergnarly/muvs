@@ -52,7 +52,10 @@ test('One approved session can deliver privately before the normal window, retai
   jump(892); // The previous day's exception is closed.
   assert.equal((await queue(hdr)).open,false);
   assert.equal((await begin()).status,423);
-  jump(1602); // 15 December, 15:34 SGT
+  jump(1603); // 15 December, 15:35 SGT. Yesterday's slot is closed too.
+  assert.equal((await queue(hdr)).open,false);
+  assert.equal((await begin()).status,423);
+  jump(1314); // 16 December, 13:29 SGT
   assert.equal((await begin()).status,423);
   jump(1);
   assert.equal((await queue()).open,false);
@@ -63,7 +66,7 @@ test('One approved session can deliver privately before the normal window, retai
   assert.equal((await begin(hdr,two)).status,409);
   const q=await queue(hdr);
   assert.equal(q.open,true);
-  assert.equal(q.stop,Date.parse('2026-12-15T14:00:00Z'));
+  assert.equal(q.stop,Date.parse('2026-12-16T14:00:00Z'));
   let job=(await (await begin()).json()).track.night.id;
   assert.equal((await begin()).status,409);
   const post=async headers=>{
@@ -85,7 +88,7 @@ test('One approved session can deliver privately before the normal window, retai
   const track=(await res.json()).track;
   assert.equal(track.notes.find(n=>n.id==='a').review,track.versions[0].id);
   assert.equal((await post(hdr)).status,409);
-  jump(384);
+  jump(509); // 21:59 SGT
   assert.equal((await queue(hdr)).open,true);
   assert.equal((await begin()).status,423);
   jump(1); // 22:00 SGT
