@@ -10,7 +10,8 @@ import './monitor.css';
 import './workspace.css';
 const Mastering=React.lazy(()=>import('./mastering/Mastering.jsx'));
 const Planner=React.lazy(()=>import('./planning/Planner.jsx'));
-const pages=[['','Релизы',Headphones],['mastering','Мастеринг',AudioLines],['content','Контент',Clapperboard],['calendar','Календарь',CalendarDays]];
+const PadTake=React.lazy(()=>import('./PadTake.jsx'));
+const pages=[['','Релизы',Headphones],['mastering','Мастеринг',AudioLines],['padtake','Pad Take',Layers],['content','Контент',Clapperboard],['calendar','Календарь',CalendarDays]];
 const section=location.pathname.replace(/\/$/,'').toLowerCase().split('/')[3]||'';
 const initial=new URLSearchParams(location.search);
 const planning=section==='content'||section==='calendar';
@@ -212,7 +213,7 @@ export default function Studio() {
         <header className="s-header s-unified"><a href={route('',scope)} aria-label="Релизы MUVS Studio"><Brand/></a>
             <nav aria-label="Студия">{pages.map(([key,label,Icon])=>
                 <a key={key} className={section===key?'s-current':''} aria-current={section===key?'page':undefined}
-                    href={route(key,scope)+(!section&&key==='mastering'&&open&&track?'#'+track.id:'')}>
+                    href={route(key,scope)+(!section&&['mastering','padtake'].includes(key)&&open&&track?'#'+track.id:'')}>
                     {React.createElement(Icon)}{label}</a>)}</nav>
             <div className="s-row"><a href="/admin" className="s-desktop s-quiet">Админка</a>
                 <button className={'s-icon s-note-link'+(page==='notes'?' lit':'')} aria-label="Правки" title="Правки" disabled={switchLocked} onClick={()=>{
@@ -236,7 +237,8 @@ export default function Studio() {
             <button className="s-create" disabled={switchLocked} onClick={()=>setCreate('section')}><CirclePlus/>Раздел</button>
         </section>
         {section?<React.Suspense fallback={<p className="s-empty">Загружаю раздел…</p>}>
-            {section==='mastering'?<Mastering key={scope} db={db} collection={collection} lock={lock}/>:
+            {section==='padtake'?<PadTake key={scope} db={db} collection={collection} lock={lock}/>:
+                section==='mastering'?<Mastering key={scope} db={db} collection={collection} lock={lock}/>:
                 <Planner key={scope} db={db} collection={collection} section={section} lock={lock}/>}
         </React.Suspense>:collection?<main className="s-grid">
             <section className="s-library">
