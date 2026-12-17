@@ -173,6 +173,7 @@ module.exports = function studio({ dataDir, requireAdmin, nightOptions }) {
   }
   router.use('/night', require('./studio-night')({library,commit,getTrack,change,receive,handleFile,
     uploadVersion,check,media,sets,analyzePreview,store,options:nightOptions}));
+  router.use('/padtake', require('./studio-padtake')({root, library, getTrack, check, checksum, atomic, requireAdmin}));
   router.use(requireAdmin);
   router.use((req, res, next) => {
     if (!["GET","HEAD"].includes(req.method)) check(req.get("X-Muvs-Studio") === "1", "Недопустимый запрос", 403);
