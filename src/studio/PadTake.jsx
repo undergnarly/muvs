@@ -6,7 +6,8 @@ import './pad-take.css';
 const api='/padtake';
 const url='/api/studio'+api;
 const name=t=>t.finalTitle||t.workingTitle||t.name;
-const mib=bytes=>(bytes/1048576).toLocaleString('ru-RU',{maximumFractionDigits:1})+' МиБ';
+const fileSize=bytes=>bytes<1048576?Math.ceil(bytes/1024)+' КиБ':
+    (bytes/1048576).toLocaleString('ru-RU',{maximumFractionDigits:1})+' МиБ';
 
 async function send(file,track,version,progress) {
     const path=api+'/uploads/'+crypto.randomUUID();
@@ -163,7 +164,7 @@ export default function PadTake({db,collection,lock}) {
                     const v=track.versions.find(v=>v.id===p.version);
                     return <section key={p.id} className="pt-project">
                         <div className="s-between"><h3>{p.name}</h3>
-                            <a className="s-chip" href={url+'/projects/'+p.id+'/archive'}><Download/> {mib(p.files.archive)}</a></div>
+                            <a className="s-chip" href={url+'/projects/'+p.id+'/archive'}><Download/> {fileSize(p.files.archive)}</a></div>
                         <p>{stamp(p.created)} {v&&' · '+versionName(track,v)} · {p.bpm} BPM · Пэды {p.pads}/8 {p.backing&&' · Фон'} {p.reference&&' · MIDI'}</p>
                         {takes.length?takes.map(t=><Take key={t.id} take={t}/>):<small className="s-row"><Check/> Доступен в приложении. Дублей пока нет.</small>}
                     </section>;

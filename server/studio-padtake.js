@@ -12,7 +12,11 @@ const mkdir = dir => fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
 const size = file => fs.statSync(file, { throwIfNoEntry: false })?.size || 0;
 const now = () => new Date().toISOString();
 const title = t => t.finalTitle || t.workingTitle || t.name;
-const safeName = name => name.replace(/[\x00-\x1f\\/:*?"<>|]/g, "_").slice(0, 110);
+const safeName = name => {
+  const ext = path.extname(name);
+  const stem = name.slice(0, -ext.length).replace(/[\x00-\x1f\\/:*?"<>|]/g, "_");
+  return Array.from(stem).slice(0, 100).join("") + ext;
+};
 
 module.exports = function padTake({ root, library, getTrack, check, checksum, atomic, requireAdmin }) {
   const api = express.Router();

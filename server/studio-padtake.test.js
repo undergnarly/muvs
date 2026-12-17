@@ -114,3 +114,21 @@ test('Phone resumes from server offset and commits the pair once, with timing, t
   assert.deepEqual(Buffer.from(await (await call('owner',take+'/wav')).arrayBuffer()),wav);
   assert.deepEqual(Buffer.from(await (await call('owner',take+'/midi')).arrayBuffer()),midi);
 });
+test('A corrupt chunk is reset, revocation blocks continuation and long filenames keep the archive extension',async t=>{
+  const {call,agent,phone,key}=await fixture(t);
+  const bytes=await zip({name:'Long name '.repeat(11)});
+  const id=randomUUID(),route='/uploads/'+id;
+  const meta={track:'track1',files:{archive:bytes.length},hashes:{archive:digest(bytes)}};
+  assert.equal((await call(agent,route,'POST',meta)).status,200);
+  assert.equal((await call(phone,route+'/archive/0','PUT',bytes)).status,403);
+  assert.equal((await call(agent,route+'/archive/0','PUT',Buffer.alloc(bytes.length))).status,200);
+  assert.equal((await call(agent,route+'/finish','POST')).status,409);
+  assert.equal((await (await call(agent,route,'POST',meta)).json()).offsets.archive,0);
+  const newKey=await key('agent');
+  assert.equal((await call(agent,route+'/archive/0','PUT',bytes)).status,401);
+  assert.equal((await call(newKey,route+'/archive/0','PUT',bytes)).status,200);
+  assert.equal((await call(newKey,route+'/finish','POST')).status,200);
+  const file=await call(phone,'/projects/'+id+'/archive');
+  assert.match(file.headers.get('content-disposition'),/\.padtake/);
+  assert.equal(digest(Buffer.from(await file.arrayBuffer())),digest(bytes));
+});

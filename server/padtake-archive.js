@@ -16,7 +16,8 @@ module.exports = async function inspect(file) {
     for await (const entry of zip.eachEntry()) {
       const name = entry.fileName;
       if (name.endsWith("/")) continue;
-      valid(!files.has(name) && files.size < 128 && !name.split("/").some(x => !x || x === "." || x === ".."));
+      valid(name.length <= 260 && !/[:\x00-\x1f\x7f-\x9f]/.test(name) && !files.has(name) && files.size < 128 &&
+        !name.split("/").some(x => !x || x === "." || x === ".."));
       valid(!entry.isEncrypted() && [0, 8].includes(entry.compressionMethod));
       total += entry.uncompressedSize;
       valid(total <= 760 * MiB && entry.uncompressedSize <= 600 * MiB);
