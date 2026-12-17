@@ -1,5 +1,7 @@
 # State
 
+2026-12-17 · 09-01 and 09-02. Private Pad Take uploads, revocable device keys, project snapshots and recordings integrated into Studio. An isolated Android 8 and Chrome test passed through recording, server outage, app restart, retry, rename and playback. The Studio, public document and Dubplates checks passed 43/43. Production rollout and verification of the installed backup script remain separate operations.
+
 2026-11-29 08-10: Reels Studio adds a silent «До дропа» video template:
 4/4 bars at editable BPM, selectable or uploaded fonts, and an optional
 smooth clockwise ring. Shared preview/export leave no zero card. See 08-10-SUMMARY.

@@ -1,5 +1,10 @@
 # Roadmap
 
+## Phase 09 — Pad Take
+
+- [x] 09-01 · Private transfer API, immutable archive and take storage, device roles and resumable uploads.
+- [x] 09-02 · Studio workspace for device setup, per-render archive uploads, timing review and downloads.
+
 ## Phase 08 — EP launch preparation (2026-11-29)
 
 - [x] Optional first/pinned release homepage with native admin confirmed save, root-only no-store302, initial-entry client fallback and menu escape.
