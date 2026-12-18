@@ -11,6 +11,16 @@ Entry point [/admin/studio](https://muvs.dev/admin/studio). The app uses the exi
 * The signed-in feedback export is `/api/studio/feedback`. Follow its version references when making changes. The export contains no session credential.
 * Back up the catalog, media and sets together. Include them in the active backup job on the host as described in [Production operations](PRODUCTION-OPERATIONS.md). The release repository and the rolling metadata history are insufficient for disaster recovery. Restore into a private staging directory, verify digests and install only with the writer stopped.
 
+## DJ mixes
+
+[DJ mixes](/admin/studio/dj) opens the private editor. Each position holds a working track and alternatives. Listening never changes the pick. Confirmation protects that recording until a separate unlock. Drag the handle, use the arrow keys on it, or use the arrow buttons in the inspector. Dropping a library result on a position adds an alternative. Dropping on the end zone appends a position.
+
+Timing assumes four beats per bar at the mix tempo. A zero bar count uses the full track adjusted to that tempo when the original BPM is known. Cue points are listening shortcuts. Energy, BPM and key are supplied metadata. Unknown keys and uncertain keys are excluded from key matching.
+
+The admin-only router writes per-mix revisioned JSON with one previous copy under `DATA_DIR/studio/dj/data/mixes`. DJ uploads live in `dj/data/media` with digest names and analysis metadata. Existing Studio renders are referenced in place. Include `studio/dj/data` and the Studio catalog/media in the installed backup job. Exclude the sibling incoming directory. Conflicting edits return 409 and the editor can save a separate copy.
+
+The TXT export uses the current working order. JSON stores the complete decisions and audio references for the same library. The optional binary import package uses a four-byte little-endian JSON byte length, UTF-8 manifest with format `muvsdj-1`, `mix` and ordered `audio` entries (SHA-256 `hash` and integer `bytes`), followed by their audio payloads. The browser sends individual recordings over the authenticated API and can reuse existing hashes on retry. Keep exports and packages private.
+
 ## Workspace
 
 The private views share the header and release selector at `/admin/studio`, `/admin/studio/mastering`, `/admin/studio/padtake`, `/admin/studio/content` and `/admin/studio/calendar`. A track hash takes precedence over a release in the listening, Pad Take and mastering views. The Content view keeps the original hash routes for each card, review and publication view.

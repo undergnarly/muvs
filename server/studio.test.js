@@ -32,6 +32,70 @@ async function fixture(t) {
   t.after(()=>{server.close();server.closeAllConnections();fs.rmSync(dir,{recursive:true,force:true});});
   return {call,media,project,root};
 }
+test('DJ mixes keep a confirmed track across reorder, unlock separately, isolate conflicting edits',async t=>{
+  const {call,media,root}=await fixture(t);
+  const name='test-set',api='/dj/'+name;
+  const choice={id:'a',artist:'Guest',title:'One',bpm:140,energy:3,seek:0,key:'10m',note:'',
+    duration:123,source:'studio',media,url:'https://example.org/audio',reference:''};
+  const alt={...choice,id:'b',title:'Two',source:'',media:''};
+  const first={id:'s1',pick:'a',choices:[choice,alt],bars:64,locked:true,note:'',mood:''};
+  const last={...first,id:'s2',pick:'b',locked:false,bars:0};
+  const start={id:name,name:'Set',revision:0,bpm:140,target:50,collection:'test',slots:[first,last]};
+  const put=(mix,unlock)=>call(api,'PUT',{mix,unlock});
+  const before=fs.readFileSync(path.join(root,'library.json'),'utf8');
+  for(const sub of ['/dj','/dj/media/'+media]){
+    const res=await call(sub,'GET',undefined,{cookie:''});
+    assert.equal(res.status,401);
+    assert.match(res.headers.get('cache-control'),/no-store/);
+  }
+  assert.equal((await call(api,'PUT',{mix:start},{'x-muvs-studio':''})).status,403);
+  assert.equal((await call(api,'PUT',{mix:start},{'sec-fetch-site':'cross-site'})).status,403);
+  const saved=await (await put(start)).json();
+  assert.equal(saved.revision,1);
+  assert.equal((await put(start)).status,409);
+  for(const slots of [[last],[{...first,pick:'b'}],[{...first,locked:false}],
+    [{...first,choices:[{...choice,title:'Swap'}]}]]){
+    assert.equal((await put({...saved,slots})).status,409);
+  }
+  const moved=await (await put({...saved,slots:[last,first]})).json();
+  assert.deepEqual(moved.slots,[last,first]);
+  assert.equal((await put({...moved,slots:[{...first,locked:false,pick:'b'}]},'s1')).status,409);
+  const free=await (await put({...moved,slots:[last,{...first,locked:false}]},'s1')).json();
+  assert.equal(free.revision,3);
+  const chosen=await (await put({...free,slots:[last,{...first,pick:'b'}]})).json();
+  assert.equal(chosen.slots[1].pick,'b');
+  const result=await (await call('/dj')).json();
+  assert.deepEqual(result.mixes,[chosen]);
+  assert.equal(fs.readFileSync(path.join(root,'library.json'),'utf8'),before);
+  for(const c of [{url:'javascript:alert(1)'},{source:'dj'},{media:'../outside'},{energy:8}]){
+    assert.equal((await put({...chosen,slots:[{...first,choices:[{...choice,...c}]}]})).status,400);
+  }
+  assert.equal((await put({...chosen,slots:[last,last]})).status,400);
+});
+test('DJ audio is private, hashed, deduplicated and seekable',async t=>{
+  const {call}=await fixture(t);
+  const upload=bytes=>{
+    const body=new FormData();
+    body.append('audio',new Blob([bytes]),'clip.wav');
+    return call('/dj/media','POST',body);
+  };
+  assert.equal((await upload(Buffer.from('not audio'))).status,415);
+  const wav=Buffer.alloc(44+16000);
+  wav.write('RIFF');wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);
+  wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(8000,24);
+  wav.writeUInt32LE(16000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);
+  wav.write('data',36);wav.writeUInt32LE(16000,40);
+  const clip=await (await upload(wav)).json();
+  assert.equal(clip.duration,1);
+  assert.equal(clip.media,crypto.createHash('sha256').update(wav).digest('hex'));
+  assert.deepEqual(await (await upload(wav)).json(),clip);
+  assert.equal((await (await call('/dj')).json()).assets.length,1);
+  const url='/dj/media/'+clip.media;
+  assert.equal((await call(url,'GET',undefined,{cookie:''})).status,401);
+  const partial=await call(url,'GET',undefined,{range:'bytes=0-3'});
+  assert.equal(partial.status,206);
+  assert.equal(await partial.text(),'RIFF');
+});
 test('Private library, notes export, byte ranges and Live snapshots require the site administrator',async t=>{
   const {call,media,project}=await fixture(t);
   for(const suffix of ['','/revision','/feedback','/media/'+media,'/sets/'+project]){

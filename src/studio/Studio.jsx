@@ -1,5 +1,5 @@
 import React, {useEffect,useRef,useState} from 'react';
-import {AudioLines, Bookmark, CalendarDays, ChevronRight, CirclePlus, Clapperboard, Download, Headphones, Layers, ListChecks, ListFilter, LockKeyhole, LogOut, MessageSquare, Music2, Pause, Play, Plus, RefreshCw, Search, X} from 'lucide-react';
+import {AudioLines, Bookmark, CalendarDays, ChevronRight, CirclePlus, Clapperboard, Download, Headphones, Layers, ListChecks, ListFilter, ListMusic, LockKeyhole, LogOut, MessageSquare, Music2, Pause, Play, Plus, RefreshCw, Search, X} from 'lucide-react';
 import {request,pad,clock,primary,openNotes,statuses} from './studio';
 import Deck from './Deck';
 import Night from './Night';
@@ -11,7 +11,8 @@ import './workspace.css';
 const Mastering=React.lazy(()=>import('./mastering/Mastering.jsx'));
 const Planner=React.lazy(()=>import('./planning/Planner.jsx'));
 const PadTake=React.lazy(()=>import('./PadTake.jsx'));
-const pages=[['','Релизы',Headphones],['mastering','Мастеринг',AudioLines],['padtake','Pad Take',Layers],['content','Контент',Clapperboard],['calendar','Календарь',CalendarDays]];
+const DJMixes=React.lazy(()=>import('./dj/DJMixes.jsx'));
+const pages=[['','Релизы',Headphones],['dj','DJ-миксы',ListMusic],['mastering','Мастеринг',AudioLines],['padtake','Pad Take',Layers],['content','Контент',Clapperboard],['calendar','Календарь',CalendarDays]];
 const section=location.pathname.replace(/\/$/,'').toLowerCase().split('/')[3]||'';
 const initial=new URLSearchParams(location.search);
 const planning=section==='content'||section==='calendar';
@@ -73,7 +74,7 @@ function Create({collection,onClose,onSuccess}) {
 }
 export default function Studio() {
     const [db,setDb]=useState(null),[expired,setExpired]=useState(false),[error,setError]=useState('');
-    const [cid,setCid]=useState(initial.get('release')||(planning?'all':'')),[id,setId]=useState(location.hash.slice(1)),[page,setPage]=useState(notes?'notes':'all');
+    const [cid,setCid]=useState(initial.get('release')||(planning||section==='dj'?'all':'')),[id,setId]=useState(location.hash.slice(1)),[page,setPage]=useState(notes?'notes':'all');
     const [switchLocked,lock]=useState(false);
     const [query,setQuery]=useState(''), [sort,setSort]=useState('start'),[create,setCreate]=useState(null);
     const [open,setOpen]=useState(false),[play,setPlay]=useState(null),[busy,setBusy]=useState(false);
@@ -237,7 +238,8 @@ export default function Studio() {
             <button className="s-create" disabled={switchLocked} onClick={()=>setCreate('section')}><CirclePlus/>Раздел</button>
         </section>
         {section?<React.Suspense fallback={<p className="s-empty">Загружаю раздел…</p>}>
-            {section==='padtake'?<PadTake key={scope} db={db} collection={collection} lock={lock}/>:
+            {section==='dj'?<DJMixes key={scope} db={db} collection={collection} lock={lock}/>:
+                section==='padtake'?<PadTake key={scope} db={db} collection={collection} lock={lock}/>:
                 section==='mastering'?<Mastering key={scope} db={db} collection={collection} lock={lock}/>:
                 <Planner key={scope} db={db} collection={collection} section={section} lock={lock}/>}
         </React.Suspense>:collection?<main className="s-grid">
