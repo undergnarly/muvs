@@ -12,7 +12,7 @@ async function harness(t, options = {}) {
     const state = { data: { siteSettings: { siteName: 'MUVS', siteDescription: 'Music & Code' }, releases: [{ title: 'Veiled', slug: 'veiled', description: 'Four tracks.', artists: 'MUVS', coverImage: '/uploads/veiled.webp' }], projects: [], mixes: [] }, reads: 0 };
     const app = express();
     app.get('/api/ping', (_, res) => res.json({ ok: true }));
-    installPublicDocuments(app, { distDir: dir, getPublicData: () => { state.reads++; return options.fail ? Promise.reject(new Error('Private failure')) : state.data; } });
+    installPublicDocuments(app, { distDir: dir, audioDir: dir, getPublicData: () => { state.reads++; return options.fail ? Promise.reject(new Error('Private failure')) : state.data; } });
     const server = app.listen(0, '127.0.0.1');
     await new Promise(resolve => server.once('listening', resolve));
     const origin = `http://127.0.0.1:${server.address().port}`;
@@ -185,4 +185,34 @@ test('Veiled Game delivers only the current public playlist in a standalone docu
     h.state.data.releases[0].active=false;
     assert.equal((await h.get('/veiled-game')).status,404);
     assert.doesNotMatch(await (await h.get('/veiled-game')).text(),/oud\.mp3/);
+});
+
+test('Veiled audio drops the ID3 artwork without changing MP3 frames or seek offsets', async t => {
+    const h=await harness(t);
+    const name='01-shanti-koto-e103e04a35e1.mp3';
+    const release=h.state.data.releases[0];
+    release.tracks=[{title:'Shanti Koto',audioFile:'/uploads/audio/'+name}];
+    const tag=Buffer.concat([Buffer.from('ID3'),Buffer.from([3,0,0,0,0,1,2]),Buffer.alloc(130,65)]);
+    const frames=Buffer.concat([Buffer.from([255,251,224,0]),Buffer.alloc(300,27)]);
+    const original=Buffer.concat([tag,frames]);
+    const file=path.join(h.dir,name);
+    await fs.writeFile(file,original);
+    const uri=h.origin+'/api/veiled-audio/'+name;
+    const all=await fetch(uri);
+    assert.equal(all.status,200);
+    assert.deepEqual(Buffer.from(await all.arrayBuffer()),frames);
+    for(const [range,start,end] of [['0-1',0,1],['120-',120,303],['-32',272,303]]) {
+        const response=await fetch(uri,{headers:{Range:'bytes='+range}});
+        assert.equal(response.status,206);
+        assert.equal(response.headers.get('content-range'),`bytes ${start}-${end}/304`);
+        assert.deepEqual(Buffer.from(await response.arrayBuffer()),frames.subarray(start,end+1));
+    }
+    assert.equal((await fetch(uri,{method:'HEAD'})).headers.get('content-length'),'304');
+    assert.equal((await fetch(uri,{headers:{Range:'bytes=400-'}})).status,416);
+    assert.deepEqual(await fs.readFile(file),original);
+    await fs.writeFile(file,frames);
+    assert.deepEqual(Buffer.from(await (await fetch(uri)).arrayBuffer()),frames);
+    assert.equal((await fetch(h.origin+'/api/veiled-audio/index.html')).status,404);
+    release.active=false;
+    assert.equal((await fetch(uri)).status,404);
 });

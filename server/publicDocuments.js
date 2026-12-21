@@ -1,6 +1,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
+const { playlist, installVeiledAudio } = require('./veiledAudio');
 const publicSeo = import('../src/utils/publicSeo.js');
 const siteLanguage = import('../src/utils/siteLanguage.js');
 const homeEntryHelpers = import('../src/utils/homeEntry.js');
@@ -34,7 +35,7 @@ function renderPublicDocument(template, page, helpers) {
             (_, opening, closing) => `${opening}${helpers.renderPublicFallback(page)}${closing}`);
 }
 
-function installPublicDocuments(app, { getPublicData, distDir } = {}) {
+function installPublicDocuments(app, { getPublicData, distDir, audioDir } = {}) {
     if (!app || typeof app.get !== 'function' || typeof getPublicData !== 'function' || !distDir) throw new TypeError('Public documents require an app, a public data getter and a built directory');
     const indexFile = path.resolve(distDir, 'index.html');
     let templatePromise;
@@ -66,14 +67,7 @@ function installPublicDocuments(app, { getPublicData, distDir } = {}) {
             const page = helpers.buildPublicSeo({ pathname: original.pathname, search: original.search, data, language });
             if (!page.indexable) res.set('X-Robots-Tag', NOINDEX);
             if (page.status === 200 && /^\/veiled-game\/*$/i.test(original.pathname)) {
-                const release = helpers.releaseEntries(data).find(item =>
-                    helpers.normalizePublicSlug(item.slug || item.title) === 'veiled');
-                const tracks = (Array.isArray(release?.tracks) ? release.tracks : []).flatMap(track => {
-                    const audioFile = track?.audioFile || track?.audioUrl;
-                    if (typeof audioFile !== 'string' || !/^\/uploads\/audio\/[\w.-]+\.mp3$/i.test(audioFile)) return [];
-                    return [{ id: helpers.publicPlainText(track.id, 80),
-                        title: helpers.publicPlainText(track.title, 120), audioFile }];
-                }).slice(0, 4);
+                const tracks = playlist(data, helpers, Boolean(audioDir));
                 const json = JSON.stringify(tracks).replace(/</g, '\\u003c');
                 const appPage = await fs.readFile(path.resolve(distDir, 'veiled-game.html'), 'utf8');
                 return res.type('text/html').send(appPage.replace(
@@ -86,6 +80,7 @@ function installPublicDocuments(app, { getPublicData, distDir } = {}) {
             return res.status(503).set('X-Robots-Tag', NOINDEX).type('text/plain').send('The site is temporarily unavailable. Please try again shortly.');
         }
     };
+    if (audioDir) installVeiledAudio(app, audioDir, async () => playlist(await getPublicData(), await publicSeo, true));
     app.get('/api/public-document', document);
     return { indexFile };
 }

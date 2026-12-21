@@ -171,7 +171,7 @@ function choose(i) {
     failed='';
     buffering=false;
     source=index;
-    audio.src=tracks[index].audioFile;
+    audio.src=tracks[index].stream || tracks[index].audioFile;
     play();
     enterVisual();
 }
@@ -210,7 +210,18 @@ if(tracks.length) {
     audio.onpause=()=>{buffering=false;updatePlay();updateNotice();};
     audio.onplaying=()=>{buffering=false;updatePlay();updateNotice();};
     audio.onwaiting=()=>{buffering=!audio.paused;updateNotice();};
-    audio.onerror=()=>{failed='audio';buffering=false;updatePlay();updateNotice();};
+    audio.onerror=()=>{
+        const track=tracks[index];
+        if(track.stream && audio.getAttribute('src')===track.stream){
+            audio.src=track.audioFile;
+            play();
+            return;
+        }
+        failed='audio';
+        buffering=false;
+        updatePlay();
+        updateNotice();
+    };
     audio.ontimeupdate=audio.ondurationchange=progress;
     seek.oninput=()=>{if(Number.isFinite(audio.duration))audio.currentTime=audio.duration*seek.value/1000;};
     retry.onclick=()=>{

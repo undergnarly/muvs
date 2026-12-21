@@ -597,6 +597,7 @@ app.post("/api/upload-audio", requireAdmin, audioUpload.single("audio"), (req, r
 });
 
 installPublicDocuments(app, {
+  audioDir: AUDIO_UPLOADS_DIR,
   getPublicData: () => publicData(getDb()),
   distDir: path.resolve(__dirname, '../dist'),
 });
