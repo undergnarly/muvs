@@ -1218,3 +1218,61 @@ html.work-page #root {
   padding: 5px 0;
   height: auto;
 }
+
+.wk .wk-save-all,
+.wk .wk-save-current {
+  width: 100%;
+  min-height: 46px;
+  gap: 8px;
+}
+.wk .wk-save-all span {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 550;
+  color: #35451d;
+}
+.wk .wk-save-current {
+  margin-top: 16px;
+  color: var(--accent);
+}
+.wk .wk-download-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  min-width: 0;
+}
+.wk .wk-download-row button.wk-item {
+  width: 100%;
+  gap: 8px;
+  padding: 10px 8px;
+}
+.wk .wk-save-one {
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  color: var(--accent);
+  background: transparent;
+  border-color: #373c3d;
+}
+.wk .wk-save-one:hover,
+.wk .wk-save-current:hover {
+  background: #30392b;
+  border-color: #667652;
+}
+.wk .wk-entries:has(.wk-download-row) {
+  max-height: calc(100dvh - 254px);
+}
+@media (max-width: 819px) {
+  .wk .wk-download-row {
+    width: min(290px, 100%);
+    scroll-snap-align: start;
+  }
+  .wk .wk-download-row button.wk-item {
+    scroll-snap-align: none;
+  }
+  .wk .wk-entries:has(.wk-download-row) {
+    max-height: none;
+  }
+}

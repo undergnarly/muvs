@@ -662,6 +662,20 @@ function Admin({ p, mutate, receive, mode, setMode, active, select }) {
               {input && p.share && (
                 <input readOnly aria-label="Адрес" value={join(p)} onFocus={(e) => e.target.select()} />
               )}
+              <div className="wk-feedback-tools">
+                <label className="wk-todo">
+                  <input
+                    type="checkbox"
+                    checked={!!p.downloads}
+                    onChange={(e) => mutate({ action: 'downloads', value: e.target.checked })}
+                  />
+                  Скачивание для клиента
+                </label>
+                <p>
+                  Те же файлы, что в плеере. В ZIP входит последняя открытая версия каждой записи. Личные
+                  файлы остаются в студии.
+                </p>
+              </div>
               {p.focusAvailable && (
                 <div className="wk-feedback-tools">
                   <label className="wk-todo">
@@ -1264,6 +1278,22 @@ function Jump({ at, duration, stop, seek }) {
     </form>
   );
 }
+function DownloadTrack({ track, compact = false }) {
+  const label = 'Скачать ' + track.title + ' · ' + track.format.toUpperCase();
+  return (
+    <a
+      href={api + '/download/' + track.id}
+      download
+      aria-label={label}
+      title={label}
+      className={'wk-button ' + (compact ? 'wk-save-one' : 'wk-save-current')}
+    >
+      <Download aria-hidden="true" />
+      {!compact && 'Скачать ' + track.format.toUpperCase()}
+    </a>
+  );
+}
+
 function Review({ p, receive, refresh, onError }) {
   const [mode, setMode] = useState(''),
     [active, setActive] = useState(() => {
@@ -1308,6 +1338,7 @@ function Review({ p, receive, refresh, onError }) {
       ),
     [p.tracks],
   );
+  const canDownload = !admin && p.downloads && series.every(([t]) => t.format);
   const cloudPosition = admin && p.state?.['resume.' + active];
   const track = p.tracks.find((t) => t.id === active) || series[0]?.[0];
   const batch = series.find((g) => g[0].series === track?.series) || [];
@@ -1576,6 +1607,13 @@ function Review({ p, receive, refresh, onError }) {
                   {clock(Math.round(series.reduce((n, g) => n + g[0].duration, 0)))}
                 </span>
               </div>
+              {canDownload && series.length > 1 && (
+                <a className="wk-button wk-cta wk-save-all" href={api + '/downloads.zip'} download>
+                  <Download aria-hidden="true" />
+                  Скачать всё
+                  <span>ZIP · {recordings(series.length)}</span>
+                </a>
+              )}
               {series.length > 5 && (
                 <input
                   type="search"
@@ -1612,7 +1650,7 @@ function Review({ p, receive, refresh, onError }) {
                     t = current ? track : g[0],
                     open = p.comments.filter((c) => c.track === t.id && !c.done).length;
                   if (filter && !t.title.toLowerCase().includes(filter.trim().toLowerCase())) return null;
-                  return (
+                  const playButton = (
                     <button
                       key={t.series}
                       className={'wk-item ' + (current ? 'wk-current' : '')}
@@ -1657,6 +1695,14 @@ function Review({ p, receive, refresh, onError }) {
                       </span>
                       <span>{clock(Math.round(t.duration))}</span>
                     </button>
+                  );
+                  return canDownload && t.format ? (
+                    <div key={t.series} className="wk-download-row">
+                      {playButton}
+                      <DownloadTrack track={t} compact />
+                    </div>
+                  ) : (
+                    playButton
                   );
                 })}
               </div>
@@ -1856,6 +1902,7 @@ function Review({ p, receive, refresh, onError }) {
                     ))}
                   </select>
                 </div>
+                {canDownload && track.format && <DownloadTrack track={track} />}
                 {admin && (
                   <div className="wk-row wk-wrapline wk-adminline">
                     <button

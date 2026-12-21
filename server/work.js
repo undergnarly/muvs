@@ -5,6 +5,7 @@ const path = require('node:path');
 const { randomBytes } = require('node:crypto');
 const { registerFeedback, deviceFor, ownNotes, visibleComments, useEdition } = require('./work-feedback');
 const scope = require('./work-scope');
+const { registerDownloads, extensions } = require('./work-downloads');
 const express = require('express');
 const multer = require('multer');
 const uid = () => randomBytes(16).toString('hex');
@@ -21,9 +22,11 @@ function time(v, max) {
   return Math.round(v * 1000) / 1000;
 }
 function publicView(p, device) {
-  const versions = p.tracks
-    .filter((t) => t.shared)
-    .map(({ id, title, number, duration, peaks, created, description, series }) => ({
+  const versions = scope
+    .selection(p)
+    .tracks.filter((t) => t.shared)
+    .map(({ id, title, number, duration, peaks, created, description, series, mime }) => ({
+      ...(p.downloads === true && Object.hasOwn(extensions, mime) ? { format: extensions[mime] } : {}),
       id,
       title,
       number,
@@ -39,6 +42,7 @@ function publicView(p, device) {
     title: p.title,
     description: p.description,
     tracks: versions,
+    ...(p.downloads === true ? { downloads: true } : {}),
     comments: visibleComments(p)
       .filter((c) => ids.has(c.track) && !c.private)
       .map((c) => (c.quick ? { ...c, quick: { kind: c.quick.kind, start: c.quick.start } } : c)),
@@ -170,8 +174,9 @@ module.exports = function work({ dataDir, requireAdmin }) {
     const p = review(req);
     res.json(publicView(p, deviceFor(req, res, p)));
   });
+  registerDownloads({ api, assets, review, good, limit });
   api.get('/review/:slug/audio/:id', (req, res) => {
-    const t = review(req).tracks.find((t) => t.id === req.params.id && t.shared);
+    const t = scope.selection(review(req)).tracks.find((t) => t.id === req.params.id && t.shared);
     good(t, 'Запись недоступна.', 404);
     return media(res, assets, t.file, t.mime);
   });
@@ -307,6 +312,10 @@ module.exports = function work({ dataDir, requireAdmin }) {
           break;
         case 'focus':
           scope.update(p, b, good);
+          break;
+        case 'downloads':
+          good(typeof b.value === 'boolean');
+          p.downloads = b.value;
           break;
         case 'reviewButtons':
           good(typeof b.value === 'boolean');
