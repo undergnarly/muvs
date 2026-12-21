@@ -104,3 +104,15 @@
 @media(max-height: 540px) {
     .cadence { left: 18%; bottom: 12%; }
 }
+.cadence strong { display: block; color: #262326; font: italic 21px/1 Georgia,serif; }
+.cadence.collision strong { color: #ae2824; }
+@media (min-height: 541px) and (max-height: 700px) {
+    .cadence:has(strong) {
+        display: grid; grid-template-columns: auto auto; column-gap: 11px; align-items: center;
+        bottom: calc(var(--bottom) + 60px);
+    }
+    .cadence strong { grid-row: span 2; }
+}
+@media (max-width: 382px) {
+    .oud-best { flex-direction: column; gap: 1px; }
+}

@@ -53,12 +53,12 @@ export async function prepare(url,kind) {
             frame=requestAnimationFrame(draw);
             if(document.hidden||now-prev<32)return;
             const audio=transport.audioTime();
-            const row=rhythm.update(audio,reduce.matches);
+            const row=rhythm.update(audio,reduce.matches,target);
             const changed=w!==canvas.clientWidth||h!==canvas.clientHeight;
             if(!changed && audio===old && Math.abs(target-pan)<.003 && Math.abs(rudder)<.001)return;
             const dt=clamp((now-(prev||now))*.001,0,.1);
             prev=now;
-            if(!reduce.matches)t+=clamp(audio-(old??audio),0,.14)*(1+.73*row.power);
+            if(!reduce.matches)t+=clamp(audio-(old??audio),0,.14)*rhythm.game.speed;
             old=audio;
             if(changed){
                 w=canvas.clientWidth;h=canvas.clientHeight;
@@ -67,7 +67,7 @@ export async function prepare(url,kind) {
                 g.setTransform(ratio,0,0,ratio,0,0);
             }
             const before=pan;
-            pan+=(target-pan)*(1-Math.exp(-2*dt));
+            pan=rhythm.game.pan;
             rudder=reduce.matches?0:helm(rudder,dt?(pan-before)/dt:0,dt);
             const bass=reduce.matches?0:dynamics(data,audio,0);
             const land=reduce.matches?1:ease(2,10,t);
@@ -88,6 +88,27 @@ export async function prepare(url,kind) {
             }
             const bx=w*.5+Math.min(w*.175,h*.18)*pan+Math.sin(t*.28)*4;
             const by=h*(.673-row.power*.008)+Math.sin(t)*1.2, bw=Math.min(h*.097,w*.164);
+            for(const [i,rock] of rhythm.game.course.entries()){
+                const ahead=rock.at-rhythm.game.distance;
+                if(ahead>26 || ahead< -8)continue;
+                const z=1+ahead/13, x=w*.5+Math.min(w*.175,h*.18)*rock.lane/z;
+                const y=by+bw*.28-(.19*h)*(1-1/z);
+                const size=rock.radius*bw*.42/z;
+                g.save();
+                g.translate(x,y);
+                g.globalAlpha=ease(-8,-4,ahead)*(1-ease(9,26,ahead));
+                for(let j=0;j<3;j++){
+                    const d=j===1?size:size*.53;
+                    const left=(j-1)*size*.65;
+                    for(let k=0;k<29;k++){
+                        const u=k/28;
+                        const height=Math.sin(Math.PI*u)*d*rock.height*(.94+.17*Math.sin(k+i));
+                        brush(g,left+d*(u*2-1),2,left+d*(u*1.6-.79),-height,d*.49,k%4?'#504f52':soot,.9);
+                    }
+                }
+                brush(g,-size*1.25,0,size*1.2,1,3,ivory);
+                g.restore();
+            }
             const angle=.63*rudder+.03*Math.sin(t);
             function vessel(y,mirror) {
                 g.save();

@@ -1,4 +1,4 @@
-import {clamp, random} from './current.js';
+import {clamp, ease, random} from './current.js';
 import {performanceFor, stroke} from './cadence.js';
 
 // 35 fixed steps per second = 15 steps per quarter note. One byte
@@ -17,7 +17,7 @@ export const stones={koto:course('koto'),dub:course('dub')};
 
 function initial(){
     return {distance:0,speed:1,pan:0,hits:0,combo:0,collisions:0,nextStone:0,
-        struck:-Infinity,bumped:-Infinity,missed:-Infinity,last:-Infinity};
+        struck:-Infinity,deflect:null,bumped:-Infinity,missed:-Infinity,last:-Infinity};
 }
 function step(game,frame,code){
     const t=frame/hz;
@@ -27,8 +27,14 @@ function step(game,frame,code){
         game.struck=-Infinity;
         return;
     }
-    const target=((code&127)-63)/63;
-    game.pan+=(target-game.pan)*(1-Math.exp(-1.85/hz));
+    let target=((code&127)-63)/63;
+    // Glance off a shoal instead of travelling through its centre.
+    if(game.deflect && game.distance<game.deflect.end){
+        const {direction,limit,end}=game.deflect;
+        const clear=direction>0?Math.max(target,limit):Math.min(target,limit);
+        target+=(clear-target)*ease(0,1,end-game.distance);
+    }
+    game.pan+=(target-game.pan)*(1-Math.exp(-(t-game.bumped<.62?4.7:1.85)/hz));
     const offset=frame-game.startFrame;
     const index=Math.round(offset/perBar);
     const phase=offset-index*perBar;
@@ -65,6 +71,8 @@ function step(game,frame,code){
             game.struck=-Infinity;
             game.bumped=t;
             game.collisions++;
+            const direction=Math.abs(rock.lane)>.44?-Math.sign(rock.lane):game.pan>rock.lane?1:-1;
+            game.deflect={direction,limit:clamp(rock.lane+direction*(rock.radius+.63)/2.45,-1,1),end:rock.at+2.1};
         }
     }
 }

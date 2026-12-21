@@ -7,6 +7,7 @@ import { bend, clamp, course, dynamics, headingAt, helm, ease, mix, stages, stee
 import { ricePaper, paintSheet } from './ink';
 import { valley } from './valley';
 import { skiff, flock } from './boat';
+import { shoals } from './shoals';
 import { pulse as rhythmPulse } from './pulse';
 
 export async function prepare(url, kind) {
@@ -42,6 +43,7 @@ function mount(canvas,transport,image,data,jungle,ru) {
     scene.add(sky,water,birds,hull);
 
     const rhythm=rhythmPulse(canvas,transport,jungle?'dub':'koto',ru);
+    const rocks=shoals(scene,u,path,rhythm.game);
     let target=0,pan=0,rudder=0,pointer;
     const controls=new AbortController();
     const listen=(name,fn)=>canvas.addEventListener(name,fn,{signal:controls.signal});
@@ -79,7 +81,7 @@ function mount(canvas,transport,image,data,jungle,ru) {
         camera.fov=T.MathUtils.radToDeg(2*Math.atan(.5/u.lens.value));
     }
 
-    let frame,prev,clock=jungle?1.2:2.6,travel=0,previousAudio,previousPlaying;
+    let frame,prev,clock=jungle?1.2:2.6,previousAudio,previousPlaying;
     function paint(now){
         frame=requestAnimationFrame(paint);
         if (document.hidden || !canvas.clientWidth || !canvas.clientHeight) return;
@@ -89,8 +91,8 @@ function mount(canvas,transport,image,data,jungle,ru) {
         const playing=transport.snapshot().playing;
         const audio=transport.audioTime();
         const still=reduced.matches;
-        const row=rhythm.update(audio,still);
-        if(!change && (clock>=3.9 || still) && (still || (!playing && previousAudio===audio)) &&
+        const row=rhythm.update(audio,still,target);
+        if(!change && (clock>=3.9 || still) && (!playing && previousAudio===audio) &&
             Math.abs(target-pan)<.001 && Math.abs(rudder)<.001 && previousPlaying===playing) return;
         previousPlaying=playing;
         const dt=clamp((now-(prev??now))*.001,0,.085);
@@ -119,10 +121,10 @@ function mount(canvas,transport,image,data,jungle,ru) {
         const motion=stage.approach;
         u.pull.value=row.power;
         u.splash.value=row.ripple;
-        if(!still && playing && audioStep>0) travel+=Math.min(audioStep,.2)*(motion*((jungle?.91:1.12)+.23*u.bass.value)+row.power*.78);
-        const s=travel;
+        const s=rhythm.game.distance;
+        rocks(s,stage.banks);
         const before=pan;
-        pan=approach(pan,target,still?5:1.85);
+        pan=rhythm.game.pan;
         rudder=still?0:helm(rudder,dt?(pan-before)/dt:0,dt);
         const steering=pan*mix(.64,2.45,motion);
         const boatX=path(s)+steering;

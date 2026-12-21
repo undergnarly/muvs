@@ -80,16 +80,19 @@ function nameForm(parent,ru,onSave) {
     return {form,input,setName(){if(!dirty)input.value=nickname;}};
 }
 
-function standings(parent,results,ru,local,failed=false) {
+const water=kind=>kind==='koto' || kind==='dub';
+const format=(kind,n,ru)=>water(kind)?n+(ru?' м':' m'):'× '+n;
+
+function standings(parent,results,ru,kind,local,failed=false) {
     function row(entry,own=false){
         const line=element(parent,'div','oud-row'+(own?' oud-me':''));
         element(line,'span','',entry?.rank?'#'+entry.rank:'–');
         element(line,'span','',own?(ru?'Ты':'You'):entry.name||(ru?'Гость':'Guest'));
-        element(line,'b','', '× '+(entry?.best||local||0));
+        element(line,'b','', format(kind,entry?.best||local||0,ru));
     }
     if(results?.top?.length)results.top.forEach(entry=>row(entry));
     else element(parent,'p','',failed?(ru?'Рейтинг недоступен':'Ranking unavailable'):
-        results?(ru?'Пока нет серий':'No streaks yet'):(ru?'Загрузка…':'Loading…'));
+        results?(ru?'Пока нет результатов':'No scores yet'):(ru?'Загрузка…':'Loading…'));
     row(results?.me,true);
 }
 
@@ -112,8 +115,8 @@ export async function showBoards(root,tracks,index,ru){
                 item.name='leaderboards';
                 item.open=i===index;
                 const label=element(item,'summary','',title);
-                element(label,'small','',stats.me?'#'+stats.me.rank+'  ·  × '+stats.me.best:'—');
-                standings(item,stats,ru);
+                element(label,'small','',stats.me?'#'+stats.me.rank+'  ·  '+format(kind,stats.me.best,ru):'—');
+                standings(item,stats,ru,kind);
             });
             nameForm(panel,ru,()=>showBoards(root,tracks,index,ru));
         }
@@ -125,10 +128,11 @@ export async function showBoards(root,tracks,index,ru){
 
 export function ranking(canvas,game,ru,kind='duel') {
     const say=(a,b)=>ru?a:b;
-    const duel=kind==='duel';
+    const duel=kind==='duel', rowing=water(kind);
+    const value=()=>rowing?game.score:game.best.length;
     const hud=element(canvas.parentElement,'div','oud');
     const high=element(hud,'div','oud-best',say('Рекорд ','Best '));
-    const record=element(high,'b','', '× 0');
+    const record=element(high,'b','', format(kind,0,ru));
     const intro=element(hud,'div','oud-intro');
     let introEnd=duel?drop:0;
     const resultsAt=duel?finale:game.finish;
@@ -158,17 +162,17 @@ export function ranking(canvas,game,ru,kind='duel') {
     window.visualViewport?.addEventListener('resize',keepVisible);
     function render() {
         board.replaceChildren();
-        element(board,'h2','',say('Лучшие серии','Best streaks'));
-        standings(board,results,ru,game.best.length,failed);
-        element(board,'p','',say('За этот трек  × ','This run  × ')+game.best.length);
-        if(failed && game.best.length>saved)
-            element(board,'p','',say('Не удалось сохранить серию','Could not save streak'));
+        element(board,'h2','',rowing?say('Дальше всех','Longest journeys'):say('Лучшие серии','Best streaks'));
+        standings(board,results,ru,kind,value(),failed);
+        element(board,'p','',say('За этот трек  ','This run  ')+format(kind,value(),ru));
+        if(failed && value()>saved)
+            element(board,'p','',say('Не удалось сохранить результат','Could not save result'));
     }
     function received(data) {
         results=data;
         saved=data.me?.best||0;
-        best=Math.max(saved,game.best.length);
-        record.textContent='× '+best;
+        best=Math.max(saved,value());
+        record.textContent=format(kind,best,ru);
         failed=false;
         if(!board.hidden)render();
     }
@@ -183,17 +187,19 @@ export function ranking(canvas,game,ru,kind='duel') {
     }).catch(offline);
 
     function sync(refresh=false){
-        const taps=game.best.slice(),startState=game.bestStart;
-        if(!refresh && taps.length<=saved)return;
+        const current=value();
+        if(!refresh && current<=saved)return;
+        const proof=rowing?{inputs:game.record()}:{taps:game.best.slice(),start:game.bestStart};
         enqueue(async()=>{
             if(!results || failed)received(await start(kind));
-            if(taps.length>saved) {
-                received(await request('/best',{kind,taps,start:startState}));
+            if(current>saved) {
+                received(await request('/best',{kind,...proof}));
             }else if(refresh){
                 received(await request('?kind='+kind));
             }
         }).catch(offline);
     }
+    let checkpoint=0;
     const flush=()=>sync();
     active=flush;
     window.addEventListener('pagehide',flush);
@@ -218,18 +224,21 @@ export function ranking(canvas,game,ru,kind='duel') {
             const remaining='0:'+String(Math.ceil(drop-t)).padStart(2,'0');
             if(time.textContent!==remaining)time.textContent=remaining;
         }
-        const maximum=Math.max(saved,game.best.length);
+        const maximum=Math.max(saved,value());
         if(best!==maximum){
             best=maximum;
-            record.textContent='× '+best;
+            record.textContent=format(kind,best,ru);
         }
-        if(combo!==game.combo) {
+        if(rowing){
+            const step=Math.floor(game.score/25);
+            if(step>checkpoint){checkpoint=step;sync();}
+        }else if(combo!==game.combo) {
             combo=game.combo;
             if(combo%8===0)sync();
         }
     }
     return {
-        update,
+        update,flush,
         dispose(){
             input.blur();
             flush();

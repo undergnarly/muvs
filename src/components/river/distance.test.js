@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {Buffer} from 'node:buffer';
 import assert from 'node:assert/strict';
 import {race, replay, stones} from './distance.js';
 import {bar} from './cadence.js';
