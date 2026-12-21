@@ -1171,3 +1171,50 @@ html.work-page #root {
     min-width: 27px;
   }
 }
+
+.wk .wk-numbers .wk-to {
+  min-height: 34px;
+  padding: 4px 8px;
+  font-size: 13px;
+  color: var(--soft);
+}
+.wk .wk-numbers .wk-to svg {
+  width: 15px;
+  height: 15px;
+}
+@media (max-width: 819px) {
+  .wk .wk-tools button.wk-cta {
+    grid-column: auto;
+  }
+  .wk .wk-tools .wk-button {
+    min-height: 44px;
+  }
+}
+
+.wk .wk-jump-time {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+}
+.wk .wk-jump-time input {
+  width: 105px;
+  min-height: 40px;
+  font-size: 16px;
+  line-height: 1.1;
+  padding: 5px 7px;
+}
+.wk .wk-jump-time small {
+  width: 100%;
+  text-align: center;
+  color: #ecbb89;
+}
+.wk .wk-numbers:has(.wk-jump-time) > :is(b, small) {
+  display: none;
+}
+.wk .wk-numbers:has(.wk-jump-time) {
+  justify-content: center;
+  padding: 5px 0;
+  height: auto;
+}

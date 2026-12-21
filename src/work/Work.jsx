@@ -447,10 +447,24 @@ function Admin({ p, mutate, receive, mode, setMode, active, select }) {
   return (
     <section className="wk-admin">
       <div className="wk-row wk-tools wk-wrapline">
+        {p.questions?.length > 0 && (
+          <button
+            className="wk-cta"
+            onClick={() => {
+              setMode('');
+              const panel = document.getElementById('wk-choices');
+              panel?.querySelector('button[aria-expanded="false"]')?.click();
+              requestAnimationFrame(() => panel?.scrollIntoView({ block: 'start' }));
+            }}
+          >
+            <Headphones />К вопросам · {p.questions.filter((q) => answer(p, q.id).v).length}/
+            {p.questions.length}
+          </button>
+        )}
         {p.plan && (
-          <a className="wk-cta wk-button" href={api + '/plan'}>
+          <a className="wk-button" href={api + '/plan'}>
             <ListChecks />
-            Монтаж и выбор дублей <ArrowUpRight />
+            Все дубли <ArrowUpRight />
           </a>
         )}
         <button onClick={() => toggle('tasks')} aria-expanded={mode === 'tasks'}>
@@ -851,7 +865,7 @@ function Queue({ p, stopMain, refresh, onError, listenRef, select }) {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
   return (
-    <section className="wk-queue" ref={card}>
+    <section id="wk-choices" className="wk-queue" ref={card}>
       <audio ref={audio} preload="none" />
       <div className="wk-row wk-between wk-wrapline">
         <button
@@ -1039,9 +1053,80 @@ function Queue({ p, stopMain, refresh, onError, listenRef, select }) {
   );
 }
 
+function Jump({ at, duration, stop, seek }) {
+  const [open, setOpen] = useState(false);
+  const [invalid, warn] = useState(false);
+  if (!open)
+    return (
+      <button
+        className="wk-ghost wk-to"
+        onClick={() => {
+          stop();
+          warn(false);
+          setOpen(true);
+        }}
+      >
+        <Timer />
+        Ко времени
+      </button>
+    );
+  return (
+    <form
+      className="wk-jump-time"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const input = e.currentTarget.elements.time;
+        const parts = input.value.trim().replace(',', '.').split(':');
+        const sec = Number(parts.at(-1)),
+          pos = parts.length === 1 ? sec : Number(parts[0]) * 60 + sec;
+        if (
+          !/^([0-9]+:)?[0-9]+([.,][0-9]+)?$/.test(input.value.trim()) ||
+          pos > duration ||
+          (parts.length > 1 && sec >= 60)
+        ) {
+          warn(true);
+          input.focus();
+          return;
+        }
+        setOpen(false);
+        seek(pos);
+      }}
+    >
+      <input
+        name="time"
+        aria-label="Минуты и секунды или секунды"
+        autoFocus
+        onFocus={(e) => e.target.select()}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') setOpen(false);
+        }}
+        defaultValue={precise(at)}
+        placeholder="01:25,5"
+      />
+      <button aria-label="Перейти ко времени" className="wk-ic wk-cta" type="submit">
+        <Check />
+      </button>
+      <button aria-label="Отменить переход" type="button" className="wk-ic" onClick={() => setOpen(false)}>
+        <X />
+      </button>
+      {invalid && <small role="alert">Введи время от 00:00 до {precise(duration)}</small>}
+    </form>
+  );
+}
 function Review({ p, receive, refresh, onError }) {
   const [mode, setMode] = useState(''),
-    [active, setActive] = useState(() => (admin && p.state?.lastTrack) || localRead(slug + '.track')),
+    [active, setActive] = useState(() => {
+      const saved = (admin && p.state?.lastTrack) || localRead(slug + '.track');
+      const old = p.tracks.find((t) => t.id === saved);
+      return (
+        (admin &&
+          old &&
+          !old.shared &&
+          old.number === 1 &&
+          p.tracks.find((t) => t.series === old.series && t.wav && t.shared)?.id) ||
+        saved
+      );
+    }),
     [playing, setPlay] = useState(false),
     [at, setAt] = useState(0),
     [rate, setRate] = useState(1),
@@ -1543,6 +1628,7 @@ function Review({ p, receive, refresh, onError }) {
                 </div>
                 <div className="wk-row wk-between wk-numbers">
                   <b>{precise(at)}</b>
+                  <Jump key={track.id} at={at} duration={duration} stop={stop} seek={seek} />
                   <small>{clock(duration)}</small>
                 </div>
                 <div className="wk-controls">

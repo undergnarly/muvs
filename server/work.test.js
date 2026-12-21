@@ -63,7 +63,8 @@ test('Access separation, timeline feedback, private edits, project state and rev
   const opened = await (await ask()).json();
   assert.equal(opened.tracks.length, 1);
   assert.equal(opened.tracks[0].file, undefined);
-  for (const x of ['share', 'files', 'state', 'plan', 'tasks']) assert.equal(opened[x], undefined);
+  for (const x of ['share', 'files', 'state', 'plan', 'tasks', 'questions', 'cleanImport'])
+    assert.equal(opened[x], undefined);
   assert.equal((await ask('/audio/' + track, null, { range: 'bytes=3-6' })).status, 206);
   assert.equal((await hit('/admin/test', 'GET', null, { cookie })).status, 401);
   const msg = { id: 'feedback-test', track, at: 14.235, author: 'Ann', text: 'Test' };
@@ -84,6 +85,10 @@ test('Access separation, timeline feedback, private edits, project state and rev
   const second = await (await admin('/test/tracks', 'POST', form)).json();
   assert.equal(second.tracks[1].number, 2);
   assert.equal(second.tracks[1].shared, false);
+  assert.equal((await (await admin('')).json()).find((x) => x.slug === 'test').count, 1);
+  assert.equal((await (await ask()).json()).tracks.length, 1);
+  assert.equal((await ask('/audio/' + second.tracks[1].id)).status, 404);
+  assert.equal((await hit('/deliver-next', 'PUT', {})).status, 404);
   await a({ action: 'link', mode: 'rotate' });
   assert.equal((await ask()).status, 403);
   assert.equal((await ask('/audio/' + track)).status, 403);
