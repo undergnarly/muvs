@@ -162,9 +162,11 @@ export default function Listening({ p, api, back }) {
     save();
   }
   const sync = useRef(null);
+  const moving = useRef(false);
   sync.current = (force = false) => {
     const el = audio.current;
-    if (!el || !el.getAttribute('src')) return;
+    if (!moving.current || !el || !el.getAttribute('src')) return;
+    if (el.paused && force) moving.current = false;
     const k = navigation.current.idx,
       t = tracks[k];
     if (!t || el.getAttribute('src') !== api + '/audio/' + t.id || el.readyState < 1) return;
@@ -240,10 +242,12 @@ export default function Listening({ p, api, back }) {
     setMenu(false);
     write(store + 'position', { track: t.id, at: start, when: Date.now() });
     if (autoplay) play();
+    else post({ op: 'position', track: t.id, at: start });
   }
   function seek(pos) {
     const a = audio.current;
     if (a) {
+      moving.current = true;
       const v = Math.min(track.duration, Math.max(0, pos));
       a.currentTime = v;
       setAt(v);
@@ -356,6 +360,7 @@ export default function Listening({ p, api, back }) {
         ref={audio}
         preload="auto"
         onPlay={() => {
+          moving.current = true;
           playingNow(true);
           ended(false);
         }}
