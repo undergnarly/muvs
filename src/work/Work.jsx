@@ -40,7 +40,8 @@ const slug = pathParts[admin ? 2 : 1] || '';
 const api = '/api/work/' + (admin ? 'admin' : 'review') + (slug ? '/' + slug : '');
 const href = (s) => '/admin/work/' + s;
 const pad = (n) => String(n).padStart(2, '0');
-const clock = (n) => (!Number.isFinite(n) ? '00:00' : pad(Math.floor(n / 60)) + ':' + pad(Math.floor(n % 60)));
+const clock = (n) =>
+  !Number.isFinite(n) ? '00:00' : pad(Math.floor(n / 60)) + ':' + pad(Math.floor(n % 60));
 const precise = (n) => clock(n) + ',' + Math.floor((n * 10 + 0.0001) % 10);
 const date = (t) =>
   new Date(t).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -103,7 +104,14 @@ function Cover({ name = '', big = false }) {
           <path fill="#c95d3b" d="M0 94h68V80l24-18 24 18v10h28v40H0Z" />
           <g fill="#44231f">
             {Array.from({ length: 24 }, (_, i) => (
-              <rect key={i} x={5 + (i % 12) * 11.7} y={99 + Math.floor(i / 12) * 13} rx="1" width="6" height="9" />
+              <rect
+                key={i}
+                x={5 + (i % 12) * 11.7}
+                y={99 + Math.floor(i / 12) * 13}
+                rx="1"
+                width="6"
+                height="9"
+              />
             ))}
           </g>
           <path
@@ -569,7 +577,12 @@ function Admin({ p, mutate, receive, mode, setMode, active, select }) {
                   className="wk-form"
                   onSubmit={async (e) => {
                     e.preventDefault();
-                    if (await mutate({ action: 'settings', ...Object.fromEntries(new FormData(e.currentTarget)) }))
+                    if (
+                      await mutate({
+                        action: 'settings',
+                        ...Object.fromEntries(new FormData(e.currentTarget)),
+                      })
+                    )
                       say('Сохранено');
                   }}
                 >
@@ -660,9 +673,375 @@ function Admin({ p, mutate, receive, mode, setMode, active, select }) {
     </section>
   );
 }
+
+function answer(p, id) {
+  try {
+    return JSON.parse(p.state?.['r.' + id] || '{}') || {};
+  } catch {
+    return {};
+  }
+}
+const choiceName = {
+  A: 'Оставить A',
+  B: 'Выбрать B',
+  hold: 'Жду запись',
+  fix: 'Исправить',
+  pause: 'Позже',
+  placed: 'Вставлено',
+  agreed: 'Согласовано',
+};
+function Queue({ p, stopMain, refresh, onError, listenRef, select }) {
+  const qs = p.questions;
+  const [focus, setFocus] = useState(''),
+    [pending, busy] = useState(false),
+    [error, warn] = useState(''),
+    [collapsed, fold] = useState(false),
+    [playing, show] = useState(''),
+    [msg, notify] = useState('');
+  const audio = useRef(null),
+    run = useRef({ count: 0 }),
+    cursor = useRef(null),
+    card = useRef(null);
+  const findOpen = (x) => !answer(p, x.id).v;
+  const first = qs.find(findOpen);
+  const q = focus === 'done' ? null : qs.find((x) => x.id === focus) || first;
+  const i = qs.indexOf(q);
+  const record = q ? answer(p, q.id) : {};
+  const left = qs.filter(findOpen).length,
+    later = qs.filter((x) => ['pause', 'hold', 'fix', 'B'].includes(answer(p, x.id).v));
+  function halt() {
+    run.current.count++;
+    audio.current?.pause();
+    if (cursor.current) clearInterval(cursor.current);
+    show('');
+  }
+  useEffect(() => {
+    const a = audio.current;
+    const generation = run.current;
+    listenRef.current = halt;
+    return () => {
+      listenRef.current = null;
+      a?.pause();
+      clearInterval(cursor.current);
+      generation.count++;
+    };
+  }, [listenRef]);
+  function move(id) {
+    halt();
+    warn('');
+    setFocus(id);
+    fold(false);
+    requestAnimationFrame(() => {
+      if (card.current?.getBoundingClientRect().top < 8) card.current.scrollIntoView({ block: 'start' });
+    });
+  }
+  function hear(order) {
+    halt();
+    if (playing === order) return;
+    stopMain();
+    warn('');
+    const stamp = run.current.count;
+    const a = audio.current;
+    function part(idx) {
+      if (stamp !== run.current.count) return;
+      if (idx >= order.length) {
+        halt();
+        return;
+      }
+      const key = order[idx].toLowerCase();
+      const [asset, start, end] = q[key];
+      show(order);
+      a.src = api + '/resources/' + encodeURIComponent(asset);
+      a.currentTime = start;
+      a.onloadedmetadata = () => {
+        if (stamp === run.current.count && Math.abs(a.currentTime - start) > 0.25) a.currentTime = start;
+      };
+      let finished = false;
+      const finish = () => {
+        if (finished || stamp !== run.current.count) return;
+        finished = true;
+        a.pause();
+        clearInterval(cursor.current);
+        if (idx + 1 === order.length) {
+          halt();
+          return;
+        }
+        setTimeout(() => part(idx + 1), 340);
+      };
+      a.onended = finish;
+      a.play()
+        .then(() => {
+          if (stamp !== run.current.count || finished) return;
+          cursor.current = setInterval(() => {
+            if (a.currentTime >= end || a.ended) finish();
+          }, 24);
+        })
+        .catch((e) => {
+          if (e.name !== 'AbortError' && stamp === run.current.count) {
+            halt();
+            warn('Не удалось воспроизвести. Проверь соединение и повтори.');
+          }
+        });
+    }
+    part(0);
+  }
+  async function save(v) {
+    if (pending) return;
+    halt();
+    busy(true);
+    warn('');
+    notify('');
+    try {
+      const item = { ...record, v };
+      if (v === 'B') {
+        item.alt = q.alt;
+        delete item.source;
+        delete item.a;
+        delete item.b;
+      }
+      const patch = { ['r.' + q.id]: JSON.stringify(item) };
+      if (q.special === 'hold') patch.gap7 = '';
+      await req(api + '/state', { patch }, 'PATCH');
+      const next = [...qs.slice(i + 1), ...qs.slice(0, i)].find(findOpen);
+      await refresh();
+      notify(q.clip + ' · ' + (choiceName[v] || 'Сброшено'));
+      move(v ? next?.id || 'done' : q.id);
+    } catch (e) {
+      onError(e);
+      warn('Выбор не сохранён. Проверь соединение и повтори.');
+    } finally {
+      busy(false);
+    }
+  }
+  function exportTasks() {
+    const data = qs.map((x) => [
+      x.scene,
+      x.clip,
+      precise(x.a[1]),
+      x.prompt,
+      choiceName[answer(p, x.id).v] || 'Не решено',
+      answer(p, x.id).n || '',
+      x.tip,
+    ]);
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(
+      new Blob(
+        [
+          '\ufeff',
+          [['Сцена', 'Клип', 'Время', 'Вопрос', 'Выбор', 'Заметка', 'Контекст'], ...data]
+            .map((row) =>
+              row
+                .map(
+                  (v) =>
+                    '"' +
+                    String(v)
+                      .replace(/^\s*[=+\-@]/, "'$&")
+                      .replaceAll('"', '""') +
+                    '"',
+                )
+                .join(';'),
+            )
+            .join('\r\n'),
+        ],
+        { type: 'text/csv;charset=utf-8' },
+      ),
+    );
+    link.download = slug + '-решения.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+  return (
+    <section className="wk-queue" ref={card}>
+      <audio ref={audio} preload="none" />
+      <div className="wk-row wk-between wk-wrapline">
+        <button
+          className="wk-ghost wk-qtitle"
+          aria-expanded={!collapsed}
+          onClick={() => {
+            halt();
+            fold(!collapsed);
+          }}
+        >
+          <Headphones /> {collapsed ? 'Развернуть вопросы' : 'Быстрый выбор'}{' '}
+          <span>
+            {qs.length - left} из {qs.length}
+          </span>
+        </button>
+        <div className="wk-row">
+          <span aria-live="polite" className="wk-qmemo">
+            {pending ? 'Сохраняю…' : msg}
+          </span>
+          <button
+            className="wk-ic"
+            onClick={() => {
+              halt();
+              fold(!collapsed);
+            }}
+            aria-label={collapsed ? 'Показать вопросы' : 'Свернуть вопросы'}
+          >
+            {collapsed ? <Plus /> : <X />}
+          </button>
+        </div>
+      </div>
+      <div className="wk-qmeter">
+        {qs.map((x, n) => (
+          <button
+            key={x.id}
+            onClick={() => move(x.id)}
+            aria-label={x.clip + ' · ' + x.prompt}
+            title={x.clip + ' · ' + x.prompt}
+            aria-current={i === n}
+            data-pick={answer(p, x.id).v || ''}
+          >
+            <i />
+          </button>
+        ))}
+      </div>
+      {!collapsed && (
+        <>
+          {q ? (
+            <div key={q.id} className="wk-qgrid wk-slide">
+              <div>
+                <div className="wk-label">
+                  {q.scene} · {precise(q.a[1])} {q.page ? ' · стр. ' + q.page : ''}
+                </div>
+                <h2>{q.prompt}</h2>
+                <p>{q.tip}</p>
+                <div className="wk-row wk-wrapline wk-qfoot">
+                  <button
+                    className="wk-ghost"
+                    onClick={() => {
+                      halt();
+                      select(q.track, q.a[1], true);
+                    }}
+                  >
+                    <AudioLines />В сцене
+                  </button>
+                  <a href={api + '/plan#' + encodeURIComponent(q.id)} className="wk-row">
+                    {q.clip} · Все дубли <ArrowUpRight />
+                  </a>
+                </div>
+              </div>
+              <div className="wk-qright">
+                <div className="wk-qplayer">
+                  {['A', 'B']
+                    .filter((v) => q[v.toLowerCase()])
+                    .map((v) => (
+                      <button key={v} aria-pressed={playing === v} onClick={() => hear(v)}>
+                        {playing === v ? <Pause /> : <Play />}
+                        <span>
+                          {v} · {q[v.toLowerCase()][3]}
+                        </span>
+                      </button>
+                    ))}
+                  {q.b && (
+                    <button
+                      aria-label="Слушать подряд A и B"
+                      aria-pressed={playing === 'AB'}
+                      onClick={() => hear('AB')}
+                    >
+                      {playing === 'AB' ? <Pause /> : null}A → B
+                    </button>
+                  )}
+                </div>
+                <div className="wk-row wk-wrapline wk-qchoices">
+                  {(q.special === 'hold'
+                    ? ['hold', 'pause']
+                    : q.b
+                      ? ['A', 'B', 'fix', 'pause']
+                      : ['A', 'fix', 'pause']
+                  ).map((v, j) => (
+                    <button
+                      key={v}
+                      disabled={pending}
+                      className={!j ? 'wk-cta' : ''}
+                      aria-pressed={record.v === v}
+                      onClick={() => save(v)}
+                    >
+                      {record.v === v && <Check />}
+                      {v === 'A' && !q.b ? 'Оставить так' : choiceName[v]}
+                    </button>
+                  ))}
+                </div>
+                <small>
+                  Выбор сохранится и откроется следующий вопрос. Замена дублей выполняется в Live.
+                </small>
+              </div>
+            </div>
+          ) : (
+            <div className="wk-qfinish">
+              <h2>{left ? 'Можно продолжить с первого открытого вопроса' : 'Все вопросы просмотрены'}</h2>
+              <p>
+                {later.length
+                  ? 'Сверь отмеченные места в Live перед экспортом.'
+                  : 'Решения хранятся в студии. Теперь проверь полные записи.'}
+              </p>
+              {left > 0 && (
+                <button className="wk-cta" onClick={() => move(first.id)}>
+                  Продолжить
+                </button>
+              )}
+            </div>
+          )}
+          {error && <p role="alert">{error}</p>}
+          <div className="wk-qbottom">
+            <button
+              onClick={() => move(qs[(i < 0 ? qs.length : i) - 1]?.id || qs.at(-1).id)}
+              className="wk-ic"
+              disabled={pending}
+              aria-label="Назад к вопросу"
+            >
+              <ArrowLeft />
+            </button>
+            <select
+              aria-label="Все решения"
+              disabled={pending}
+              value={q?.id || 'done'}
+              onChange={(e) => move(e.target.value)}
+            >
+              <option value="done">Итог · {later.length} к проверке</option>
+              {qs.map((x, j) => (
+                <option key={x.id} value={x.id}>
+                  {j + 1}. {x.clip} · {choiceName[answer(p, x.id).v] || 'Без решения'} · {x.prompt}
+                </option>
+              ))}
+            </select>
+            <button
+              onClick={() => move(qs[i + 1]?.id || 'done')}
+              className="wk-ic"
+              disabled={pending}
+              aria-label="Следующий вопрос"
+            >
+              <ArrowRight />
+            </button>
+            <button onClick={exportTasks} className="wk-ghost" aria-label="Скачать решения в CSV">
+              <Download /> CSV
+            </button>
+          </div>
+          {(!q || record.v) && (
+            <div className="wk-row wk-wrapline wk-summary">
+              {q ? (
+                <button className="wk-ghost" onClick={() => save('')} disabled={pending}>
+                  Сбросить ответ
+                </button>
+              ) : (
+                later.map((x) => (
+                  <button key={x.id} onClick={() => move(x.id)}>
+                    {x.clip} · {choiceName[answer(p, x.id).v]}
+                  </button>
+                ))
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 function Review({ p, receive, refresh, onError }) {
   const [mode, setMode] = useState(''),
-    [active, setActive] = useState(() => localRead(slug + '.track')),
+    [active, setActive] = useState(() => (admin && p.state?.lastTrack) || localRead(slug + '.track')),
     [playing, setPlay] = useState(false),
     [at, setAt] = useState(0),
     [rate, setRate] = useState(1),
@@ -674,6 +1053,7 @@ function Review({ p, receive, refresh, onError }) {
     [status, tell] = useState(''),
     [edit, setEdit] = useState(false),
     [filter, setFilter] = useState('');
+  const listenRef = useRef(null);
   const deck = useRef(null),
     box = useRef(null),
     author = useRef(null),
@@ -688,6 +1068,7 @@ function Review({ p, receive, refresh, onError }) {
       ),
     [p.tracks],
   );
+  const cloudPosition = admin && p.state?.['resume.' + active];
   const track = p.tracks.find((t) => t.id === active) || series[0]?.[0];
   const batch = series.find((g) => g[0].series === track?.series) || [];
   const index = series.indexOf(batch);
@@ -758,15 +1139,39 @@ function Review({ p, receive, refresh, onError }) {
     const a = deck.current;
     if (a.getAttribute('src') !== mediaUrl) {
       a.src = mediaUrl;
-      const saved = Number(localRead(slug + '.' + track.id)) || 0;
+      const saved = Number(cloudPosition || localRead(slug + '.' + track.id)) || 0;
       const pos = saved < duration - 1 ? saved : 0;
       if (pos > 0) a.currentTime = pos;
       resume.current = pos;
     }
-    const save = () => localWrite(slug + '.' + track.id, String(a.currentTime || 0));
+    let last = -1;
+    const save = () => {
+      if (a.getAttribute('src') !== mediaUrl || !Number.isFinite(a.currentTime)) return;
+      const value = a.ended ? 0 : Math.round(a.currentTime * 10) / 10;
+      if (value === last || (last === -1 && value === 0)) return;
+      last = value;
+      localWrite(slug + '.' + track.id, String(value));
+      localWrite(slug + '.track', track.id);
+      if (admin)
+        fetch(api + '/state', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          keepalive: true,
+          body: JSON.stringify({ patch: { lastTrack: track.id, ['resume.' + track.id]: String(value) } }),
+        }).catch(() => {});
+    };
+    const timer = setInterval(() => {
+      if (!a.paused) save();
+    }, 15000);
+    a.addEventListener('pause', save);
+
     window.addEventListener('pagehide', save);
-    return () => window.removeEventListener('pagehide', save);
-  }, [track?.id, mediaUrl, duration]);
+    return () => {
+      clearInterval(timer);
+      a.removeEventListener('pause', save);
+      window.removeEventListener('pagehide', save);
+    };
+  }, [track?.id, mediaUrl, duration, cloudPosition]);
   async function mutate(body) {
     try {
       const result = await req(api + (admin ? '/actions' : '/comments'), body);
@@ -855,6 +1260,16 @@ function Review({ p, receive, refresh, onError }) {
           select={select}
         />
       )}
+      {admin && p.questions?.length > 0 && (
+        <Queue
+          p={p}
+          stopMain={stop}
+          refresh={refresh}
+          select={select}
+          onError={onError}
+          listenRef={listenRef}
+        />
+      )}
       {!track ? (
         <div className="wk-empty">
           <AudioLines />
@@ -904,8 +1319,11 @@ function Review({ p, receive, refresh, onError }) {
                           ? toggle()
                           : select(
                               t.id,
-                              Number(localRead(slug + '.' + t.id)) < t.duration - 1
-                                ? Number(localRead(slug + '.' + t.id)) || 0
+                              Number((admin && p.state?.['resume.' + t.id]) || localRead(slug + '.' + t.id)) <
+                                t.duration - 1
+                                ? Number(
+                                    (admin && p.state?.['resume.' + t.id]) || localRead(slug + '.' + t.id),
+                                  ) || 0
                                 : 0,
                               true,
                             )
@@ -949,7 +1367,8 @@ function Review({ p, receive, refresh, onError }) {
                       >
                         {batch.map((t) => (
                           <option key={t.id} value={t.id}>
-                            v{t.number} · {date(t.created)}
+                            v{t.number} · {t.wav ? 'PRE · ' : ''}
+                            {date(t.created)}
                           </option>
                         ))}
                       </select>
@@ -1004,7 +1423,10 @@ function Review({ p, receive, refresh, onError }) {
                 <audio
                   ref={deck}
                   preload="metadata"
-                  onPlaying={() => setPlay(true)}
+                  onPlaying={() => {
+                    listenRef.current?.();
+                    setPlay(true);
+                  }}
                   onPause={() => setPlay(false)}
                   onEnded={() => {
                     setPlay(false);
@@ -1076,7 +1498,11 @@ function Review({ p, receive, refresh, onError }) {
                   <small>{clock(duration)}</small>
                 </div>
                 <div className="wk-controls">
-                  <button disabled={index === 0} aria-label="Предыдущая запись" onClick={() => next(-1, playing)}>
+                  <button
+                    disabled={index === 0}
+                    aria-label="Предыдущая запись"
+                    onClick={() => next(-1, playing)}
+                  >
                     <SkipBack />
                   </button>
                   <button onClick={() => seek(at - 5)} aria-label="На пять секунд назад">
@@ -1130,14 +1556,22 @@ function Review({ p, receive, refresh, onError }) {
                       <Plus />
                       Версия
                     </button>
+                    {track.wav && (
+                      <a className="wk-link" href={api + '/resources/' + track.wav} download>
+                        <Download /> WAV 24 бит
+                      </a>
+                    )}
                     <a
                       href={mediaUrl}
                       download={
                         track.title +
                         '.' +
-                        ({ 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/ogg': 'ogg', 'audio/flac': 'flac' }[
-                          track.mime
-                        ] || 'wav')
+                        ({
+                          'audio/mpeg': 'mp3',
+                          'audio/mp4': 'm4a',
+                          'audio/ogg': 'ogg',
+                          'audio/flac': 'flac',
+                        }[track.mime] || 'wav')
                       }
                       className="wk-link"
                       aria-label="Скачать"
@@ -1176,7 +1610,11 @@ function Review({ p, receive, refresh, onError }) {
                       <Play />
                       {precise(stamp)}
                     </button>
-                    <button className="wk-ghost wk-ic" aria-label="Убрать привязку" onClick={() => setStamp(null)}>
+                    <button
+                      className="wk-ghost wk-ic"
+                      aria-label="Убрать привязку"
+                      onClick={() => setStamp(null)}
+                    >
                       <X />
                     </button>
                   </div>
