@@ -52,9 +52,9 @@
     .oud-intro { top: 64%; }
     .oud-name { margin-top: 0; }
     .oud-count time { font-size: 23px; }
-    .oud-best { top: max(6px,env(safe-area-inset-top)); }
 }
 @media (max-height: 540px) {
+    .oud-best { top: max(6px,env(safe-area-inset-top)); }
     .oud-intro { top: 30%; left: 21%; width: min(214px,33vw); }
     .oud-name { background: #fcf8f1b3; }
     .oud-results { inset: 48px 0 55px; }

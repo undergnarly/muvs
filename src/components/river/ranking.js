@@ -130,7 +130,7 @@ export function ranking(canvas,game,ru,kind='duel') {
     const high=element(hud,'div','oud-best',say('Рекорд ','Best '));
     const record=element(high,'b','', '× 0');
     const intro=element(hud,'div','oud-intro');
-    const introEnd=duel?drop:kind==='koto'?game.first-game.period:0;
+    let introEnd=duel?drop:0;
     const resultsAt=duel?finale:game.finish;
     const countdown=element(intro,'div','oud-count');
     countdown.setAttribute('role','timer');
@@ -198,7 +198,10 @@ export function ranking(canvas,game,ru,kind='duel') {
     active=flush;
     window.addEventListener('pagehide',flush);
     function update(t){
-        const next=t<introEnd?'intro':t<resultsAt?'fight':'results';
+        // Grant the full name-entry time even on a slower first scene load.
+        if(!phase && kind==='koto')introEnd=t+game.first-game.period;
+        const editing=kind==='koto' && document.activeElement===input;
+        const next=t>=resultsAt?'results':t<introEnd || editing?'intro':'fight';
         if(next!==phase){
             phase=next;
             if(phase!=='intro')input.blur();
