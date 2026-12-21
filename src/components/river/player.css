@@ -39,6 +39,20 @@ canvas:active { cursor: grabbing; }
 #stage.live #cover { opacity: 0; pointer-events: none; }
 #cover img { object-fit: cover; object-position: center; pointer-events: none; }
 #cover img:not([src]) { visibility: hidden; }
+/* Veiled's 179° Grainient field, lighter over the painted paper. Keep the
+   wash between the artwork and the controls in both rendering modes. */
+#cover, #scene { isolation: isolate; }
+#cover img, #scene canvas { z-index: -1; }
+#cover::before, #scene::before {
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    background:
+        url('./grain.svg') repeat,
+        linear-gradient(179deg,
+            rgb(0 0 0 / 64%), rgb(0 0 0 / 59%) 5%, rgb(0 0 0 / 47%) 10%,
+            rgb(0 0 0 / 33%) 15%, rgb(0 0 0 / 22%) 20%, rgb(0 0 0 / 17%) 25%,
+            rgb(0 0 0 / 14%) 30%, rgb(0 0 0 / 9%) 40%, rgb(0 0 0 / 6%) 50%,
+            rgb(0 0 0 / 5%) 70%, transparent 90%);
+}
 header {
     display: flex; justify-content: space-between; position: absolute;
     left: max(16px, env(safe-area-inset-left)); right: max(16px, env(safe-area-inset-right));
@@ -50,13 +64,9 @@ header > * { pointer-events: auto; }
     box-shadow: 0 3px 20px #3e27130c, inset 0 0 0 1px #fff8;
     -webkit-backdrop-filter: blur(15px); backdrop-filter: blur(15px);
 }
-#back { width: 89px; position: relative; filter: drop-shadow(0 1px 2px #fff9) drop-shadow(0 0 5px #fffcf5); }
-#back::after {
-    content: ''; position: absolute; inset: -16px -18px; z-index: -1; pointer-events: none;
-    background: radial-gradient(ellipse closest-side, #fcf8f1ed 36%, #fcf8f1ac 58%, transparent);
-}
+#back { width: 89px; position: relative; filter: drop-shadow(0 1px 3px #17131999); }
 #back::before {
-    content: ''; position: absolute; inset: -6px -8px; background: #211e20;
+    content: ''; position: absolute; inset: -6px -8px; background: #fff;
     -webkit-mask: url('/images/logo.png') center / contain no-repeat;
     mask: url('/images/logo.png') center / contain no-repeat;
 }
