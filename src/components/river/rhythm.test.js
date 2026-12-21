@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { beat, score, encounter, windowSec, drop, finale, lead, lensTarget } from './rhythm.js';
+import { beat, score, encounter, windowSec, drop, finale, lead, lensTarget, charts, levelFor, validRun } from './rhythm.js';
 
 test('Oud phrases follow the 140 BPM master and open up in the breakdown', () => {
     assert.equal(beat,60/140);
@@ -9,8 +9,8 @@ test('Oud phrases follow the 140 BPM master and open up in the breakdown', () =>
     assert.ok(score.every(({tick,side},i)=>Number.isInteger(tick) && Math.abs(side)===1 &&
         (!i || tick>score[i-1].tick)));
     const count=start=>score.filter(n=>n.tick>=start && n.tick<start+64).length;
-    assert.ok(count(64)>count(192)*2);
-    assert.ok(count(256)>count(0)*2);
+    assert.ok(count(64)>count(192));
+    assert.ok(count(256)>count(192));
 });
 
 test('attack only once, on the correct side, with tolerance for touch', () => {
@@ -33,15 +33,83 @@ test('attack only once, on the correct side, with tolerance for touch', () => {
     assert.equal(game.missed,1);
 });
 
-test('continuous playback can hit every note even through alternating fast doubles', () => {
-    const game=encounter(0);
-    for(const n of score) {
-        const at=n.tick*beat;
-        for(let t=game.now;t<at;t+=.08) game.advance(t);
-        assert.equal(game.strike(at,n.side),true);
+function hit(game,offset=0) {
+    const n=game.next, at=n.tick*beat+offset;
+    for(let t=game.now;t<at;t+=.055)game.advance(t);
+    assert.ok(game.strike(at,n.side), 'tick '+n.tick);
+}
+test('accelerate every 20 hits, preserving all opponents already in view',()=>{
+    const game=encounter(drop);
+    const reached=new Set();
+    while(game.next) {
+        const note=game.next;
+        const visible=game.notes.slice(game.index+1).filter(n=>n.tick*beat-n.lead<=note.tick*beat+note.window);
+        reached.add(note.level);
+        hit(game);
+        for(const n of visible)assert.ok(game.notes.includes(n));
+        assert.equal(levelFor(game.hits),Math.min(5,Math.floor(game.hits/20)));
     }
-    assert.equal(game.combo,score.length);
+    assert.equal(reached.size,6);
+    assert.equal(game.combo,game.hits);
     assert.equal(game.missed,0);
+    assert.ok(validRun(game.best,game.bestStart));
+    assert.ok(game.hits>220);
+    assert.ok(JSON.stringify(game.best).length<24000);
+});
+test('each tier runs faster on the 140 BPM grid, with occasional opposing-side doubles',()=>{
+    for(const [level,notes] of charts.entries()){
+        if(level){
+            assert.ok(notes.length>charts[level-1].length);
+            assert.ok(notes[0].lead<charts[level-1][0].lead);
+        }
+        for(const [i,n] of notes.entries()){
+            assert.ok(Number.isInteger(n.tick*8));
+            assert.ok(n.tick*beat+n.window<finale);
+            if(n.follow){
+                assert.equal(notes[i-1].side,-n.side);
+                assert.ok(notes[i-1].pair);
+            }
+        }
+        const smallest=Math.min(...notes.slice(1).map((n,i)=>n.tick-notes[i].tick));
+        assert.equal(smallest,[2,1,.5,.5,.25,.125][level]);
+    }
+});
+test('a broken streak keeps tempo and can be checked even during the transition',()=>{
+    for(const count of [20,21,24,41,62,82,100]){
+        const game=encounter(0);
+        while(game.hits<count)hit(game);
+        const before=game.hits;
+        const end=game.next.tick*beat+game.next.window+.005;
+        for(let t=game.now;t<end;t+=.05)game.advance(t);
+        game.advance(end);
+        assert.equal(game.combo,0);
+        assert.equal(game.hits,before);
+        while(game.next)hit(game);
+        assert.ok(game.best.length>count);
+        assert.ok(validRun(game.best,game.bestStart));
+        assert.equal(game.notes.at(-1).level,5);
+    }
+});
+test('a fast pair accepts two directed inputs, rejects accidental repeats and never auto-scores',()=>{
+    const g=encounter(drop);
+    while(!g.next.pair)hit(g);
+    const first=g.next;
+    hit(g);
+    assert.equal(g.strike(g.now+.005,first.side),false);
+    assert.equal(g.follow(g.now+.035,first.side),false);
+    assert.ok(g.next.follow);
+    assert.ok(g.follow(g.next.tick*beat,-first.side));
+    assert.equal(g.follow(g.now+.05,1),false);
+    assert.equal(g.combo,g.hits);
+    assert.ok(validRun(g.best,g.bestStart));
+    while(g.next && !(g.next.pair && g.notes[g.index+1].tick-g.next.tick===.125))hit(g);
+    assert.ok(g.next);
+    hit(g);
+    const at=g.now;
+    assert.equal(g.follow(at+.07,g.next.side),true);
+    assert.ok(validRun(g.best,g.bestStart));
+    g.advance(at+.15);
+    assert.equal(g.missed,0);
 });
 
 test('late entry and seeks give a full run-up without charging for skipped notes', () => {

@@ -7,7 +7,7 @@ const express = require('express');
 const oud = require('./oud');
 
 async function setup(t) {
-    const {score,beat}=await import('../src/components/river/rhythm.js');
+    const {encounter,beat}=await import('../src/components/river/rhythm.js');
     const dataDir=await fs.mkdtemp(path.join(os.tmpdir(),'oud-'));
     let time=100000;
     const app=express();
@@ -33,7 +33,16 @@ async function setup(t) {
         assert.match(header,/HttpOnly/);
         return header.split(';')[0];
     };
-    const taps=n=>score.slice(0,n).map(note=>[note.tick*beat,note.side]);
+    function taps(n) {
+        const game=encounter(0);
+        while(game.next && game.hits<n) {
+            const note=game.next;
+            const at=note.tick*beat;
+            while(game.now<at-.1)game.advance(game.now+.1);
+            assert.ok(game.strike(at,note.side));
+        }
+        return game.best;
+    }
     return {start,request,taps,pass:()=>{time+=180000;},restart:()=>{handler=reset();}};
 }
 
@@ -69,6 +78,14 @@ test('Oud rejects invented totals, invalid names, skipped beats, impossible timi
         {name:'A',taps:wrong},{name:'A',taps:[taps(3)[0],taps(3)[2]]},
         {name:'A',taps:[[99,1]]},{name:'A',taps:[]},{name:'A',taps:Array(160).fill([10,1])}])
         assert.equal((await send(body)).status,400);
-    assert.equal((await send({name:'A',taps:taps(135)})).status,200);
-    assert.equal((await (await request('',key)).json()).me.best,135);
+    const entire=taps(500);
+    assert.ok(entire.length>300);
+    assert.equal((await send({name:'A',taps:entire})).status,200);
+    assert.equal((await (await request('',key)).json()).me.best,entire.length);
+    const gap=entire.slice();
+    gap.splice(120,1);
+    assert.equal((await send({name:'A',taps:gap})).status,400);
+    const old=Array.from({length:40},(_,i)=>[(68+i*2)*60/140,entire[i][1]]);
+    assert.equal((await send({name:'A',taps:old})).status,400);
+    assert.equal((await send({name:'A',taps:entire,start:{hits:0,from:300}})).status,400);
 });

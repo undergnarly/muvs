@@ -106,12 +106,12 @@ export function ranking(canvas,game,ru) {
     // Save on streak breaks, periodically during a long run and on exit.
     let pending=request('/start',{}).then(received,offline);
     function sync(refresh=false){
-        const taps=game.best.slice();
+        const taps=game.best.slice(),start=game.bestStart;
         if(!refresh && taps.length<=saved && !(changed && taps.length && results?.me?.name!==nickname()))return;
         pending=pending.then(async()=>{
             if(!results)received(await request('/start',{}));
             if(taps.length>saved || (changed && taps.length && results.me?.name!==nickname())){
-                received(await request('/best',{name:nickname(),taps}));
+                received(await request('/best',{name:nickname(),taps,start}));
             }else if(refresh){
                 received(await request(''));
             }

@@ -17,17 +17,10 @@ function player(req, res) {
 }
 
 // Accept consecutive timed inputs, never a total supplied by the client.
-async function streak(taps, elapsed) {
-    const {score, beat, windowSec} = await chart;
-    if (!Array.isArray(taps) || !taps.length || taps.length > score.length) return 0;
-    if (!taps.every(t => Array.isArray(t) && t.length === 2 && Number.isFinite(t[0]))) return 0;
-    const first = score.findIndex(n => Math.abs(n.tick*beat - taps[0][0]) <= windowSec);
-    if (first < 0 || taps.at(-1)[0] - taps[0][0] > elapsed/1000 + .5) return 0;
-    for (const [i,[time,side]] of taps.entries()) {
-        const note = score[first+i];
-        if (!note || note.side !== side || Math.abs(note.tick*beat - time) > windowSec ||
-            (i && time - taps[i-1][0] < .185)) return 0;
-    }
+async function streak(taps, start, elapsed) {
+    const {validRun} = await chart;
+    if (!validRun(taps, start)) return 0;
+    if (taps.at(-1)[0] - taps[0][0] > elapsed/1000 + .5) return 0;
     return taps.length;
 }
 
@@ -85,7 +78,7 @@ module.exports = function oud({ dataDir, now = Date.now }) {
         limits.set(req.ip,count);
         next();
     });
-    api.use(express.json({limit:'8kb'}));
+    api.use(express.json({limit:'24kb'}));
     api.get('/',async (req,res)=>res.json(ranking(await read(),player(req))));
     api.post('/start',async (req,res)=>{
         const id = player(req,res);
@@ -96,9 +89,9 @@ module.exports = function oud({ dataDir, now = Date.now }) {
     api.post('/best',async (req,res)=>{
         const id = player(req);
         if (!starts.has(id)) return res.sendStatus(403);
-        const {name,taps} = req.body || {};
+        const {name,taps,start} = req.body || {};
         if (typeof name !== 'string' || !/^[\p{L}\p{M}\p{N} ._'’-]{0,18}$/u.test(name)) return res.sendStatus(400);
-        const best = await streak(taps,now()-starts.get(id));
+        const best = await streak(taps,start,now()-starts.get(id));
         if (!best) return res.sendStatus(400);
         res.json(ranking(await save(id,name.trim().replace(/ +/g,' '),best),id));
     });
