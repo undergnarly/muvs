@@ -3,7 +3,7 @@ import hills from './sumi.webp';
 import walkUrl from './approach.webp';
 import { ranking } from './ranking';
 import { clamp, ease, random } from './current';
-import { beat, drop, encounter, finale, lead, lensTarget, score, windowSec } from './rhythm';
+import { beat, drop, encounter, finale, lensTarget, levelFor } from './rhythm';
 import { brush, canvasScene, cut, figure, ivory, layer, red, slash, soot, stamp } from './paper';
 
 // Keep the planted foot level even in the crouch and overhead keyframes.
@@ -104,14 +104,24 @@ function stage({canvas,sprites,back,sun,ru,transport,walk}) {
         g.scale(scale,scale);
         g.translate(-cx,-floor);
     }
+    let tier=0, promoted=-Infinity, learned=false;
     function strike(side) {
-        game.strike(transport.audioTime(),side);
+        const hit=game.strike(transport.audioTime(),side);
+        return hit && game.action.pair;
+    }
+    function follow(side) {
+        return game.follow(transport.audioTime(),side);
     }
     function draw({g,w,h,t,dt,bass,notes,still}) {
         game.advance(t);
         hud.update(t);
         const cx=w/2, cue=game.next, remaining=cue?cue.tick*beat-t:Infinity;
         const action=game.action, age=action?t-action.at:Infinity;
+        if(tier!==levelFor(game.hits)){
+            tier=levelFor(game.hits);
+            promoted=t;
+        }
+        if(action?.hit && action.follow)learned=true;
         const tick=Math.floor(t*8);
         const pulse=still?0:Math.exp(-7*(t/beat%1));
         const intro=t<drop;
@@ -146,12 +156,13 @@ function stage({canvas,sprites,back,sun,ru,transport,walk}) {
             g.restore();
             return;
         }
-        const mark=cue && remaining<=lead;
-        const side=age<.34?action.side:cue?.side??1;
+        const mark=cue && remaining<=cue.lead;
+        const recovery=cue?.level>=2 ? .18 : .32;
+        const side=age<recovery?action.side:cue?.side??1;
         if(mark) {
             const x=cx+cue.side*reach;
-            const close=remaining<=windowSec;
-            const dist=clamp(remaining/lead);
+            const close=remaining<=cue.window;
+            const dist=clamp(remaining/cue.lead);
             const strength=1-dist*.75;
             const dx=size*(.21+dist*.32);
             brush(g,x-dx,floor+4,x+dx,floor+3,close?9:4,red,strength);
@@ -161,21 +172,37 @@ function stage({canvas,sprites,back,sun,ru,transport,walk}) {
                 brush(g,x-length,floor-size*1.13,x+length,floor-size*1.15,6,red);
             }
         }
-        for(let i=Math.min(score.length-1,game.index+3);i>=game.index;i--){
-            const n=score[i], left=n.tick*beat-t;
-            if(left>lead)continue;
-            const u=clamp(left/lead);
+        let incomingPair;
+        for(let i=Math.min(game.notes.length-1,game.index+6);i>=game.index;i--){
+            const n=game.notes[i], left=n.tick*beat-t;
+            if(left>n.lead)continue;
+            if(n.pair)incomingPair=n;
+            const u=clamp(left/n.lead);
             const x=cx+n.side*(reach+(w*.53/zoom-reach)*u);
-            const frame=left<.018?13:left<.29?12:8+(tick+i)%4;
+            const frame=left<.018?13:left<Math.min(.29,n.lead*.21)?12:8+(tick+i)%4;
             g.save();
-            g.globalAlpha=(1-ease(.8,1,u))*(i===game.index?1:.67);
+            const depth=i-game.index;
+            const ink=depth===0 ? 1 : n.follow && depth===1 ? .72 : .47/(1+.64*(depth-1));
+            g.globalAlpha=(1-ease(.8,1,u))*ink;
             figure(g,sprites,poses[frame],x,floor,size*.93,-n.side);
             g.restore();
+        }
+        if(incomingPair){
+            // Preview the first-to-second direction while the pair is still
+            // approaching. The cue darkens when that pair takes the lead.
+            const left=incomingPair.tick*beat-t;
+            const dir=incomingPair.side, y=floor-size*1.32;
+            const start=cx+dir*reach*.53, end=cx-dir*reach*.53;
+            const ink=cue===incomingPair ? 1 : .52*(1-ease(.58,.83,left));
+            brush(g,start,y,end,y-1,5,red,ink);
+            brush(g,start,y-4,start+1,y+4,7,red,ink);
+            for(const sign of [-1,1])
+                brush(g,end+dir*size*.17,y+sign*size*.095,end-dir*2,y-1,6,red,ink);
         }
         if(age<.56 && (action.hit||action.miss)){
             const x=cx+action.side*reach;
             g.save();
-            g.globalAlpha=1-ease(.18,.55,age);
+            g.globalAlpha=1-ease(.11,recovery+.18,age);
             const pose=action.hit?(age<.145?14:15):13;
             figure(g,sprites,poses[pose],x+action.side*size*age*(action.hit?1.38:.28),
                 floor,size*.93,-action.side);
@@ -184,11 +211,13 @@ function stage({canvas,sprites,back,sun,ru,transport,walk}) {
         }
         const ready=remaining<.63;
         let pose=ready?(remaining<.16?[2,6,4][game.index%3]:1):0;
-        if(age<.32)pose=age<.157?action.pose:action.miss?1:6;
-        const dx=age<.32?(action.miss?-.11:.11)*side*size*(1-age/.32):0;
+        if(age<recovery)pose=age<recovery*.55?action.pose:action.miss?1:6;
+        const dx=age<recovery?(action.miss?-.11:.11)*side*size*(1-age/recovery):0;
         figure(g,sprites,poses[pose],cx+dx,floor,size,side);
         if(age<.285 && !action.miss) {
-            slash(g,cx,floor-size*(action.pose===4?.26:.6),size,side,age,
+            if(action.follow && action.hit)
+                slash(g,cx,floor-size*.51,size,-action.side,age+.06,.32,true);
+            slash(g,cx,floor-size*(action.pose===4?.26:.6),size,action.side,age,
                 action.pose===3?.28:action.pose===4?.03:-.47,action.perfect);
         }
         if(age<.32 && action.miss) {
@@ -206,20 +235,34 @@ function stage({canvas,sprites,back,sun,ru,transport,walk}) {
         }else if(game.combo>0){
             g.font='italic 28px Georgia, serif';
             g.fillText('× '+game.combo,cx,y);
-            if(age<.49 && action.perfect) {
-                g.globalAlpha=1-ease(.28,.49,age);
-                g.font='600 12px Urbanist, sans-serif';
-                g.fillStyle=red;
-                g.fillText(ru?'В бит':'On beat',cx,y+19);
-            }
         }else if(t-drop<9 || (game.hits===0 && t-drop<21)){
             g.font='500 14px Urbanist, sans-serif';
             g.fillText(ru?'Бей в такт со стороны врага':'Tap the enemy’s side on the beat',cx,y,Math.min(.9*w,360));
         }
+        const boost=t-promoted;
+        const perfect=age<.49 && action.perfect && game.combo;
+        const showPair=!learned && incomingPair;
+        const showBoost=boost>=0 && boost<1.4;
+        if(showPair || showBoost || perfect) {
+            g.font='600 12px Urbanist, sans-serif';
+            g.fillStyle=red;
+            let text;
+            if(showPair){
+                text=ru?'Двойной удар · свайп по стрелке':'Double strike · swipe along the arrow';
+            }else if(showBoost){
+                text=(ru?'Темп ↑  ':'Pace ↑  ')+(tier+1)+' / 6';
+                g.globalAlpha=1-ease(1.05,1.4,boost);
+            }else{
+                text=ru?'В бит':'On beat';
+                g.globalAlpha=1-ease(.28,.49,age);
+            }
+            g.fillText(text,cx,y+19,Math.min(.92*w,320));
+        }
+        if(canvas.dataset.tier!==String(tier+1))canvas.dataset.tier=String(tier+1);
         if(canvas.dataset.hits!==String(game.hits))canvas.dataset.hits=String(game.hits);
         if(canvas.dataset.combo!==String(game.combo))canvas.dataset.combo=String(game.combo);
     }
-    return {resize,strike,draw,dispose:hud.dispose};
+    return {resize,strike,follow,draw,dispose:hud.dispose};
 }
 export async function prepare(url) {
     const walk=new Image();

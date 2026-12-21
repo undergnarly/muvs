@@ -135,18 +135,32 @@ export async function canvasScene(url,cast,art,make) {
         const listen=(type,fn)=>canvas.addEventListener(type,fn,{signal:controller.signal});
         let pointer,w,h,frame,old,base,elapsed=0,age=0;
         listen('pointerdown',e=>{
-            if(e.button!==0 || !e.isPrimary)return;
+            if(e.button!==0)return;
+            if(!e.isPrimary){
+                if(e.pointerType==='touch' && transport.snapshot().playing)
+                    scene.follow?.(e.clientX<canvas.clientWidth/2?-1:1);
+                return;
+            }
             canvas.focus({preventScroll:true});
             canvas.setPointerCapture(e.pointerId);
-            pointer={id:e.pointerId,x:e.clientX};
-            if(transport.snapshot().playing)scene.strike?.(e.clientX<canvas.clientWidth/2?-1:1);
+            const side=e.clientX<canvas.clientWidth/2?-1:1;
+            pointer={id:e.pointerId,x:e.clientX,start:e.clientX,y:e.clientY,side};
+            if(transport.snapshot().playing)pointer.pair=scene.strike?.(side);
         });
+        function sweep(e){
+            if(pointer?.id!==e.pointerId || !pointer.pair || !transport.snapshot().playing)return;
+            const dx=e.clientX-pointer.start;
+            if(-pointer.side*dx<Math.min(28,canvas.clientWidth*.05) || Math.abs(dx)<Math.abs(e.clientY-pointer.y))return;
+            if(scene.follow?.(-pointer.side))pointer.pair=false;
+        }
+        listen('pointerup',sweep);
         listen('pointermove',e=>{
             if(pointer?.id!==e.pointerId)return;
+            sweep(e);
             scene.move?.((e.clientX-pointer.x)/Math.min(760,canvas.clientWidth));
             pointer.x=e.clientX;
         });
-        listen('lostpointercapture',()=>{pointer=null;});
+        listen('lostpointercapture',e=>{if(pointer?.id===e.pointerId)pointer=null;});
         listen('keydown',e=>{
             const side=e.key==='ArrowLeft'?-1:e.key==='ArrowRight'?1:0;
             if(!side)return;
