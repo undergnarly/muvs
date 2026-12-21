@@ -34,6 +34,7 @@ svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-linejo
 canvas { touch-action: none; outline: 0; cursor: grab; }
 [data-kind="duel"] canvas { cursor: crosshair; }
 canvas:active { cursor: grabbing; }
+[data-kind="grove"] canvas { cursor: pointer; }
 #cover { background: #fcf8f1; transition: opacity .32s ease; }
 #stage.live #cover { opacity: 0; pointer-events: none; }
 #cover img { object-fit: cover; object-position: center; pointer-events: none; }
@@ -50,6 +51,10 @@ header > * { pointer-events: auto; }
     -webkit-backdrop-filter: blur(15px); backdrop-filter: blur(15px);
 }
 #back { width: 89px; position: relative; filter: drop-shadow(0 1px 2px #fff9) drop-shadow(0 0 5px #fffcf5); }
+#back::after {
+    content: ''; position: absolute; inset: -16px -18px; z-index: -1; pointer-events: none;
+    background: radial-gradient(ellipse closest-side, #fcf8f1ed 36%, #fcf8f1ac 58%, transparent);
+}
 #back::before {
     content: ''; position: absolute; inset: -6px -8px; background: #211e20;
     -webkit-mask: url('/images/logo.png') center / contain no-repeat;

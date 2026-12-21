@@ -1,57 +1,59 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {bar, cadence, performanceFor, stroke, validCadence} from './cadence.js';
+import {bar, cadence, stroke, validCadence} from './cadence.js';
+import {beat} from './rhythm.js';
 
 function to(g,t){
     while(g.now+.11<t)g.advance(g.now+.11);
     g.advance(t);
 }
-test('only one tap per downbeat, with a fresh streak after a skipped beat or a seek',()=>{
-    for(const kind of ['koto','dub','grove']){
-        const game=cadence(kind);
-        const {first,period,finish}=performanceFor(kind);
-        assert.equal(game.strike(0),false);
-        to(game,first-.1);
-        assert.ok(game.strike(first-.1));
-        assert.equal(game.strike(first+.06),false);
-        assert.equal(game.combo,1);
-        to(game,first+period+.13);
-        assert.ok(game.strike(first+period+.13));
-        assert.equal(game.combo,2);
-        assert.ok(validCadence(kind,game.best));
-        to(game,first+period*2+.22);
-        assert.equal(game.combo,0);
-        assert.equal(game.best.length,2);
-        to(game,first+period*3);
-        assert.ok(game.strike(first+period*3));
-        to(game,first+period*3+bar/4);
-        assert.equal(game.strike(game.now),false);
-        assert.equal(game.combo,0);
-        to(game,first+period*4);
-        assert.ok(game.strike(game.now));
-        game.advance(first);
-        assert.equal(game.combo,0);
-        assert.equal(game.best.length,2);
-        game.advance(finish+1);
-        assert.equal(game.strike(finish+1),false);
+test('each run progresses from two bars to every beat, with the same chart on the server',()=>{
+    const g=cadence();
+    let tick=8;
+    for(let i=1;tick<684;i++){
+        const at=tick*beat+(i%2?.11:-.12);
+        to(g,at);
+        assert.ok(g.strike(at));
+        assert.equal(g.combo,i);
+        assert.equal(g.lastCut.side,i%2?1:-1);
+        const gap=i>=16?1:i>=8?2:i>=4?4:8;
+        tick+=gap;
+        assert.equal(g.nextTick,tick);
+        assert.equal(g.period,gap*beat);
     }
+    assert.ok(g.best.length>600);
+    assert.ok(validCadence('grove',g.best));
+    assert.ok(!validCadence('grove',g.best.slice(0,4).concat(40*beat)));
+    for(const bad of [[],[8,8],[8,12],[8,24],[8.5],[9],[0],[684],[NaN]]){
+        assert.ok(!validCadence('grove',bad.map(x=>x*beat)));
+    }
+    to(g,g.finish+.05);
+    assert.equal(g.strike(g.now),false);
 });
-test('all three non-duel charts can be played in full and reject doubles, offbeats and gaps',()=>{
-    for(const kind of ['koto','dub','grove']){
-        const g=cadence(kind);
-        const {first,finish,period}=performanceFor(kind);
-        for(let i=0;first+i*period<finish-.001;i++){
-            to(g,first+i*period);
-            assert.ok(g.strike(g.now));
-        }
-        assert.ok(g.best.length>75);
-        assert.ok(validCadence(kind,g.best));
-        assert.ok(!validCadence(kind,[first,first]));
-        assert.ok(!validCadence(kind,[first,first+period*2]));
-        assert.ok(!validCadence(kind,[first+bar/4]));
-        assert.ok(!validCadence(kind,[finish]));
-        assert.ok(!validCadence(kind,[]));
+test('a missed cut or seek restores the easy rhythm and preserves the longest run',()=>{
+    const g=cadence();
+    assert.equal(g.strike(0),false);
+    for(let i=1;i<=4;i++){
+        to(g,8*i*beat-.1);
+        assert.ok(g.strike(g.now));
+        assert.equal(g.strike(8*i*beat+.06),false);
+        assert.equal(g.combo,i);
     }
+    to(g,36*beat+.2);
+    assert.equal(g.combo,0);
+    assert.equal(g.lastCut.hit,false);
+    assert.equal(g.period,8*beat);
+    to(g,g.nextTick*beat);
+    assert.ok(g.strike(g.now));
+    to(g,g.now+beat);
+    assert.equal(g.strike(g.now),false);
+    assert.equal(g.combo,0);
+    g.advance(128*beat);
+    assert.ok(g.strike(g.now));
+    g.advance(g.first);
+    assert.equal(g.combo,0);
+    assert.equal(g.best.length,4);
+    assert.ok(validCadence('grove',g.best));
 });
 test('the oar rests until a hit and feathering returns to neutral before the next bar',()=>{
     assert.deepEqual(stroke(-1),stroke(Infinity));

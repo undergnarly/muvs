@@ -4,9 +4,9 @@ import { race } from './distance';
 
 // Score touch-down time only after release distinguishes a tap from a
 // steering drag. Keep the game clock independent of the scene's entrance.
-export function pulse(canvas,transport,kind,ru,onTap) {
+export function pulse(canvas,transport,kind,ru) {
     const grove=kind==='grove';
-    const game=grove?cadence(kind):race(kind);
+    const game=grove?cadence():race(kind);
     const scores=ranking(canvas,game,ru,kind);
     const control=new AbortController();
     const listen=(type,fn)=>canvas.addEventListener(type,fn,{signal:control.signal});
@@ -19,14 +19,10 @@ export function pulse(canvas,transport,kind,ru,onTap) {
     beats.className='cadence-beats';
     const dots=Array.from({length:4},()=>beats.appendChild(document.createElement('i')));
     const hint=document.createElement('div');
-    const instruction=grove?(ru?'Руби на «раз»':'Cut on one'):(ru?'Греби на «раз»':'Row on one');
+    const instruction=grove?(ru?'Руби в такт':'Tap to cut'):(ru?'Греби на «раз»':'Row on one');
     rail.append(beats,hint);
     canvas.parentElement.append(rail);
     let pointer,highlighted=-1,previousScale;
-    function tap(at,now,side){
-        const hit=game.strike(at,now);
-        onTap?.(side,now,hit);
-    }
     listen('pointerdown',e=>{
         if(!e.isPrimary || e.button!==0 || !transport.snapshot().playing)return;
         canvas.setPointerCapture(e.pointerId);
@@ -42,7 +38,7 @@ export function pulse(canvas,transport,kind,ru,onTap) {
         if(pointer?.id!==e.pointerId)return;
         const now=transport.audioTime(), held=now-pointer.at;
         if(!moved(e) && held>=0 && held<.29 && transport.snapshot().playing)
-            tap(pointer.at,now,pointer.x<canvas.clientWidth/2?-1:1);
+            game.strike(pointer.at,now);
         pointer=null;
     });
     for(const event of ['pointercancel','lostpointercapture'])listen(event,e=>{
@@ -52,7 +48,7 @@ export function pulse(canvas,transport,kind,ru,onTap) {
         if(e.key!=='Enter'||e.repeat||!transport.snapshot().playing)return;
         e.preventDefault();
         const t=transport.audioTime();
-        tap(t,t,1);
+        game.strike(t,t);
     });
 
     function update(t,still,target){
@@ -61,18 +57,25 @@ export function pulse(canvas,transport,kind,ru,onTap) {
         game.advance(pointer?.at??t,target);
         scores.update(t);
         const age=t-game.struck;
-        const hidden=t<game.first-bar || t>=game.finish;
+        const hidden=t<(grove?0:game.first-bar) || t>=game.finish ||
+            (grove && game.nextTick*bar/4>=game.finish && age>.6);
         if(rail.hidden!==hidden)rail.hidden=hidden;
         if(!hidden) {
-            // Four quarter notes for the boats, four slower steps for the sword.
-            const phase=((t-game.first)/game.period%1+1)%1;
-            const mark=Math.floor(phase*4);
-            if(highlighted!==mark){
-                highlighted=mark;
-                dots.forEach((dot,i)=>dot.classList.toggle('current',i===mark));
-            }
+            // Keep the cue on the next target, down to one pulse per beat.
+            const anchor=grove?game.nextTick*bar/4:game.first;
+            const phase=((t-anchor)/game.period%1+1)%1;
+            const count=Math.min(4,Math.round(4*game.period/bar));
             const delta=Math.min(phase,1-phase)*game.period;
-            const guide=still?1:1+Math.max(0,1-delta/.39)*.55;
+            const mark=delta<=.175?0:Math.max(1,Math.round(phase*count));
+            const key=count*4+mark;
+            if(highlighted!==key){
+                highlighted=key;
+                dots.forEach((dot,i)=>{
+                    dot.hidden=i>=count;
+                    dot.classList.toggle('current',i===mark);
+                });
+            }
+            const guide=still?1:1+Math.max(0,1-delta/Math.min(.39,game.period*.5))*.55;
             const scale=guide.toFixed(2);
             if(scale!==previousScale){
                 dots[0].style.transform='scale('+scale+')';

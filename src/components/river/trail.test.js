@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { route, stepPose } from './trail.js';
+import { targetPose, stepPose } from './trail.js';
 
 test('one full walking cycle takes four quarter notes',()=>{
     for(let i=0;i<128;i++){
@@ -10,16 +10,12 @@ test('one full walking cycle takes four quarter notes',()=>{
     assert.deepEqual([0,1,2,3].map(stepPose),[0,1,3,4]);
 });
 
-test('Veiled opens toward fields on the drop and crosses the lake during the break',()=>{
-    assert.equal(route(12).bamboo,1);
-    assert.equal(route(77).jungle,1);
-    assert.equal(route(128).rice,1);
-    assert.equal(route(408).bridge,1);
-    assert.equal(route(448).bamboo,1);
-    assert.equal(route(707).bamboo,1);
-    for(let tick=0;tick<=708;tick+=.25) {
-        const values=Object.values(route(tick));
-        assert.ok(Math.abs(values.reduce((a,b)=>a+b)-1)<1e-6);
-        assert.ok(values.every(x=>x>=0 && x<=1));
+test('every tempo brings the bamboo to the same cut point on either side of centre',()=>{
+    for(const period of [1,2,4,8]){
+        const left=targetPose(0,period,-1),right=targetPose(0,period,1);
+        assert.equal(left.x,-right.x);
+        assert.equal(right.depth,1);
+        assert.ok(targetPose(period*.5,period,1).x<right.x);
+        assert.deepEqual(targetPose(-.1,period,1),right);
     }
 });

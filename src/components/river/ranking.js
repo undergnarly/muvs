@@ -165,6 +165,7 @@ export function ranking(canvas,game,ru,kind='duel') {
         element(board,'h2','',rowing?say('Дальше всех','Longest journeys'):say('Лучшие серии','Best streaks'));
         standings(board,results,ru,kind,value(),failed);
         element(board,'p','',say('За этот трек  ','This run  ')+format(kind,value(),ru));
+        if(kind==='grove')element(board,'p','',say('Всего срублено  ','Total cuts  ')+game.hits);
         if(failed && value()>saved)
             element(board,'p','',say('Не удалось сохранить результат','Could not save result'));
     }

@@ -1,10 +1,10 @@
 import ronin from './ronin.webp';
 import bamboo from './jungle.webp';
-import { ease, random, steer } from './current';
+import { ease, random } from './current';
 import { beat } from './rhythm';
 import { pulse } from './pulse';
-import { route, stepPose } from './trail';
-import { margins, pathArt, scenery } from './landscape';
+import { stepPose, targetPose } from './trail';
+import { pathArt, scenery } from './landscape';
 import { brush, canvasScene, cut, figure, ivory, layer, red, slash, soot, stamp } from './paper';
 
 const poses=[232,635,1059,224,633,1055,221,613,1048].map((x,i)=>{
@@ -47,7 +47,7 @@ function culm(seed) {
 }
 
 function grove({canvas,sprites,back,sun,transport,ru}) {
-    const art=pathArt(back);
+    const art=pathArt();
     const leaves=cut(back,628,640,624,610);
     const stems=[culm(23),culm(84),culm(38)];
     const r=random(391);
@@ -56,11 +56,8 @@ function grove({canvas,sprites,back,sun,transport,ru}) {
         lean:(r()-.5)*.19, width:.074+r()*.129, seed:i%3,
         branch:r()>.25, height:.61+r()*2.16,
     }));
-    let target=0,pan=0,gesture=-1,dir=1;
-    const rhythm=pulse(canvas,transport,'grove',ru,(side,t,hit)=>{
-        gesture=t;
-        dir=hit?(Math.round(t/beat/8)%2?1:-1):side;
-    });
+    const rhythm=pulse(canvas,transport,'grove',ru);
+    const game=rhythm.game;
     function resize(w,h) {
         const g=layer(w*1.5,h*1.5);
         g.scale(1.5,1.5);
@@ -71,7 +68,7 @@ function grove({canvas,sprites,back,sun,transport,ru}) {
             const x=rand()*w;
             const gap=Math.abs(x/w-.5);
             const y=h*(.42+rand()*.12);
-            const opacity=(.042+rand()*.17)*ease(.015,.3,gap);
+            const opacity=(.042+rand()*.17)*ease(.141,.385,gap);
             stamp(g,stems[i%3],x,y-.37*h,2+rand()*9,h*.75,opacity,(rand()-.5)*.18);
         }
         for(let i=0;i<300;i++){
@@ -82,25 +79,20 @@ function grove({canvas,sprites,back,sun,transport,ru}) {
         }
         return g.canvas;
     }
-    function draw({g,w,h,t,dt,elapsed,bass,notes,still}) {
-        const cut=rhythm.update(t,still);
-        pan+=(target-pan)*(1-Math.exp(-dt*2.4));
+    function draw({g,w,h,t,elapsed,bass,notes,still}) {
+        rhythm.update(t,still);
         const stride=t/beat;
         const travel=still?0:stride*.082;
-        const near=route(stride), far=route(stride+6);
         const unit=Math.min(h*.187,w*.403);
         const bob=still?0:Math.cos(Math.PI*stride)*unit*.008;
         const horizon=h*.405+bob, ground=h*.69;
-        const cx=w*.5,hero=cx+pan*unit*.55+(still?0:unit*.022*Math.sin(stride*Math.PI*.5));
-        const view={g,w,h,sun,travel,notes,bass,unit,cx,pan,horizon,ground};
-        scenery(view,art,far,near);
-        margins(view,art,near,false);
-        const away=still?0:Math.sin(.55*travel)*.25;
+        const cx=w*.5,hero=cx;
+        scenery({g,w,h,sun,travel,notes,bass,unit,cx,horizon,ground},art);
         const plants=[];
-        if(near.bamboo>0)for(const item of wall) {
+        for(const item of wall) {
             const depth=.31+((item.depth-travel)%14.112+14.112)%14.112;
             const zoom=unit/depth;
-            const x=cx+(item.side*item.x+Math.sin(depth*.57+travel*.55)*.25-away-pan*.46)*zoom;
+            const x=cx+item.side*(unit*.36+(item.x*.81+Math.sin(depth*.57+travel*.55)*.065)*zoom);
             const y=horizon+(ground-horizon)/depth;
             if(x< -2*zoom || x>w+2*zoom) continue;
             plants.push({...item,x,y,depth,zoom});
@@ -108,7 +100,7 @@ function grove({canvas,sprites,back,sun,transport,ru}) {
         plants.sort((a,b)=>b.depth-a.depth);
         function paintReed(o) {
             const {x,y,zoom,seed,lean,side,width,depth}=o;
-            const alpha=near.bamboo*(1-ease(4,14,depth))*(1-.8*ease(.85,5.7,depth));
+            const alpha=(1-ease(4,14,depth))*(1-.8*ease(.85,5.7,depth));
             const height=zoom*5.45;
             // Extend distant trunks into the canopy, retaining the joint spacing.
             const sections=Math.ceil((y+h*.18)/height);
@@ -129,35 +121,30 @@ function grove({canvas,sprites,back,sun,transport,ru}) {
         }
         for(const p of plants)if(p.depth>1)paintReed(p);
 
-        // Cut on alternating sides every two bars. The culm pivots about its
-        // stump and falls outward, leaving the short end on the path.
-        const swing=still?0:Math.floor((stride+4)/8);
-        const since=(stride-swing*8)*beat;
-        let attackSide=swing%2?1:-1;
-        let phase=since;
-        const manual=gesture>=0 && t-gesture>=0 && t-gesture<.37;
-        if(manual){
-            phase=t-gesture;
-            attackSide=dir;
-        }
-        function stalk(i) {
-            const delta=stride-8*i, side=i%2?1:-1;
-            const z=1-delta*.082;
-            const weight=route(8*i).bamboo*near.bamboo;
-            if(z<.28||z>7.2||weight<.005)return;
+        // A single live target on alternating sides. Only an accepted tap
+        // severs the stem. An untouched one passes outside the walking lane.
+        const last=game.lastCut, phase=last?t-last.at:Infinity;
+        const remaining=game.nextTick*beat-t;
+        const cutting=last?.hit && phase>=0 && phase<.37;
+        const windup=remaining<.19 && remaining>0 && game.nextTick*beat<game.finish;
+        const attackSide=cutting?last.side:game.side;
+        function stalk(i,side,until,previous) {
+            const pose=targetPose(still?0:until,game.period,side);
+            const age=previous?phase:0;
+            const falling=previous && last.hit;
+            const z=pose.depth;
             const scale=unit/z;
-            const x=cx+side*.438*scale+pan*.55*unit;
+            const x=cx+pose.x*unit+(previous && !falling?side*unit*.61*ease(0,.48,age):0);
             const y=horizon+(ground-horizon)/z;
-            const a=weight*(1-ease(1.4,6.1,z))*ease(.28,.52,z);
+            const a=(1-ease(1.9,2.84,z))*(1-ease(.16,.55,age));
+            if(a<.005)return;
             const cutY=y-scale*.555;
-            const width=.093*scale;
-            const age=delta*beat;
-            const falling=age>0 && !still;
+            const width=.115*scale;
             g.save();
             g.globalAlpha=a;
             g.drawImage(stems[i%3],0,1540,74,260,x-width*.5,cutY,width,y-cutY+1);
             g.translate(x,cutY);
-            if(falling) {
+            if(falling && !still) {
                 g.translate(side*scale*age*.32,scale*(age*age*1.54-.23*age));
                 g.rotate(side*(age*.66+age*age*2.65));
                 g.globalAlpha*=1-ease(.35,.91,age);
@@ -165,8 +152,13 @@ function grove({canvas,sprites,back,sun,transport,ru}) {
             const len=Math.max(scale*4.4,cutY+10);
             g.drawImage(stems[i%3],0,0,74,1540,-width*.5,-len,width,len+1);
             stamp(g,leaves,side*.35*scale,-scale*1.15,side*scale*1.02,.64*scale,.82);
+            if(!previous){
+                const focus=1-ease(.14,.6,Math.abs(until));
+                brush(g,-width*.65,0,width*.68,-3,width*.53,red,.46+.54*focus);
+                brush(g,-width*.62,4,width*.66,1,width*.14,ivory,.74);
+            }
             g.restore();
-            if(falling){
+            if(falling && !still){
                 brush(g,x-width*.5,cutY+1,x+width*.65,cutY-2,4,ivory);
                 if(age<.55)for(let j=0;j<11;j++) {
                     const dx=Math.sin(j*41), dy=Math.cos(j*19);
@@ -175,32 +167,26 @@ function grove({canvas,sprites,back,sun,transport,ru}) {
                 }
             }
         }
-        for(let i=swing+7;i>=Math.max(1,swing);i--)stalk(i);
+        if(game.nextTick*beat<game.finish)stalk(game.nextTick,game.side,remaining,false);
+        if(phase<.55 && (!still || last.hit))stalk(last.tick,last.side,0,true);
         for(let j=0;j<16;j++) {
             const y=ground+Math.cos(j*15)*unit*.022;
             brush(g,hero-unit*(.18+.18*Math.sin(43*j)),y,hero+unit*(.19+.21*Math.cos(j)),y+2,
                 unit*(.014+j*.0009),soot,.13);
         }
         const walk=still?0:stepPose(stride);
-        const automatic=swing>0 && (near.bamboo>.36 || (near.jungle>.3 && swing%2===1));
-        const cutting=!still && (manual||automatic);
-        let pose=walk;
-        if(cutting && phase>=-.23 && phase<.36)
-            pose=phase<0?6:phase<.137?7:8;
+        const pose=still?walk:cutting?(phase<.137?7:8):windup?6:walk;
         figure(g,sprites,poses[pose],hero,ground+bob,unit,pose>=6?attackSide:1);
-        if(cutting)
-            slash(g,hero,ground-unit*.55,unit*.66,attackSide,phase,-.01,cut.ripple>0);
-        margins(view,art,near,true);
-        if(swing>1)stalk(swing-1);
+        if(cutting && !still)slash(g,hero,ground-unit*.55,unit*.66,attackSide,phase,-.01,true);
         for(const p of plants)if(p.depth<=1)paintReed(p);
-        if(near.bamboo>0)for(const side of [-1,1]) {
+        for(const side of [-1,1]) {
             const sway=still?0:.024*Math.sin(elapsed*.73+side);
-            stamp(g,leaves,cx+side*w*.437-pan*.07*unit,.089*h,
-                -side*Math.min(w*.717,h*.74),.42*h,.96*near.bamboo,side*.46+sway);
-            stamp(g,leaves,cx+side*w*.589-pan*.13*unit,h*.916,
-                -side*Math.min(w*.62,h*.61),h*.41,.91*near.bamboo,side*.37-sway);
+            stamp(g,leaves,cx+side*w*.437,.089*h,
+                -side*Math.min(w*.717,h*.74),.42*h,.96,side*.46+sway);
+            stamp(g,leaves,cx+side*w*.589,h*.916,
+                -side*Math.min(w*.62,h*.61),h*.41,.91,side*.37-sway);
         }
-        if(cutting && phase>=0 && phase<.37) {
+        if(cutting && !still) {
             for(let i=0;i<11;i++){
                 const x=hero+attackSide*unit*(.32+phase*(1+Math.sin(i)));
                 const y=ground-unit*(.6+phase*Math.cos(i)*.83);
@@ -213,10 +199,6 @@ function grove({canvas,sprites,back,sun,transport,ru}) {
             brush(g,x,y,x+Math.cos(i+elapsed*2)*15,y+6,2+notes,i%6?soot:red,.47);
         }
     }
-    return {resize,draw,
-        move(dx){target=steer(target,dx*1.82);},
-        moving(){return Math.abs(target-pan)>.002;},
-        dispose:rhythm.dispose,
-    };
+    return {resize,draw,dispose:rhythm.dispose};
 }
 export const prepare=url=>canvasScene(url,ronin,bamboo,grove);

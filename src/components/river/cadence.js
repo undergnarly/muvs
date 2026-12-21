@@ -4,59 +4,71 @@ import { ease } from './current.js';
 export const bar=beat*4;
 const tolerance=.175;
 // Measured lengths of the full 140 BPM masters, in bars. Reserve six
-// bars for the standings. Veiled's existing sword swing is every other bar.
+// bars for the standings. Veiled starts with one cut every other bar.
 const tracks={koto:[113,6,1], dub:[98,3,1], grove:[177,2,2]};
 export function performanceFor(kind){
     const [length,start,step]=tracks[kind];
     return {first:start*bar, period:step*bar, finish:(length-6)*bar};
 }
-function slot(chart,t){
-    const index=Math.round((t-chart.first)/chart.period);
-    const at=chart.first+index*chart.period;
-    return index>=0 && at<chart.finish-.001 && Math.abs(at-t)<=tolerance ? index : -1;
-}
+// Each successful cut sets the interval to the next one. A new run
+// always starts on a two-bar boundary, even after a seek.
+const gap=n=>n>=16?1:n>=8?2:n>=4?4:8;
+const grove=performanceFor('grove');
+const endTick=Math.round(grove.finish/beat);
+
 export function validCadence(kind,taps){
-    if(!Object.hasOwn(tracks,kind) || !Array.isArray(taps) || !taps.length || taps.length>177)return false;
-    const chart=performanceFor(kind);
+    if(kind!=='grove' || !Array.isArray(taps) || !taps.length || taps.length>endTick)return false;
     let last;
-    for(const t of taps){
+    for(const [i,t] of taps.entries()){
         if(!Number.isFinite(t))return false;
-        const i=slot(chart,t);
-        if(i<0 || (last!==undefined && i!==last+1))return false;
-        last=i;
+        const tick=Math.round(t/beat);
+        if(tick<8 || tick>=endTick || Math.abs(tick*beat-t)>tolerance)return false;
+        if(i ? tick!==last+gap(i) : tick%8!==0)return false;
+        last=tick;
     }
     return true;
 }
 
-export function cadence(kind){
-    const chart=performanceFor(kind);
-    let last=-1;
+export function cadence(){
     return {
-        ...chart, now:0, hits:0, best:[], run:[], struck:-Infinity,
+        ...grove, now:0, hits:0, best:[], run:[], struck:-Infinity,
+        nextTick:8, side:1, lastCut:null,
         get combo(){return this.run.length;},
+        reset(t){
+            this.run=[];
+            this.period=grove.period;
+            this.nextTick=8*Math.max(1,Math.ceil((t-tolerance)/grove.period));
+        },
         advance(t){
             if(t<this.now-.05 || t>this.now+.8){
-                this.run=[];
+                this.reset(t);
                 this.struck=-Infinity;
-                last=-1;
+                this.lastCut=null;
             }
             this.now=t;
-            if(this.combo && t>chart.first+(last+1)*chart.period+tolerance)this.run=[];
+            if(this.nextTick<endTick && t>this.nextTick*beat+tolerance){
+                this.lastCut={at:t,side:this.side,tick:this.nextTick,hit:false};
+                this.side*=-1;
+                this.reset(t+3*beat);
+            }
         },
         strike(t,release=t){
             this.advance(t);
-            const i=slot(chart,t);
-            if(i<0){
-                this.run=[];
+            const tick=this.nextTick;
+            if(tick>=endTick || t>=this.finish || t<this.first-tolerance)return false;
+            if(Math.abs(t-tick*beat)>tolerance){
+                if(this.lastCut?.hit && Math.abs(t-this.lastCut.tick*beat)<=tolerance)return false;
+                if(this.combo)this.reset(t);
                 return false;
             }
-            if(i===last)return false;
-            if(i!==last+1)this.run=[];
-            last=i;
             this.struck=release;
             this.hits++;
             this.run.push(t);
             if(this.combo>this.best.length)this.best=this.run;
+            this.lastCut={at:release,side:this.side,tick,hit:true};
+            this.side*=-1;
+            this.nextTick+=gap(this.combo);
+            this.period=gap(this.combo)*beat;
             return true;
         },
     };
