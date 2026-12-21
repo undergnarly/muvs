@@ -204,6 +204,7 @@ app.use((req, res, next) => {
   res.setHeader("Content-Security-Policy", "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; frame-src https://www.youtube-nocookie.com https://w.soundcloud.com; connect-src 'self' https://ipapi.co; object-src 'none'; base-uri 'self'; frame-ancestors 'none'");
   next();
 });
+app.use("/api/oud", require("./oud")({ dataDir: DATA_DIR }));
 app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ limit: "2mb", extended: true }));
 app.use("/api/sampleflow", createSampleflowMediaRouter({ dataDir: DATA_DIR }));
