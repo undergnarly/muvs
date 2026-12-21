@@ -2,6 +2,8 @@ import ronin from './ronin.webp';
 import bamboo from './jungle.webp';
 import { ease, random, steer } from './current';
 import { beat } from './rhythm';
+import { route, stepPose } from './trail';
+import { margins, pathArt, scenery } from './landscape';
 import { brush, canvasScene, cut, figure, ivory, layer, red, slash, soot, stamp } from './paper';
 
 const poses=[232,635,1059,224,633,1055,221,613,1048].map((x,i)=>{
@@ -44,12 +46,13 @@ function culm(seed) {
 }
 
 function grove({sprites,back,sun,transport}) {
+    const art=pathArt(back);
     const leaves=cut(back,628,640,624,610);
     const stems=[culm(23),culm(84),culm(38)];
     const r=random(391);
-    const wall=Array.from({length:144},(_,i)=>({
-        depth:i*.098, side:i%2?1:-1, x:1.08+r()**1.85*4.65,
-        lean:(r()-.5)*.19, width:.044+r()*.122, seed:i%3,
+    const wall=Array.from({length:178},(_,i)=>({
+        depth:14.112*i/178, side:i%2?1:-1, x:1.03+r()**2.13*4.27,
+        lean:(r()-.5)*.19, width:.074+r()*.129, seed:i%3,
         branch:r()>.25, height:.61+r()*2.16,
     }));
     let target=0,pan=0,gesture=-1,dir=1;
@@ -59,7 +62,7 @@ function grove({sprites,back,sun,transport}) {
         g.fillStyle=ivory;
         g.fillRect(0,0,w,h);
         const rand=random(310);
-        for(let i=0;i<96;i++){
+        for(let i=0;i<156;i++){
             const x=rand()*w;
             const gap=Math.abs(x/w-.5);
             const y=h*(.42+rand()*.12);
@@ -76,17 +79,19 @@ function grove({sprites,back,sun,transport}) {
     }
     function draw({g,w,h,t,dt,elapsed,bass,notes,still}) {
         pan+=(target-pan)*(1-Math.exp(-dt*2.4));
-        const stride=still?0:t/beat;
-        const travel=stride*.216;
+        const stride=t/beat;
+        const travel=still?0:stride*.082;
+        const near=route(stride), far=route(stride+6);
         const unit=Math.min(h*.187,w*.403);
-        const bob=still?0:Math.sin(Math.PI*2*stride)*unit*.009;
+        const bob=still?0:Math.cos(Math.PI*stride)*unit*.008;
         const horizon=h*.405+bob, ground=h*.69;
-        const cx=w*.5,hero=cx+pan*unit*.55;
-        const diameter=Math.min(w*.235,h*.136)*(1+bass*.027);
-        stamp(g,sun,cx-pan*unit*.083,.28*h,diameter,diameter,.76);
+        const cx=w*.5,hero=cx+pan*unit*.55+(still?0:unit*.022*Math.sin(stride*Math.PI*.5));
+        const view={g,w,h,sun,travel,notes,bass,unit,cx,pan,horizon,ground};
+        scenery(view,art,far,near);
+        margins(view,art,near,false);
         const away=still?0:Math.sin(.55*travel)*.25;
         const plants=[];
-        for(const item of wall) {
+        if(near.bamboo>0)for(const item of wall) {
             const depth=.31+((item.depth-travel)%14.112+14.112)%14.112;
             const zoom=unit/depth;
             const x=cx+(item.side*item.x+Math.sin(depth*.57+travel*.55)*.25-away-pan*.46)*zoom;
@@ -97,7 +102,7 @@ function grove({sprites,back,sun,transport}) {
         plants.sort((a,b)=>b.depth-a.depth);
         function paintReed(o) {
             const {x,y,zoom,seed,lean,side,width,depth}=o;
-            const alpha=(1-ease(4,14,depth))*(1-.8*ease(.85,5.7,depth));
+            const alpha=near.bamboo*(1-ease(4,14,depth))*(1-.8*ease(.85,5.7,depth));
             const height=zoom*5.45;
             // Extend distant trunks into the canopy, retaining the joint spacing.
             const sections=Math.ceil((y+h*.18)/height);
@@ -118,24 +123,26 @@ function grove({sprites,back,sun,transport}) {
         }
         for(const p of plants)if(p.depth>1)paintReed(p);
 
-        // Fixed cuts every four beats. The upper culm pivots about its
+        // Cut on alternating sides every two bars. The culm pivots about its
         // stump and falls outward, leaving the short end on the path.
-        const swing=still?0:Math.floor((stride+2)/4);
-        const since=(stride-swing*4)*beat;
+        const swing=still?0:Math.floor((stride+4)/8);
+        const since=(stride-swing*8)*beat;
         let attackSide=swing%2?1:-1;
         let phase=since;
-        if(t-gesture>=0 && t-gesture<.37 && Math.abs(since)>.28){
+        const manual=gesture>=0 && t-gesture>=0 && t-gesture<.37 && Math.abs(since)>.28;
+        if(manual){
             phase=t-gesture;
             attackSide=dir;
         }
         function stalk(i) {
-            const delta=stride-4*i, side=i%2?1:-1;
-            const z=1-delta*.216;
-            if(z<.28||z>7.2)return;
+            const delta=stride-8*i, side=i%2?1:-1;
+            const z=1-delta*.082;
+            const weight=route(8*i).bamboo*near.bamboo;
+            if(z<.28||z>7.2||weight<.005)return;
             const scale=unit/z;
             const x=cx+side*.438*scale+pan*.55*unit;
             const y=horizon+(ground-horizon)/z;
-            const a=(1-ease(1.4,6.1,z))*ease(.28,.52,z);
+            const a=weight*(1-ease(1.4,6.1,z))*ease(.28,.52,z);
             const cutY=y-scale*.555;
             const width=.093*scale;
             const age=delta*beat;
@@ -168,21 +175,31 @@ function grove({sprites,back,sun,transport}) {
             brush(g,hero-unit*(.18+.18*Math.sin(43*j)),y,hero+unit*(.19+.21*Math.cos(j)),y+2,
                 unit*(.014+j*.0009),soot,.13);
         }
-        const walk=[0,1,3,4,2,1,3,5][Math.floor(stride*3.5)%8];
+        const walk=still?0:stepPose(stride);
+        const automatic=swing>0 && (near.bamboo>.36 || (near.jungle>.3 && swing%2===1));
+        const cutting=!still && (manual||automatic);
         let pose=walk;
-        if(!still && swing>0 && phase>=-.23 && phase<.36)
+        if(cutting && phase>=-.23 && phase<.36)
             pose=phase<0?6:phase<.137?7:8;
         figure(g,sprites,poses[pose],hero,ground+bob,unit,pose>=6?attackSide:1);
-        if(!still && (swing>0 || gesture>=0))
+        if(cutting)
             slash(g,hero,ground-unit*.55,unit*.66,attackSide,phase,-.01,false);
+        margins(view,art,near,true);
         if(swing>1)stalk(swing-1);
         for(const p of plants)if(p.depth<=1)paintReed(p);
-        for(const side of [-1,1]) {
+        if(near.bamboo>0)for(const side of [-1,1]) {
             const sway=still?0:.024*Math.sin(elapsed*.73+side);
             stamp(g,leaves,cx+side*w*.437-pan*.07*unit,.089*h,
-                -side*Math.min(w*.717,h*.74),.42*h,.96,side*.46+sway);
+                -side*Math.min(w*.717,h*.74),.42*h,.96*near.bamboo,side*.46+sway);
             stamp(g,leaves,cx+side*w*.589-pan*.13*unit,h*.916,
-                -side*Math.min(w*.62,h*.61),h*.41,.91,side*.37-sway);
+                -side*Math.min(w*.62,h*.61),h*.41,.91*near.bamboo,side*.37-sway);
+        }
+        if(cutting && phase>=0 && phase<.37) {
+            for(let i=0;i<11;i++){
+                const x=hero+attackSide*unit*(.32+phase*(1+Math.sin(i)));
+                const y=ground-unit*(.6+phase*Math.cos(i)*.83);
+                brush(g,x,y,x+Math.sin(i+phase*14)*16,y+6,2+notes,i%4?soot:red,1-phase/.38);
+            }
         }
         if(!still)for(let i=0;i<19;i++){
             const x=w*((i*.717+elapsed*.025)%1)+Math.sin(i+elapsed)*27;
