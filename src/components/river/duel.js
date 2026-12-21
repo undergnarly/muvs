@@ -49,7 +49,7 @@ function drops(g,x,y,side,size,age) {
 }
 function stage({canvas,sprites,back,sun,ru,transport,walk}) {
     const game=encounter(transport.audioTime());
-    const hud=ranking(canvas,game,ru);
+    const hud=ranking(canvas,game,ru,'duel',transport.tracks);
     const mountain=cut(back,Math.ceil(back.width/2),0,Math.floor(back.width/2),Math.floor(back.height/2));
     // Keep the soles planted across the four different walking poses.
     const stride=cut(walk,0,0,752,752);

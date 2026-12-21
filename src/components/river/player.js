@@ -38,7 +38,7 @@ tracks=tracks.map((track,i)=>({...track,kind:names[track.id]||kinds[i]}));
 let index=Math.max(0,tracks.findIndex(t=>t.kind===(shortcuts[query]||query)));
 let source=-1, revision=0, dispose, pending=false, buffering=false, failed='', slow;
 const foley=createFoley(audio);
-const transport={foley,audioTime:()=>audio.currentTime,snapshot:()=>({playing:!audio.paused&&!audio.ended})};
+const transport={foley,tracks,audioTime:()=>audio.currentTime,snapshot:()=>({playing:!audio.paused&&!audio.ended})};
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
 function updateNotice() {

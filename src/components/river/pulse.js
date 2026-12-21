@@ -7,7 +7,7 @@ import { race } from './distance';
 export function pulse(canvas,transport,kind,ru) {
     const grove=kind==='grove';
     const game=grove?cadence():race(kind);
-    const scores=ranking(canvas,game,ru,kind);
+    const scores=ranking(canvas,game,ru,kind,transport.tracks);
     const control=new AbortController();
     const listen=(type,fn)=>canvas.addEventListener(type,fn,{signal:control.signal});
     const rail=document.createElement('div');
