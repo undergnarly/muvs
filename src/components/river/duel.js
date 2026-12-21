@@ -1,6 +1,7 @@
 import cast from './duel.webp';
 import hills from './sumi.webp';
 import walkUrl from './approach.webp';
+import { ranking } from './ranking';
 import { clamp, ease, random } from './current';
 import { beat, drop, encounter, finale, lead, lensTarget, score, windowSec } from './rhythm';
 import { brush, canvasScene, cut, figure, ivory, layer, red, slash, soot, stamp } from './paper';
@@ -47,6 +48,7 @@ function drops(g,x,y,side,size,age) {
 }
 function stage({canvas,sprites,back,sun,ru,transport,walk}) {
     const game=encounter(transport.audioTime());
+    const hud=ranking(canvas,game,ru);
     const mountain=cut(back,Math.ceil(back.width/2),0,Math.floor(back.width/2),Math.floor(back.height/2));
     // Keep the soles planted across the four different walking poses.
     const stride=cut(walk,0,0,752,752);
@@ -107,6 +109,7 @@ function stage({canvas,sprites,back,sun,ru,transport,walk}) {
     }
     function draw({g,w,h,t,dt,bass,notes,still}) {
         game.advance(t);
+        hud.update(t);
         const cx=w/2, cue=game.next, remaining=cue?cue.tick*beat-t:Infinity;
         const action=game.action, age=action?t-action.at:Infinity;
         const tick=Math.floor(t*8);
@@ -216,7 +219,7 @@ function stage({canvas,sprites,back,sun,ru,transport,walk}) {
         if(canvas.dataset.hits!==String(game.hits))canvas.dataset.hits=String(game.hits);
         if(canvas.dataset.combo!==String(game.combo))canvas.dataset.combo=String(game.combo);
     }
-    return {resize,strike,draw};
+    return {resize,strike,draw,dispose:hud.dispose};
 }
 export async function prepare(url) {
     const walk=new Image();
