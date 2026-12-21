@@ -6,6 +6,8 @@ export const lanes = [
   ['clap','Clap',39,'#f2a7cf'],
   ['rim','Rim',37,'#f6c770'],
   ['perc','Perc',75,'#b1de83'],
+  ['shaker','Shaker',82,'#9ae3bf'],
+  ['bass','Bass',43,'#eeb48a'],
 ];
 
 export function demo(bank) {
@@ -73,3 +75,15 @@ export function download(name,blob){
   link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),30000);
 }
+
+export const exercises=[
+  ['kick','Кик','бум · бум · бум · бум'],
+  ['hat','Хэт','ц · ц · ц · ц'],
+  ['snare','Снейр','пф · пф · пф · пф'],
+  ['clap','Клэп','кша · кша · кша · кша'],
+  ['open','Открытый хэт','тс-с · тс-с · тс-с · тс-с'],
+  ['shaker','Шейкер','ш · ш · ш · ш'],
+  ['rim','Рим','ка · ка · ка · ка'],
+  ['perc','Перкуссия','тук · тук · тук · тук'],
+  ['bass','Бас','м-м · м-м · м-м · м-м'],
+];

@@ -23,6 +23,11 @@ module.exports=({root,check,atomic,voiceType,header})=>{
   const data=path.join(base,'data');
   const bankDir=path.join(data,'bank');
   const takes=path.join(data,'takes');
+  const profileDir=path.join(data,'profile');
+  const profileFile=path.join(profileDir,'index.json');
+  const profile=()=>fs.existsSync(profileFile)?JSON.parse(fs.readFileSync(profileFile,'utf8')):{};
+  const summaryProfile=()=>Object.fromEntries(Object.entries(profile()).map(([k,v])=>[k,{count:v.points.length,id:v.id}]));
+  const voices=()=>Object.fromEntries(Object.entries(profile()).map(([k,v])=>[k,v.points]));
   const incoming=path.join(base,'incoming');
   const bank=()=>{
     const file=path.join(bankDir,'bank.json');
@@ -70,7 +75,7 @@ module.exports=({root,check,atomic,voiceType,header})=>{
   router.get('/',(req,res)=>{
     const projects=fs.existsSync(takes)?fs.readdirSync(takes).filter(n=>n.endsWith('.json'))
       .map(n=>summary(read(n.slice(0,-5)))).sort((a,b)=>b.updated-a.updated):[];
-    res.json({projects,bank:bank().map(({id,lane,name})=>({id,lane,name}))});
+    res.json({projects,profile:summaryProfile(),bank:bank().map(({id,lane,name})=>({id,lane,name}))});
   });
   router.get('/samples/:id',(req,res)=>{
     const {id}=req.params;
@@ -78,6 +83,35 @@ module.exports=({root,check,atomic,voiceType,header})=>{
     res.type('audio/wav').sendFile(path.join(bankDir,id+'.wav'),{cacheControl:false});
   });
   let active=0;
+  router.get('/profile/:lane',(req,res)=>{
+    const saved=profile()[req.params.lane];
+    check(saved?.id,'Пример не найден',404);
+    res.type('audio/wav').sendFile(path.join(profileDir,saved.id+'.wav'),{cacheControl:false});
+  });
+  router.delete('/profile/:lane',(req,res)=>{
+    const state=profile(),saved=state[req.params.lane];
+    check(saved?.id&&saved.id===req.body?.id,'Пример изменился. Обнови страницу.',409);
+    delete state[req.params.lane];
+    atomic(profileFile,state);
+    fs.rmSync(path.join(profileDir,saved.id+'.wav'),{force:true});
+    res.json(summaryProfile());
+  });
+  router.post('/profile/:lane',upload,async(req,res)=>{
+    const file=req.file?.path;
+    try{
+      const lane=req.params.lane;
+      check(file&&bank().some(s=>s.lane===lane));
+      const pcm=await decode(file,voiceType(await header(file)),10);
+      const points=require('./personal').examples(pcm);
+      check(points.length>=2,'Нужно минимум два отчётливых повтора. Сделай короткие паузы.',422);
+      const state=profile(),old=state[lane],id=randomUUID();
+      fs.mkdirSync(profileDir,{recursive:true,mode:0o700});
+      fs.writeFileSync(path.join(profileDir,id+'.wav'),preview(pcm),{flag:'wx',mode:0o600});
+      atomic(profileFile,{...state,[lane]:{id,points}});
+      if(old)fs.rmSync(path.join(profileDir,old.id+'.wav'),{force:true});
+      res.json(summaryProfile());
+    }finally{if(file)fs.rmSync(file,{force:true});}
+  });
   router.post('/takes',upload,async(req,res)=>{
     const file=req.file?.path;
     let busy=false;
@@ -93,7 +127,7 @@ module.exports=({root,check,atomic,voiceType,header})=>{
       const pcm=await decode(file,type);
       const seconds=pcm.length/16000;
       const wav=preview(pcm);
-      const result=await analyze({pcm,bpm,bank:samples,click:bpm>0&&req.body.click==='1'});
+      const result=await analyze({pcm,bpm,bank:samples,profiles:voices(),click:bpm>0&&req.body.click==='1'});
       check(result.detected.length,'Не слышно ударов. Попробуй записать ближе к микрофону.',422);
       const id=randomUUID();
       const take={id,name:title,type,duration:seconds,revision:1,updated:Date.now(),...result};

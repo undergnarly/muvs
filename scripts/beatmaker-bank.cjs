@@ -34,6 +34,17 @@ async function main(){
   }
   await add('clap','GHST Snap','GS_GHST_Snap');
   for(const n of [1,3,4,6])await add('clap','KDR3 0'+n,'KDR3_Clap_0'+n);
+  await add('shaker','Lex 04','Lex Shaker 4');
+  for(const [id,hz,decay] of [['sub',49,.3],['pluck',65.41,.13]]){
+    const pcm=new Float32Array(16000);
+    for(let i=0;i<pcm.length;i++){
+      const t=i/16000;
+      pcm[i]=Math.min(1,i/105,(16000-i)/300)*Math.exp(-t/decay)*
+        (.75*Math.sin(t*2*Math.PI*hz)+.18*Math.sin(t*4*Math.PI*hz));
+    }
+    fs.writeFileSync(path.join(destination,id+'.wav'),require('../server/beatmaker/audio').preview(pcm));
+    samples.push({id,lane:'bass',name:id==='sub'?'Sub G1':'Pluck C2',tone:detect(pcm)[0].tone});
+  }
   fs.writeFileSync(path.join(destination,'bank.json'),JSON.stringify(samples));
   console.log(samples.length,'one-shots');
 }

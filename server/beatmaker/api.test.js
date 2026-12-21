@@ -43,6 +43,13 @@ test('private sample bank, upload and edit roundtrip protect original audio and 
   assert.equal((await record(preview(new Float32Array(8000)))).status,422);
   assert.equal((await record(preview(new Float32Array(61*16000)))).status,413);
   assert.equal((await api('').then(r=>r.json())).projects.length,0);
+  const form=new FormData();
+  form.append('audio',new Blob([wav]),'profile.wav');
+  const profile=await api('/profile/hat',{method:'POST',body:form}).then(r=>r.json());
+  assert.equal(profile.hat.count,4);
+  assert.equal((await fetch(url+'/profile/hat')).status,401);
+  assert.equal((await api('/profile/hat')).status,200);
+  assert.equal((await api('').then(r=>r.json())).projects.length,0);
   const response=await record(wav);
   assert.equal(response.status,201);
   const take=await response.json();
@@ -50,6 +57,10 @@ test('private sample bank, upload and edit roundtrip protect original audio and 
   assert.equal(take.name,'Первый дубль');
   assert.equal(take.pattern.notes.length,8);
   assert.equal(pattern.bars,1);
+  assert.ok(take.detected.every(h=>h.personal&&h.lane==='hat'));
+  const del=await api('/profile/hat',{method:'DELETE',headers:{'content-type':'application/json'},body:JSON.stringify({id:profile.hat.id})});
+  assert.deepEqual(await del.json(),{});
+  assert.equal((await api('/profile/hat')).status,404);
   for(const route of ['/takes/'+id,'/takes/'+id+'/audio','/takes/'+id+'/original','/samples/kick-01']){
     assert.equal((await fetch(url+route)).status,401);
   }

@@ -15,8 +15,12 @@ function classify({features,...hit}) {
   const confidence=Math.round(100/logits.reduce((s,v)=>s+Math.exp(v-max),0));
   return {...hit,lane,confidence};
 }
-const {pcm,bpm,bank,click}=workerData;
-const hits=detect(pcm).map(classify).filter(Boolean);
+const {identify}=require('./personal');
+const {pcm,bpm,bank,click,profiles}=workerData;
+const hits=detect(pcm).map(h=>{
+  const personal=identify(h,profiles);
+  return personal?{...h,...personal,personal:true}:classify(h);
+}).filter(Boolean);
 const samples=match(hits,bank);
 const peaks=[];
 for(let i=0;i<pcm.length;i+=160) {
@@ -25,5 +29,5 @@ for(let i=0;i<pcm.length;i+=160) {
   peaks.push(Math.min(255,Math.round(255*v)));
 }
 const origin=click?0:hits[0]?.time||0;
-const detected=hits.map(({time,lane,velocity,confidence})=>({time,lane,velocity,confidence}));
-parentPort.postMessage({peaks,detected,pattern:{...arrange(detected,bpm,origin),samples,mute:[],quantize:65}});
+const detected=hits.map(({time,lane,velocity,confidence,personal})=>({time,lane,velocity,confidence,personal}));
+parentPort.postMessage({peaks,detected,pattern:{...arrange(detected,bpm,origin),samples,mute:[],quantize:0}});

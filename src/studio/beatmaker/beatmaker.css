@@ -181,3 +181,21 @@
   .bm-pages{gap:0}
   .bm-files button{padding:0 7px}
 }
+.bm-pills{display:flex;flex-wrap:wrap;gap:4px}
+.bm-pills button{border-radius:7px;min-height:34px;color:var(--sub);padding-inline:12px}
+.bm-pills button[aria-pressed=true]{background:#d7fa5815;color:var(--pop)}
+.bm-modes{grid-column:1/-1;margin-bottom:14px}
+.bm-additions{border-radius:12px;background:#232429;border:1px solid #393a41;margin:0 0 14px;padding:14px;min-width:0}
+.bm-additions h2{font-size:18px;margin:12px 0 5px}
+.bm-additions p{margin:4px 0 10px}
+.bm-profile audio{height:39px;min-width:0;max-width:72%}
+.bm-profile .bm-inputs{margin-bottom:8px}
+@media(max-width:660px){
+ .bm-modes{margin:0}
+ .bm-files{grid-row:auto;order:1;justify-self:end}
+ .bm-source .bm-rec{grid-row:auto}
+ .bm-source .bm-tempo{grid-row:auto;grid-column:1}
+ .bm-additions{margin:0;padding:10px}
+ .bm-pills button{padding:0 8px;font-size:12px;gap:4px}
+ .bm-machine,.bm-project,.bm-guide,.bm-message{order:2}
+}

@@ -2,8 +2,9 @@ import {useEffect,useRef,useState} from 'react';
 import {ChevronLeft,ChevronRight,Download,FileAudio,Headphones,Pause,Play,Repeat1,Save,Square,Undo2,Volume2,VolumeX} from 'lucide-react';
 import {request,clock} from '../studio';
 import {Instrument} from './audio';
-import {lanes,demo,download,midi} from './pattern';
+import {lanes,exercises,demo,download,midi} from './pattern';
 import Recorder from './Recorder';
+import Profile from './Profile';
 import './beatmaker.css';
 
 const api='/beatmaker';
@@ -81,6 +82,8 @@ function Row({item,p,bank,step,start,half,change,swap,audition}){
 
 export default function Beatmaker({lock}) {
   const [instrument]=useState(()=>new Instrument());
+  const [mode,setMode]=useState('beat'),[index,setIndex]=useState(0);
+  const personal=mode==='profile';
   const [library,setLibrary]=useState(defaults),[take,setTake]=useState(null);
   const [busy,setBusy]=useState('Загружаю звуки…'),[error,fail]=useState('');
   const [retry,setRetry]=useState(null),[recording,setRecording]=useState('');
@@ -136,7 +139,7 @@ export default function Beatmaker({lock}) {
   },[instrument]);
 
   function begin(){
-    if(((dirty&&take.id)||retry)&&!window.confirm('Оставить текущий черновик без сохранения?'))return false;
+    if((((mode==='beat'&&dirty&&take.id))||retry)&&!window.confirm('Оставить текущий черновик без сохранения?'))return false;
     halt();fail('');return true;
   }
   async function run(label,fn){
@@ -150,6 +153,18 @@ export default function Beatmaker({lock}) {
     open(data);
   }
   async function processFile(file,click){
+    if(personal){
+      const lane=exercises[index][0];
+      if(library.profile[lane]&&!window.confirm('Заменить прежний пример?'))return;
+      const body=new FormData();
+      body.append('audio',file,'example');
+      return run('Запоминаю звучание…',async()=>{
+        const profile=await request(api+'/profile/'+lane,'POST',body);
+        setLibrary(db=>({...db,profile}));
+        const next=exercises.findIndex(([id],i)=>i>index&&!profile[id]);
+        if(next>=0)setIndex(next);
+      });
+    }
     if(file.size>24*1024*1024)return fail('Файл больше 24 МБ. Выбери отрывок до минуты.');
     const name=file.name?.replace(/\.[^.]+$/,'').trim().slice(0,80)||'Бит '+new Date().toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
     const body=new FormData();
@@ -158,6 +173,13 @@ export default function Beatmaker({lock}) {
     setRetry({file,click});
     await run('Разбираю удары и подбираю сэмплы…',async()=>{
       confirmSaved(await request(api+'/takes','POST',body));
+    });
+  }
+  function remove(lane,id){
+    if(!window.confirm('Удалить этот пример из профиля?'))return;
+    run('Удаляю…',async()=>{
+      const profile=await request(api+'/profile/'+lane,'DELETE',{id});
+      setLibrary(db=>({...db,profile}));
     });
   }
   function change(next,remember=true){
@@ -242,8 +264,15 @@ export default function Beatmaker({lock}) {
         <button disabled={blocked} onClick={()=>run('Собираю WAV…',async()=>download(take.name+'.wav',await instrument.render(p)))}><FileAudio/>WAV</button>
       </div>
     </header>
+    <div className="bm-modes bm-pills">
+      {[['beat','Новый бит'],['profile','Мои звуки']].map(([key,label])=>
+        <button key={key} aria-pressed={mode===key} disabled={blocked} onClick={()=>{halt();setMode(key);fail('');}}>
+          {label}{key==='profile'&&<small>{Object.keys(library.profile).length}/{exercises.length}</small>}
+        </button>)}
+    </div>
+    {personal&&<Profile {...{index,setIndex,remove,blocked}} profile={library.profile}/>}
     <section className="bm-source" aria-label="Новая запись">
-      <Recorder {...{instrument,begin,recording,setRecording,processFile,fail}} bpm={p.bpm} busy={!!busy} stopPlayback={halt}/>
+      <Recorder key={mode} {...{instrument,begin,recording,setRecording,processFile,fail,personal}} bpm={p.bpm} busy={!!busy} stopPlayback={halt}/>
       <div className="bm-tempo">
         <button aria-label="Медленнее" disabled={blocked||p.bpm<=55} onClick={()=>setTempo(p.bpm-1)}>−</button>
         <label><input aria-label="Темп" type="number" min={55} max={200} key={p.bpm} defaultValue={p.bpm} disabled={blocked}
@@ -254,7 +283,7 @@ export default function Beatmaker({lock}) {
           }}/>BPM</label>
         <button aria-label="Быстрее" disabled={blocked||p.bpm>=200} onClick={()=>setTempo(p.bpm+1)}>+</button>
       </div>
-      <div className="bm-limit">До 1 минуты · 24 МБ<br/>M4A, MP3, WAV, OGG, WebM</div>
+      <div className="bm-limit">{personal?'Пример до 10 секунд':'До 1 минуты · 24 МБ'}<br/>M4A, MP3, WAV, OGG, WebM</div>
     </section>
     {busy&&<div className="bm-message" role="status">{busy}</div>}
     {error&&<div className="bm-message failure" role="alert">{error}
@@ -262,6 +291,7 @@ export default function Beatmaker({lock}) {
         <button onClick={()=>download(retry.file.name||('Запись.'+(retry.file.type.includes('mp4')?'m4a':'webm')),retry.file)}>Скачать запись</button>
         <button onClick={()=>{setRetry(null);fail('');}}>Закрыть</button></>}
     </div>}
+    {!personal&&<>
     <fieldset disabled={blocked} className="bm-machine">
       <div className="bm-strip">
         <div className="bm-transport">
@@ -305,5 +335,6 @@ export default function Beatmaker({lock}) {
       <a href={url+'/original'} download><Download/>Исходник</a>
     </div>}
     <p className="bm-guide">Нажми на клетку, чтобы добавить или убрать удар. Стрелки у названия сэмпла меняют звук на ходу. Сетка на 0% сохраняет твой ритм.</p>
+    </>}
   </main>;
 }

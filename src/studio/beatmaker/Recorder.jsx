@@ -3,9 +3,9 @@ import {AudioLines,FileAudio,Mic,Square} from 'lucide-react';
 import {click} from './audio';
 import {clock} from '../studio';
 
-export default function Recorder({instrument,bpm,busy,begin,recording,setRecording,processFile,fail,stopPlayback}){
+export default function Recorder({instrument,bpm,busy,personal,begin,recording,setRecording,processFile,fail,stopPlayback}){
   const file=useRef(),session=useRef(null),preview=useRef(null);
-  const [metronome,setMetronome]=useState(true);
+  const [metronome,setMetronome]=useState(!personal);
   const [pulse,setPulse]=useState(null),[elapsed,setElapsed]=useState(0);
   const [monitor,setMonitor]=useState(false);
   const input=useRef();
@@ -113,7 +113,7 @@ export default function Recorder({instrument,bpm,busy,begin,recording,setRecordi
         if(rec.state==='recording'){
           const sec=ctx.currentTime-s.started;
           setElapsed(Math.floor(sec));
-          if(sec>=59)rec.stop();
+          if(sec>=(personal?5:59))rec.stop();
         }
       };
       tick();s.timer=setInterval(tick,12);
@@ -128,7 +128,7 @@ export default function Recorder({instrument,bpm,busy,begin,recording,setRecordi
     <div className="bm-inputs">
       <button className={'bm-mic'+(recording?' active':'')} disabled={busy} onClick={record}>
         {recording?<Square fill="currentColor"/>:<Mic/>}
-        {live?'Стоп '+clock(elapsed):recording?'Отмена':'Записать'}
+        {live?'Стоп '+clock(elapsed):recording?'Отмена':personal?'Пример':'Записать'}
       </button>
       <button disabled={busy||!!recording} onClick={()=>file.current.click()}><FileAudio/>Файл</button>
       <input ref={file} type="file" hidden accept="audio/*,.m4a,.wav,.mp3,.ogg,.webm" onChange={e=>{
@@ -147,7 +147,7 @@ export default function Recorder({instrument,bpm,busy,begin,recording,setRecordi
     <div className="bm-tip" aria-live="polite">
       {recording?<><AudioLines/>{live?'Идёт запись':recording==='permission'?'Разреши доступ к микрофону':'Вступай через '+recording}
         <span className="bm-level"><i ref={input}/></span></>:
-        metronome?'Вступай после четырёх кликов. В наушниках метроном не попадёт в запись.':'Без отсчёта. Темп определится по записи.'}
+        personal&&!metronome?'Начни сразу после нажатия «Пример».':metronome?'Вступай после четырёх кликов. В наушниках метроном не попадёт в запись.':'Без отсчёта. Темп определится по записи.'}
     </div>
   </div>;
 }
