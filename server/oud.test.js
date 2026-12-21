@@ -89,3 +89,35 @@ test('Oud rejects invented totals, invalid names, skipped beats, impossible timi
     assert.equal((await send({name:'A',taps:old})).status,400);
     assert.equal((await send({name:'A',taps:entire,start:{hits:0,from:300}})).status,400);
 });
+
+test('one name before the first note and independent standings across all four tracks',async t=>{
+    const {start,request,taps,pass,restart}=await setup(t);
+    const {performanceFor}=await import('../src/components/river/cadence.js');
+    const key=await start(),other=await start();
+    const boards=async cookie=>(await request('/boards',cookie)).json();
+    const row=(kind,n)=>{
+        const {first,period}=performanceFor(kind);
+        return {kind,taps:Array.from({length:n},(_,i)=>first+i*period)};
+    };
+    assert.equal((await request('/name',key,{name:'Лотос'})).status,200);
+    assert.equal((await boards(key)).name,'Лотос');
+    assert.equal((await boards(other)).name,'');
+    assert.deepEqual((await boards(key)).boards.koto.top,[]);
+    assert.equal((await request('/best',key,row('koto',8))).status,400);
+    pass();
+    for(const entry of [row('koto',8),row('dub',6),row('grove',4),{kind:'duel',taps:taps(5)}])
+        assert.equal((await request('/best',key,entry)).status,200);
+    assert.equal((await request('/best',other,row('koto',11))).status,200);
+    assert.equal((await request('/best',other,{kind:'dub',taps:row('koto',3).taps.map(t=>t+.42)})).status,400);
+    assert.equal((await request('/best',key,{kind:'__proto__',taps:[1]})).status,400);
+    assert.equal((await request('/name',key,{name:'Парус'})).status,200);
+    restart();
+    const result=await boards(key);
+    assert.equal(result.boards.koto.me.rank,2);
+    for(const [k,n] of Object.entries({koto:8,dub:6,grove:4,duel:5})){
+        assert.equal(result.boards[k].me.best,n);
+        assert.equal(result.boards[k].me.name,'Парус');
+    }
+    assert.equal((await boards(other)).boards.dub.me,null);
+    assert.equal((await (await request('',key)).json()).me.best,5);
+});

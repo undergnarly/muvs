@@ -4,6 +4,10 @@ const path = require('node:path');
 const { randomBytes, createHash } = require('node:crypto');
 const chart = import('../src/components/river/rhythm.js');
 
+const cadence = import('../src/components/river/cadence.js');
+const kinds = ['koto','grove','duel','dub'];
+const validName = name => typeof name==='string' && /^[\p{L}\p{M}\p{N} ._'’-]{0,18}$/u.test(name);
+const cleanName = name => name.trim().replace(/ +/g,' ');
 const lifetime = 3600000;
 function player(req, res) {
     let token = /(?:^|;\s*)muvs_oud=([a-f0-9]{48})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
@@ -17,20 +21,25 @@ function player(req, res) {
 }
 
 // Accept consecutive timed inputs, never a total supplied by the client.
-async function streak(taps, start, elapsed) {
-    const {validRun} = await chart;
-    if (!validRun(taps, start)) return 0;
-    if (taps.at(-1)[0] - taps[0][0] > elapsed/1000 + .5) return 0;
-    return taps.length;
+async function streak(kind, taps, start, elapsed) {
+    const duel = kind === 'duel';
+    if (duel ? !(await chart).validRun(taps,start) : !(await cadence).validCadence(kind,taps)) return 0;
+    const span = duel ? taps.at(-1)[0] - taps[0][0] : taps.at(-1) - taps[0];
+    return span > elapsed/1000 + .5 ? 0 : taps.length;
 }
 
-function ranking(rows, id) {
-    const item = entry => ({
-        name: entry.name, best: entry.best, rank: 1 + rows.findIndex(r => r.best === entry.best),
+// Existing Oud rows keep their best field, identity cookie and file.
+const high = (row,kind) => (kind==='duel' ? row.best : row.scores?.[kind]) || 0;
+function ranking(rows, id, kind) {
+    const leaders = rows.filter(row=>high(row,kind)>0).sort((a,b)=>high(b,kind)-high(a,kind));
+    const item = row => ({
+        name: row.name, best: high(row,kind),
+        rank: 1 + leaders.findIndex(r => high(r,kind) === high(row,kind)),
     });
-    const mine = id && rows.find(r => r.id === id);
-    return {top: rows.slice(0,3).map(item), me: mine ? item(mine) : null};
+    const mine = id && leaders.find(r => r.id === id);
+    return {top: leaders.slice(0,3).map(item), me: mine ? item(mine) : null};
 }
+const profile = (rows,id) => rows.find(r=>r.id===id)?.name || '';
 
 module.exports = function oud({ dataDir, now = Date.now }) {
     const api = express.Router();
@@ -49,14 +58,18 @@ module.exports = function oud({ dataDir, now = Date.now }) {
     }
     // One production API process. Serialize read/modify/rename so two finishes
     // arriving together cannot overwrite a better result or truncate the file.
-    function save(id, name, best) {
+    function save(id, name, kind, best=0) {
         const task = queue.then(async () => {
             const list = await read();
             const previous = list.find(r => r.id === id);
-            if (previous && best <= previous.best && previous.name === name) return list;
-            const updated = list.filter(r => r.id !== id);
-            updated.push({id, name, best: Math.max(previous?.best || 0, best)});
-            updated.sort((a,b) => b.best - a.best);
+            const next = {...(previous || {id, name:'', best:0})};
+            if (name!==undefined) next.name=cleanName(name);
+            if (best <= high(next,kind) && next.name===(previous?.name || '')) return list;
+            if (kind==='duel') next.best=Math.max(next.best, best);
+            else if (kind) next.scores={...next.scores,[kind]:Math.max(high(next,kind),best)};
+            const updated = list.slice();
+            if(previous)updated[list.indexOf(previous)]=next;
+            else updated.push(next);
             await fs.writeFile(file+'.tmp',JSON.stringify(updated),{mode:0o600});
             await fs.rename(file+'.tmp',file);
             rows = updated;
@@ -79,21 +92,39 @@ module.exports = function oud({ dataDir, now = Date.now }) {
         next();
     });
     api.use(express.json({limit:'24kb'}));
-    api.get('/',async (req,res)=>res.json(ranking(await read(),player(req))));
+    api.get('/',async (req,res)=>{
+        const kind=req.query.kind??'duel';
+        if (!kinds.includes(kind)) return res.sendStatus(400);
+        res.json(ranking(await read(),player(req),kind));
+    });
+    api.get('/boards',async (req,res)=>{
+        const rows=await read(), id=player(req);
+        const boards=Object.fromEntries(kinds.map(k=>[k,ranking(rows,id,k)]));
+        res.json({name:profile(rows,id),boards});
+    });
     api.post('/start',async (req,res)=>{
+        const kind=req.body?.kind??'duel';
+        if (!kinds.includes(kind)) return res.sendStatus(400);
         const id = player(req,res);
         if (starts.size >= 8192 && !starts.has(id)) return res.sendStatus(429);
         if (!starts.has(id)) starts.set(id,now());
-        res.json(ranking(await read(),id));
+        const rows=await read();
+        res.json({...ranking(rows,id,kind),name:profile(rows,id)});
+    });
+    api.post('/name',async (req,res)=>{
+        const id=player(req), name=req.body?.name;
+        if (!starts.has(id)) return res.sendStatus(403);
+        if (!validName(name)) return res.sendStatus(400);
+        res.json({name:profile(await save(id,name),id)});
     });
     api.post('/best',async (req,res)=>{
         const id = player(req);
         if (!starts.has(id)) return res.sendStatus(403);
-        const {name,taps,start} = req.body || {};
-        if (typeof name !== 'string' || !/^[\p{L}\p{M}\p{N} ._'’-]{0,18}$/u.test(name)) return res.sendStatus(400);
-        const best = await streak(taps,start,now()-starts.get(id));
+        const {name,taps,start,kind='duel'} = req.body || {};
+        if (!kinds.includes(kind) || (name!==undefined && !validName(name))) return res.sendStatus(400);
+        const best = await streak(kind,taps,start,now()-starts.get(id));
         if (!best) return res.sendStatus(400);
-        res.json(ranking(await save(id,name.trim().replace(/ +/g,' '),best),id));
+        res.json(ranking(await save(id,name,kind,best),id,kind));
     });
     api.use((err,req,res,next)=>{
         if (res.headersSent) return next(err);
