@@ -50,8 +50,8 @@ export function prepareProfile(tracks) {
 }
 export const riverStart = stretch * 3;
 export const riverMix = s => smooth(riverStart - 145, riverStart, s);
-export const clearance = s => mix(5.65, 4.65, riverMix(s));
-export const heightStep = s => mix(3.38, 2.84, riverMix(s));
+export const clearance = s => mix(5.75, 4.86, riverMix(s));
+export const heightStep = s => mix(3.25, 2.58, riverMix(s));
 export const riverAxis = s => Math.sin(.033 * s) * 1.24 + .63 * Math.cos(.058 * s)
     - 22 * smooth(shore - 135, shore - 12, s);
 export const riverWidth = s => 10.8 + 1.16 * Math.sin(.049 * s) + .72 * Math.cos(.088 * s)

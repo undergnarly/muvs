@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { routeClock } from './music.js';
-import { advance, beat, cellAt, obstaclesFor, distanceAt, shore, envelope, gatesFor, move, newRun, position, section } from './flight.js';
+import { advance, beat, cellAt, obstaclesFor, distanceAt, shore, envelope, gatesFor, move, newRun, position, section, prepareProfile, level, stretch, riverWidth, riverAxis, clearance, heightStep, sand } from './flight.js';
 
 const { tracks } = JSON.parse(fs.readFileSync(new URL('../public/game3/course.json', import.meta.url)));
 
@@ -205,4 +205,16 @@ test('odd boost intervals and delayed audio never skip a chapter', () => {
     clock.plan(101, false, () => true);
     assert.equal(clock.read(101).time, section);
     assert.equal(clock.read(101).index, 1);
+});
+
+test('the baked profile stays downhill, preserves the river channel and ends on dry sand', () => {
+    prepareProfile(tracks);
+    for (let s = 0; s < shore - 145; s++) {
+        const descent = level(s) - level(s + 1);
+        assert.ok(descent >= 0 && descent < .38, 'slope at ' + s);
+        assert.ok(clearance(s) - heightStep(s) > 2.2);
+        if (s >= 3 * stretch) assert.ok(riverWidth(s) - Math.abs(riverAxis(s)) > 6);
+    }
+    assert.ok(-riverAxis(shore) > riverWidth(shore));
+    assert.ok(Math.abs(level(shore) - sand - 1.13) < .001);
 });

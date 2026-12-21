@@ -1,3 +1,4 @@
+import { textured } from './materials.js';
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -81,6 +82,7 @@ export function createPilot(scene, signal) {
     oval(dark, 0, .137, -.883, .154, .091, .13);
     for (const [mat, parts] of pieces) {
         mat.side = T.DoubleSide;
+        textured(mat, 'cloth');
         pilot.add(new T.Mesh(mergeGeometries(parts), mat));
     }
     scene.add(pilot);

@@ -1,9 +1,11 @@
 import * as T from 'three';
-import { beat, clamp, mix, center, level, speed, section, envelope, step, smooth, duration, distanceAt, landingTime, stretch } from './flight.js';
+import { beat, clamp, mix, center, level, heightStep, riverMix, coast, section, envelope, step, smooth, duration, distanceAt, landingTime, stretch } from './flight.js';
 import { createValley, skies } from './terrain.js';
 import { createPilot } from './pilot.js';
-import { createPasses } from './passes.js';
-import { obstacles, flightGear } from './objects.js';
+import { waterUniforms, mirrorPilot } from './water.js';
+import { batch } from './materials.js';
+import { roll } from './passes.js';
+import { createCourse, flightGear } from './objects.js';
 
 const ease = f => f * f * (3 - 2 * f);
 
@@ -19,7 +21,7 @@ function hoop(material, white, dark) {
     add(2.84, .038, 1, dark);
     add(2.18, .06, 1, white);
     for (let j = 0; j < 4; j++) add(3.04, .079, 1, material, Math.PI * .5 * j - .32, .64);
-    return group;
+    return batch(group);
 }
 
 function plume(scene) {
@@ -91,34 +93,32 @@ export function createView(canvas, reduced) {
     const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
     const scene = new T.Scene();
     const camera = new T.PerspectiveCamera(60, 1, .055, 1000);
-    const paint = createValley(scene);
+    const water = waterUniforms();
+    const paint = createValley(scene,water);
+    scene.fog = new T.Fog(0xe4e6de,86,350);
     const light = new T.DirectionalLight(0xfff7ee, 2.06);
     light.position.set(-4, 9, 3);
-    scene.add(new T.HemisphereLight(0xfffaff, 0xa3abc6, 1.72), light);
+    const skyLight = new T.HemisphereLight(0xfffaff, 0xa3abc6, 1.72);
+    scene.add(skyLight, light);
     const fabric = new T.MeshStandardMaterial({ roughness: .86, emissiveIntensity: .23, flatShading: true });
     const pilot = createPilot(scene, fabric);
     const hot = new T.MeshBasicMaterial();
-    const far = new T.MeshBasicMaterial();
+    const reflect = mirrorPilot(pilot, [skyLight,light], water);
     const ivory = new T.MeshBasicMaterial({ color: 0xfff8ef });
     const ink = new T.MeshBasicMaterial({ color: 0x17222c });
-    const hoops = [hot, far, far].map(mat => hoop(mat, ivory, ink));
-    scene.add(...hoops);
+    const course = createCourse(scene,hoop(hot,ivory,ink),water.rocks.value,water.casters.value);
     const tails = [plume(scene), plume(scene)];
     const wind = gusts(scene);
-    const hazards = obstacles(scene);
     const gear = flightGear(scene, fabric);
-    const passes = createPasses(scene);
-    const exit = hoop(hot, ivory, ink);
-    scene.add(exit);
     const temp = new T.Vector3();
     const colors = skies.map(p => new T.Color(p[3]));
     const v = new T.Vector3();
-    let w, h;
+    let w, h, baseFov, throttle = 0, previousTime = 0;
     function resize() {
         w = canvas.clientWidth;
         h = canvas.clientHeight;
         camera.aspect = w / h;
-        camera.fov = 2 * Math.atan(Math.max(.535, .317 / camera.aspect)) * 180 / Math.PI;
+        camera.fov = baseFov = 2 * Math.atan(Math.max(.535, .317 / camera.aspect)) * 180 / Math.PI;
         camera.updateProjectionMatrix();
         renderer.setPixelRatio(Math.min(devicePixelRatio, 2, Math.sqrt(1740000 / (w * h))));
         renderer.setSize(w, h, false);
@@ -128,41 +128,52 @@ export function createView(canvas, reduced) {
         if (w !== canvas.clientWidth || h !== canvas.clientHeight) resize();
         const t = run.time;
         const now = first * section + t;
+        const music = first * section + (run.music ?? t);
         const offset = first * stretch;
         const landing = smooth(landingTime, duration, now);
         const launch = first === 0;
         const jump = launch ? 1 - smooth(.36, 1.42, t) : 0;
         const s = distanceAt(now) * (launch ? smooth(.5, 1.92, t) : 1);
         const handling = 1 - smooth(landingTime, landingTime + beat * 4, now);
-        const pulse = preview || reduced || now >= duration ? 0 : Math.pow(1 - (now / beat % 1), 3.8);
+        const pulse = preview || reduced || now >= duration ? 0 : Math.pow(1 - (music / beat % 1), 3.8);
         const intro = preview ? 1 : reduced ? 0 : 1 - ease(clamp(t / 1.7, 0, 1));
         const lift = Math.sin(Math.PI * intro);
         const anim = reduced ? 0 : elapsed;
         const a = (first + chapter) % 4;
         const b = (a + 1) % 4;
         const blend = a === 3 ? 0 : ease(clamp((t - (chapter + 1) * section + 1.6) / 1.6, 0, 1));
-        const bass = envelope(tracks, now, 'bass');
-        const air = envelope(tracks, now, 'air');
+        const bass = envelope(tracks, music, 'bass');
+        const air = envelope(tracks, music, 'air');
         const impact = reduced || preview ? .28 : bass;
         const kick = pulse * (.69 + .41 * impact);
         paint(tracks, s, anim, camera.aspect, intro, a, b, blend, impact, reduced ? 0 : air, kick);
         hot.color.lerpColors(colors[a], colors[b], blend);
-        far.color.copy(hot.color).lerp(ivory.color, .32);
+        scene.fog.color.set(skies[a][1]).lerp(ivory.color,.38);
         fabric.color.copy(hot.color);
         fabric.emissive.copy(hot.color);
         const x0 = center(s), y0 = level(s);
         const tx = (center(s + 15) - center(s - 5)) / 20;
         const drift = Math.sin(anim * .78);
-        const event = passes(run, gates, offset, anim);
+        const event = roll(run,gates);
+        const river = riverMix(s) * (1 - coast(s));
+        const boost = !reduced && start && run.boost ? 1 - landing : 0;
+        throttle = preview ? 0 : mix(throttle,boost,1-Math.exp(-Math.max(0,elapsed-previousTime)*6.5));
+        previousTime = elapsed;
+        const fov = baseFov + throttle * 7.4;
+        if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
         const bank = event?.strength || 0;
         const blade = event?.gate.kind === 'slot';
         const steerX = run.x * step * handling;
-        const steerY = run.y * step * handling;
-        const d = mix(mix(9, 4.5, intro), 13, landing);
-        const pitch = mix(.201 + .008 * impact, .096, landing);
+        const steerY = run.y * heightStep(s) * handling;
+        const d = mix(mix(8.45 + river * (camera.aspect > 1 ? 8.8 : 6.4), 4.5, intro), 13, landing);
+        const slope = (level(s-9)-level(s+22))/31;
+        const descent = mix(.195, slope, reduced ? .26 : .94);
+        const dive = river * (1-intro);
+        const clearanceView = (1 - intro) * (1 - river) * (1 - bank) * (1 - landing);
+        const pitch = mix(descent + .014 + dive * .17 + .066 * clearanceView, .096, landing);
         const follow = mix(clamp(1 - .185 * camera.aspect / .46, .31, .82),1,bank);
         const standing = .096 - .14 * (1 - smooth(545, 850, h));
-        const height = d * (pitch + mix(mix(.105, camera.aspect > 1 ? .005 : standing, intro), .094, landing));
+        const height = d * (pitch + mix(mix(.112 - .14 * dive + .053 * clearanceView, camera.aspect > 1 ? .005 : standing, intro), .094, landing));
         const cx = x0 + steerX * follow + intro * .14 * drift;
         const takeoff = jump * (1.92 + .73 * Math.sin(Math.PI * jump));
         const cy = y0 + steerY * mix(.67, .9, bank) + takeoff;
@@ -173,11 +184,11 @@ export function createView(canvas, reduced) {
         camera.rotateZ(reduced ? 0 : (-.024 * run.x - .028 * delta) * handling);
         const base = Math.min(1, Math.max(.55, camera.aspect * 1.15));
         const hero = Math.min(.79, .18 + .89 * camera.aspect, .79 * h / 798) * (launch ? .93 : 1);
-        const scale = mix(mix(base * 1.1, hero, intro), .96, landing);
+        const scale = mix(mix(base * (1.12 + .36 * river), hero, intro), .96, landing);
         const upright = Math.max(jump, smooth(.01, .29, landing));
         pilot.scale.set(scale * (1 - .126 * upright),scale,scale);
         pilot.position.set(x0 + steerX, y0 + steerY + takeoff + (1-upright) * (.045 * Math.sin(anim * 1.8) - lift * .62), -s);
-        pilot.rotation.set(mix(.15 + intro * .18 + .26 * climb - lift * .42, 1.51, upright),
+        pilot.rotation.set(mix(.15 + (.195 - descent)*.79 + intro * .18 + .26 * climb - lift * .42, 1.51, upright),
             -Math.atan(tx) - .19 * delta * handling - .12 * drift * intro,
             (1 - upright) * mix(-.165 * run.x - .54 * delta + drift * (.022 + .17 * intro) + lift * .32,
                 blade ? event.gate.turn * event.aligned * Math.PI / 2 : 0, bank), 'YXZ');
@@ -187,30 +198,9 @@ export function createView(canvas, reduced) {
             temp.set(side * 1.046, .097, -.34).applyMatrix4(pilot.matrixWorld);
             tails[i](temp, anim, hot.color, side, intro, upright < .35 && !landing);
         }
-        wind(s, anim, reduced ? 0 : air);
+        wind(s, anim, reduced ? 0 : air * .44 + throttle*.66);
         gear(pilot, level(0) + 1.92 - hero * 1.15, t, launch, landing, reduced);
-        const previous = dangers[run.obstacle - 1];
-        hazards(previous && t - previous.time < .21 && !run.verdict?.crash ? previous : dangers[run.obstacle], t, offset, reduced);
-        const prev = gates[run.next - 1];
-        exit.visible = !!prev && t - prev.time < .24 && !(prev.kind && run.verdict.crash);
-        if (exit.visible) {
-            const z = offset + prev.time * speed;
-            exit.position.set(center(z) + prev.x * step, level(z) + prev.y * step, -z);
-            exit.rotation.z = anim * .34;
-            exit.scale.setScalar(1 + (run.verdict.hit && !reduced ? (t - prev.time) * 1.6 : 0));
-            if (prev.kind === 'slot') { exit.scale.x *= .36; exit.rotation.z = 0; }
-        }
-        for (let i = 0; i < hoops.length; i++) {
-            const gate = gates[run.next + i];
-            const ring = hoops[i];
-            ring.visible = Boolean(gate) && !preview && t > .45 && gate.time - t < 6.5;
-            if (!ring.visible) continue;
-            const z = offset + gate.time * speed;
-            ring.position.set(center(z) + gate.x * step, level(z) + gate.y * step, -z);
-            ring.rotation.z = anim * .34;
-            ring.scale.setScalar((i === 0 ? 1 : .83) * (1 + .166 * kick + .021 * impact));
-            if (gate.kind === 'slot') { ring.scale.x *= .36; ring.rotation.z = 0; }
-        }
+        course(gates,dangers,offset,s,anim,kick,run,reduced);
         if (start && !reduced) {
             const reaction = run.verdict;
             if (reaction?.hit && t - reaction.time < .38) {
@@ -218,6 +208,8 @@ export function createView(canvas, reduced) {
                 camera.position.add(v);
             }
         }
+        water.flyer.value.set(pilot.position.x,-s, 1 - Math.max(intro,landing,river));
+        reflect(renderer,camera,s);
         renderer.render(scene, camera);
     };
 }

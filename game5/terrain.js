@@ -1,13 +1,14 @@
 import * as T from 'three';
-import { center, level, speed, envelope, mix, clamp, coast, sand, stretch, shore, smooth } from './flight.js';
+import { center, level, speed, envelope, mix, clamp, coast, sand, stretch, shore, smooth, riverAxis, riverWidth, riverMix, clearance } from './flight.js';
+import { waterUniforms, waterShader } from './water.js';
 import { createWoods, createCaves } from './habitat.js';
 
 // Paper, atmospheric haze, ink, sun / pilot. Shader colors are display RGB.
 export const skies = [
     ['#fff9ed', '#c6d2d5', '#121b25', '#ff5320'],
-    ['#fffbe2', '#98c5ae', '#102b26', '#ff5574'],
+    ['#faf8e7', '#acbeab', '#172c25', '#ff5c29'],
     ['#fff2dc', '#c48153', '#27172c', '#ffb31f'],
-    ['#f7ffeb', '#93cdac', '#071f20', '#29ef97'],
+    ['#fbf8e8', '#9ab9a7', '#102723', '#ff5a23'],
 ];
 const profiles = skies.map(p => p.map(hex => new T.Color(hex).convertLinearToSRGB()));
 const rand = (x, z) => {
@@ -37,9 +38,12 @@ for (let j = 0; j < rows; j++) {
 }
 function sculpt(geometry, tracks, id) {
     const attr = geometry.attributes.position;
+    const channel = geometry.attributes.channel;
     for (let j = 0; j <= rows; j++) {
         const s = (id + j / rows) * span;
         const y0 = level(s), x0 = center(s);
+        const axis = riverAxis(s), size = riverWidth(s), water = riverMix(s);
+        const meadow = smooth(stretch - 180, stretch + 52, s) * (1 - smooth(2 * stretch - 165, 2 * stretch, s));
         const t = s / speed;
         const a = envelope(tracks, t, 'bass');
         const b = envelope(tracks, t, 'mid');
@@ -63,17 +67,23 @@ function sculpt(geometry, tracks, id) {
             const floor = -30 + g * 11 + a * 4 + rough * 2.7 + 3 * crags;
             const teeth = Math.min(1, wall / 16) * (10 * g + 5 * rough + 18 * crags);
             const spine = Math.min(wall, 75) * (crags - .58) * .72;
-            const soften = smooth(stretch - 190, stretch + 50, s);
-            const jungle = smooth(3 * stretch - 120, 3 * stretch + 18, s);
             const mountain = floor + teeth + spine + relief * .79 + peaks * .74 + clamp(wall / 55, 0, 1) * waveform;
-            const terrain = y0 + mountain * (1 - soften * .16 - jungle * .21) - jungle * 3;
+            const verge = smooth(6, 22, r);
+            const turf = .31 * (rough - .5) + (.46 + 3 * verge) * (g - .5) + verge * (crags*6.3 + 1.6*f);
+            const bank = Math.abs(dx-axis)-size;
+            const banks = smooth(0, 6, bank) * (1.6 + rough * 1.32 + g * 2.74 + crags * 1.5);
+            const trail = mix(turf, banks, water);
+            const hills = smooth(9, 28 + 41*meadow, r) * mix(1, smooth(3, 19, bank), water);
+            const lowland = 1 - meadow*.36 - water*.53;
+            const terrain = y0 - clearance(s) + mix(trail, Math.max(1.4, mountain + 7) * lowland, hills);
             const foreshore = sand + (rough - .5) * .087 + Math.max(0, 1 - (s - shore + 90) / 101) * Math.max(0, r - 8) * .21
                 - clamp((s - shore - 3 + 1.7 * Math.sin(.36 * dx)) * .084, 0, 2);
-            const y = mix(terrain, foreshore, smooth(shore - 158, shore - 25, s));
+            const y = mix(terrain, foreshore, smooth(shore - 121, shore - 22, s));
+            channel.setXY(j * width + i + sides, -bank, water);
             attr.setXYZ(j * width + i + sides, x, y, -s);
         }
     }
-    attr.needsUpdate = true;
+    attr.needsUpdate = channel.needsUpdate = true;
 }
 
 const common = `
@@ -100,7 +110,7 @@ const skyFragment = common + `
             mix(.635+.022*intro-.048*smoothstep(.65,1.4,aspect),.644,beach)+kick*.006);
         float d = length(sun);
         float glow = max(0.,1.-d/(r*1.45));
-        vec3 disc=mix(accent,vec3(1.,.91,.48),beach);
+        vec3 disc=mix(vec3(1.,.31,.095),vec3(1.,.77,.31),beach);
         float halo=abs(d-r*(1.11+.13*kick));
         color=mix(color,disc,.21*glow+kick*.37*(1.-smoothstep(.0004,.0026,halo)));
         color = mix(color,mix(disc,paper,.09),1.-smoothstep(r-.001,r+.001,d));
@@ -123,7 +133,7 @@ const skyFragment = common + `
         gl_FragColor=vec4(color+grit()*.049,1.);
     }
 `;
-const rockFragment = common + `
+const rockFragment = common + waterShader + `
     varying vec3 world;
     varying float depth;
     void main() {
@@ -143,8 +153,16 @@ const rockFragment = common + `
         vec3 col=mix(stone,ice,snow);
         float stratum=.5+.5*sin(world.y*1.9+world.x*.53+fold*16.+cut*4.);
         col=mix(col,ice, .45*smoothstep(.89,.99,stratum)*smoothstep(.44,.75,fold));
-        vec3 moss=mix(ink,vec3(.22,.49,.26),clamp(.22+.54*light+.33*fold,0.,1.));
-        moss=mix(moss,vec3(.59,.74,.35),.46*snow*smoothstep(.37,.7,cut));
+        vec3 moss=mix(ink,vec3(.32,.51,.285),clamp(.22+.54*light+.33*fold,0.,1.));
+        moss=mix(moss,vec3(.78,.804,.42),.46*snow*smoothstep(.37,.7,cut));
+        // Finer grass is aligned to the field, not the cliff strata.
+        vec2 field=world.xz*vec2(.29,.19);
+        float grass=cloud(field+.7*fold);
+        float blades=n(field*vec2(36.,14.)+grass*2.);
+        float ground=clamp(.23+.33*light+.18*fold+.26*grass+.07*blades,0.,1.);
+        vec3 pasture=mix(vec3(.102,.231,.154),vec3(.735,.792,.382),ground*ground);
+        pasture+=vec3(.101,.106,.031)*smoothstep(.56,.8,grass);
+        moss=mix(moss,pasture,smoothstep(.69,.94,normal.y));
         col=mix(col,moss,trees);
         col=mix(col,mix(ink,vec3(.73,.32,.155),clamp(.09+.49*light+.24*fold+.15*stratum,0.,1.)),cave);
         float h=world.y-world.z*.195;
@@ -153,23 +171,40 @@ const rockFragment = common + `
         col=mix(col,haze,clamp(fog*.92+low*(.12+fold*.12),0.,1.));
         col=mix(col,paper,smoothstep(340.,780.,depth)*.87);
         float edge = -world.z - ${shore.toFixed(2)};
-        if(edge> -157.){
-            float surf = edge + 1.8*sin(.36*(world.x - ${center(shore).toFixed(2)})) + sin(time*2.+world.x*.4);
-            float v = max(0., edge-10.);
-            float ripple = sin(v*3.8+time*1.85+fold*13.);
-            vec3 sand = mix(vec3(.82,.405,.23),vec3(1.,.743,.43),.39+.28*fold+.14*fleck);
-            vec3 sea = mix(vec3(.19,.12,.24),vec3(.96,.4,.25),.52+.21*ripple+.26*fold);
-            float glint = abs(world.x - ${center(shore).toFixed(2)} - .015*v) / (3.+v*.076);
-            sea = mix(sea,vec3(1.,.862,.45),(1.-smoothstep(.16,.97,glint))*(.23+.77*step(-.34,ripple)));
-            vec3 seaside = mix(sand,sea,smoothstep(9.,11.,surf));
-            seaside = mix(seaside,vec3(1.,.9,.64),1.-smoothstep(.08,.93,abs(surf-10.+.6*ripple)));
-            col=mix(col,seaside,smoothstep(-157.,-30.,edge));
+        if(stream.y>.001) {
+            float surf=edge-9.+1.8*sin(.36*(world.x - ${center(shore).toFixed(2)}))+sin(time*1.23+world.x*.4);
+            float bank=stream.x+.55*(cut-.5)+.23*(fleck-.5);
+            float wet=max(bank,surf);
+            float ocean=max(smoothstep(-120.,-38.,edge),beach);
+            vec3 sand=mix(vec3(.7,.34,.18),vec3(1.,.777,.48),.37+.37*fold+.13*fleck);
+            sand*=.78+.22*smoothstep(0.,2.,-wet);
+            col=mix(col,sand,smoothstep(-122.,-41.,edge));
+            if(wet>-.2){
+                vec3 streamCol=water(world,wet,depth,ocean);
+                streamCol=mix(streamCol,haze,smoothstep(65.,370.,depth)*.78*(1.-ocean));
+                col=mix(col,streamCol,stream.y*smoothstep(-.18,.12,wet));
+            }
+            float foam=(1.-smoothstep(.14,.9,abs(wet+.5*(fleck-.5))))*(.6+.36*cut);
+            col=mix(col,vec3(.975,.88,.702),foam*ocean);
+        }
+        if(depth<88. && stream.y<.98){
+            float shade=0.;
+            for (int i=0;i<6;i++) {
+                vec2 v=world.xz-casters[i].xy;
+                float len=casters[i].z*.52;
+                float u=clamp(v.y/len,0.,1.);
+                float r=length(vec2(v.x+v.y*.36,v.y-u*len));
+                shade=max(shade,(1.-smoothstep(.54,1.91,r+u*.83+.28*blades))*(.54-.24*u));
+            }
+            vec2 v=world.xz-flyer.xy-vec2(-.45,1.27);
+            shade=max(shade,flyer.z*(1.-smoothstep(.22,1.51,length(v*vec2(.94,1.51))))*.36);
+            col*=1.-shade*(1.-smoothstep(43.,88.,depth))*(1.-stream.y);
         }
         gl_FragColor=vec4(col+grit()*.061,1.);
     }
 `;
 
-export function createValley(scene) {
+export function createValley(scene, water = waterUniforms()) {
     const pixels = Uint8Array.from({ length: 256 * 256 }, (_, i) => rand(i, 387) * 255);
     const map = new T.DataTexture(pixels, 256, 256, T.RedFormat);
     map.magFilter = map.minFilter = T.LinearFilter;
@@ -177,6 +212,7 @@ export function createValley(scene) {
     map.needsUpdate = true;
     const palette = ['paper', 'haze', 'ink', 'accent'];
     const uniforms = {
+        ...water,
         grain: { value: map }, time: { value: 0 }, bass: { value: 0 }, treble: { value: 0 },
         aspect: { value: 1 }, intro: { value: 1 }, kick: { value: 0 }, beach: { value: 0 }, trees: { value: 0 }, cave: { value: 0 },
     };
@@ -192,16 +228,16 @@ export function createValley(scene) {
     const material = new T.ShaderMaterial({
         uniforms,
         vertexShader: `
-            uniform float bass, treble, kick, beach;
+            attribute vec2 channel;
+            varying vec2 stream;
             varying vec3 world;
             varying float depth;
             void main(){
                 world=position;
                 vec4 v=viewMatrix*vec4(world,1.);
                 depth=-v.z;
-                float ridgeMask=smoothstep(4.,58.,world.y-world.z*.195);
-                world.y+=(1.-beach)*ridgeMask*(bass*9.+treble*2.+kick*6.)*(.75+.25*sin(.092*world.z));
-                gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+                stream=channel;
+                gl_Position=projectionMatrix*v;
             }
         `,
         fragmentShader: rockFragment,
@@ -212,6 +248,7 @@ export function createValley(scene) {
     const tiles = Array.from({ length: 7 }, () => {
         const g = new T.BufferGeometry();
         g.setAttribute('position', new T.BufferAttribute(new Float32Array((rows + 1) * width * 3), 3));
+        g.setAttribute('channel', new T.BufferAttribute(new Float32Array((rows + 1) * width * 2), 2));
         g.setIndex(indices);
         const tile = new T.Mesh(g, material);
         tile.frustumCulled = false;
@@ -250,7 +287,7 @@ export function createValley(scene) {
                 forest(tile, base, altitude);
                 tile.userData.tracks = tracks;
             }
-            for (const plants of tile.userData.grove) plants.visible = plants.count > 0 && k * span < s + 300;
+            for (const plants of tile.userData.grove) plants.visible = plants.count > 0 && k * span < s + 380;
         }
     };
 }
