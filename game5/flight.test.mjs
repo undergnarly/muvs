@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { advance, beat, cellAt, envelope, gatesFor, move, newRun, position, section } from './flight.js';
+import { advance, beat, cellAt, obstaclesFor, distanceAt, shore, envelope, gatesFor, move, newRun, position, section } from './flight.js';
 
 const { tracks } = JSON.parse(fs.readFileSync(new URL('../public/game3/course.json', import.meta.url)));
 
@@ -56,5 +56,56 @@ test('the terrain follows the actual drop envelopes even beyond the endpoints', 
             assert.equal(envelope(tracks, (i + .5) * section, band), tracks[i][band][256] / 255);
             for (const t of [-30, 500]) assert.ok(Number.isFinite(envelope(tracks, t, band)));
         }
+    }
+});
+
+test('each seeded challenge leaves a playable path, even when crossing a gate and a hazard in one frame', () => {
+    for (const difficulty of [0, 1, 2]) {
+        for (let seed = 1; seed <= 24; seed++) {
+            const list = tracks.slice(seed % 4);
+            const gates = gatesFor(list, difficulty, seed);
+            const hazards = obstaclesFor(gates, difficulty, seed);
+            assert.ok(hazards.length > 2);
+            assert.ok(gates.at(-1).time <= list.length * section - 16 * beat);
+            const run = newRun();
+            for (const gate of gates) {
+                run.target = gate.cell;
+                advance(run, gates, gate.time, hazards);
+            }
+            assert.equal(run.crashes, 0);
+            assert.equal(run.hits, gates.length);
+            assert.equal(run.obstacle, hazards.length);
+        }
+    }
+});
+
+test('a rock and a flock can break the combo only once per encounter', () => {
+    const run = newRun();
+    const gates = gatesFor(tracks);
+    const hazards = obstaclesFor(gates, 1, 11);
+    for (const type of ['rock', 'birds']) {
+        const danger = hazards.find(o => o.kind === type);
+        assert.ok(danger);
+        const old = run.crashes;
+        run.target = danger.cells[0];
+        const isolated = { ...danger, time: run.time + 1 };
+        advance(run, [], isolated.time, [isolated]);
+        advance(run, [], isolated.time, [isolated]);
+        assert.equal(run.crashes, old + 1);
+        assert.equal(run.score, 0);
+        run.obstacle = 0;
+    }
+});
+
+test('difficulty changes rhythm and repeat flights vary, with consistent travel to the beach', () => {
+    const counts = [0, 1, 2].map(d => gatesFor(tracks, d, 3).length);
+    assert.ok(counts[0] < counts[1] && counts[1] < counts[2]);
+    assert.notDeepEqual(gatesFor(tracks, 1, 41), gatesFor(tracks, 1, 67));
+    assert.equal(distanceAt(4 * section), shore);
+    let s = 0;
+    for (let tick = 1; tick <= 2048; tick++) {
+        const current = distanceAt(tick * beat / 4);
+        assert.ok(current >= s);
+        s = current;
     }
 });
