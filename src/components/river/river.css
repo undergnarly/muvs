@@ -1,0 +1,75 @@
+.river-entry, .river-view button {
+    color: #342f32;
+    font: 550 15px/1.1 Urbanist, Arial, sans-serif;
+    letter-spacing: -.02em;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    cursor: pointer;
+    padding: 0 14px;
+    background: none;
+    border-radius: 32px;
+    border: 0;
+    touch-action: manipulation;
+    transition: background .22s ease, scale .2s ease;
+}
+.river-entry svg, .river-view svg {
+    width: 22px;
+    height: 22px;
+    stroke: currentColor;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    stroke-width: 1.5;
+    fill: none;
+}
+.river-entry, .river-controls {
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: calc(201px + env(safe-area-inset-bottom,0px));
+    z-index: 5;
+    display: flex;
+    gap: 9px;
+    white-space: nowrap;
+    border: 1px solid #fff7;
+    background: #fffcf885;
+    backdrop-filter: blur(16px);
+    border-radius: 32px;
+    box-shadow: 0 2px 14px #331c160d;
+}
+.river-entry { padding-inline: 16px 19px; font-size: 13px; }
+.river-entry:active, .river-view button:active { scale: .965; }
+.river-entry:hover, .river-view button:hover { background: #fffcf8bf; }
+.river-entry:focus-visible, .river-view button:focus-visible { outline: 2px solid #963d34; outline-offset: 3px; }
+.river-view { position: fixed; inset: 0; z-index: 5; isolation: isolate; touch-action: none; user-select: none; }
+.river-view canvas { width: 100%; height: 100%; display: block; outline: 0; cursor: grab; touch-action: none; }
+.river-view canvas:active { cursor: grabbing; }
+.river-view .river-exit {
+    position: absolute;
+    left: max(14px,env(safe-area-inset-left));
+    top: calc(14px + env(safe-area-inset-top));
+    gap: 3px;
+    font-size: 16px;
+    background: #fffaf373;
+    backdrop-filter: blur(10px);
+}
+.river-controls { bottom: calc(24px + env(safe-area-inset-bottom,0px)); z-index: 1; gap: 0; background: #fffaf0b8; }
+.river-view .river-play { padding: 0 10px 0 16px; }
+.river-view .river-play svg { width: 17px; }
+.river-view .river-expand { gap: 7px; padding: 0 13px 0 6px; }
+.river-view.with-player .river-expand { padding: 0 12px; }
+.river-view.with-player .river-controls { bottom: calc(214px + env(safe-area-inset-bottom,0px)); }
+.river-view:not(.with-player) ~ .ap-wrap, .river-view ~ .ap-pitch-wave,
+.home-new-page:has(.staggered-menu-panel[aria-hidden="false"]) ~ .river-entry { display: none; }
+.river-loading { position: absolute; inset: 0; display: grid; place-items: center; color: #fcf8ef; pointer-events: none; }
+.river-loading svg { width: 52px; height: 52px; padding: 10px; background: #29231d96; border-radius: 50%; }
+@media (max-width: 768px) {
+    .river-entry, .river-view.with-player .river-controls { bottom: calc(204px + env(safe-area-inset-bottom,0px)); }
+}
+@media (max-height: 660px) {
+    .river-entry { left: 16px; transform: none; top: calc(85px + env(safe-area-inset-top,0px)); bottom: auto; }
+}
+@media (max-height: 490px) {
+    .river-view.with-player .river-controls { bottom: 163px; }
+}

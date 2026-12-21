@@ -1,0 +1,154 @@
+import * as T from 'three';
+import { random } from './current';
+
+export function ricePaper() {
+    const rand = random(428);
+    const fibers = Uint8Array.from({length:256*256},()=>rand()*256);
+    const texture = new T.DataTexture(fibers,256,256,T.RedFormat);
+    texture.wrapS=texture.wrapT=T.RepeatWrapping;
+    texture.minFilter=texture.magFilter=T.LinearFilter;
+    texture.needsUpdate=true;
+    return texture;
+}
+
+// All paints are mixed in the atlas' display colour space.
+const paper = `
+    uniform sampler2D grain;
+    uniform float time,aspect,day,land,bass,strings,line;
+    float n(vec2 p){return texture2D(grain,p/256.).r;}
+    float wash(vec2 p){return .54*n(p)+.29*n(p*2.31)+.12*n(p*5.01)+.05*n(p*13.7);}
+    float grainAt(vec2 p){
+        return (n(p)-.5)*.036+(n(p*vec2(.22,.61))-.5)*.013;
+    }
+    vec3 sheet(vec2 uv) {
+        float v=wash(uv*vec2(4.,6.));
+        return vec3(.994,.969,.941) + vec3(.013,.025,.022)*(v-.5)
+            -land*vec3(.005,.056,.048)*smoothstep(.18,.91,uv.y);
+    }
+    vec2 sun(){return vec2(.47-.21*land,.765-.056*land+.003*bass);}
+`;
+const sky = paper + `
+    varying vec2 st;
+    void main(){
+        vec3 col=sheet(st);
+        vec2 p = (st-sun())*vec2(aspect,1.);
+        float radius=min(.084,aspect*.092)*(1.+land*.24+.036*bass);
+        vec2 q=p/radius;
+        float bloom=wash(q*6.+1.);
+        float ragged=n(q*vec2(33.,60.));
+        float r=length(q)+.048*(bloom-.5)+.028*(ragged-.5);
+        float disk=1.-smoothstep(.91,1.06,r);
+        float brush=wash(q*vec2(13.,44.)+vec2(0.,.22*time));
+        float dry=smoothstep(-.99,-.12,q.y+1.76*(brush-.5)+.24*(ragged-.5));
+        vec3 pigment=mix(vec3(.918,.318,.258),vec3(.902,.373,.411),land);
+        float density=(.22+.78*dry)*(.81+.19*bloom)*mix(1.,.7,land);
+        col=mix(col,pigment,day*disk*density);
+        col-=day*vec3(.001,.053,.038)*exp(-r*r*.46);
+        float cloud=wash(st*vec2(6.,52.)+vec2(.033*time,0.));
+        col=mix(col,vec3(1.,.977,.927),land*.36*smoothstep(.44,.88,cloud));
+        gl_FragColor=vec4(col+grainAt(gl_FragCoord.xy),1.);
+    }
+`;
+const river = paper + `
+    varying vec2 st;
+    uniform sampler2D mirror;
+    uniform vec3 eye;
+    uniform vec2 skiff;
+    uniform float lens, boat, angle;
+    void main(){
+        float y=line-st.y;
+        if(y<=0.) discard;
+        vec2 offset=vec2((st.x-.5)*aspect, y);
+        float z=eye.y*lens/max(.0001,y);
+        vec2 point=eye.xz+vec2(offset.x*z/lens,-z);
+        vec2 rel=point-skiff;
+        vec2 d=vec2(cos(angle)*rel.x-sin(angle)*rel.y,sin(angle)*rel.x+cos(angle)*rel.y);
+        vec2 q=point*vec2(.68,3.7);
+        vec2 flow=vec2(.21*time,.41*time);
+        float drift=n(q*.21+flow*.35);
+        float ridges=wash(q+vec2(drift,drift*3.)+flow);
+        float scratch=n(q*vec2(2.1,4.)-flow*2.8);
+        float wave=(ridges-.5)*.87+(scratch-.5)*.16;
+        float detail=smoothstep(.003,.088,y);
+        float wake=abs(d.x)-.44-.22*max(0.,d.y);
+        float foam=(1.-smoothstep(.03,.32,abs(wake+wave*.31)))*
+            (1.-smoothstep(1.,8.,d.y))*smoothstep(-2.,.3,d.y);
+        float reach=length(d-vec2(-1.28,1.2));
+        float ripple=sin(reach*15.-time*4.)*(1.-smoothstep(.45,2.4,reach));
+        wave=wave*(.55+.46*detail+.29*bass)+boat*(.054*ripple+.073*foam);
+        vec2 uv=vec2(st.x,2.*line-st.y)+vec2(.011*wave+.0018*(scratch-.5),.058*wave)*detail;
+        vec3 reflected=texture2D(mirror,clamp(uv,.002,.998)).rgb;
+        float vermilion=smoothstep(.06,.28,reflected.r-reflected.g);
+        reflected=mix(reflected,vec3(.895,.871,.836),vermilion*(1.-land));
+        vec3 base=sheet(st);
+        float cloud=wash(q*vec2(.18,.55)+.87*flow);
+        vec3 lake=mix(vec3(.64,.666,.676),vec3(.991,.937,.894),clamp(.71+.49*wave+.4*(cloud-.5),0.,1.));
+        float shadow=exp(-dot(d*vec2(1.57,.51),d*vec2(1.57,.51)));
+        float under=1.-smoothstep(.3,1.1,length(d*vec2(.69,.34)));
+        float silver=1.-smoothstep(.008,.058,abs(st.x-sun().x+wave*.19));
+        vec3 color=mix(lake,reflected,clamp(.52+.19*wave+.46*boat*under,0.,1.));
+        color-=vec3(.4,.4,.38)*shadow*boat;
+        float film=(1.-smoothstep(.0,.49,abs(abs(d.x)-.43)))*(1.-smoothstep(.26,2.8,abs(d.y)));
+        color=mix(color,vec3(.16,.13,.17),film*boat*(.5+.4*wave));
+        float flicker=smoothstep(.64,.72,ridges+.1*scratch);
+        color=mix(color,vec3(1.,.985,.937),clamp(.62*flicker+.22*silver+.29*foam*boat+.14*strings*flicker,0.,.86)*detail);
+        float ink=length((st-vec2(.55,.326))*vec2(aspect*2.6,5.25))+.7*(cloud-.5)+.37*wave;
+        float pool=(1.-smoothstep(.21,.79,ink))*boat;
+        float veil=mix(.04,1.,smoothstep(0.,.027,y));
+        color=mix(base,color,mix(pool,veil,land));
+        gl_FragColor=vec4(color+grainAt(gl_FragCoord.xy),1.);
+    }
+`;
+
+export function paintSheet(uniforms, water) {
+    const plane = new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+        uniforms,
+        vertexShader:'varying vec2 st; void main(){st=uv;gl_Position=vec4(position.xy,1.,1.);}',
+        fragmentShader: water ? river : sky, depthTest:false, depthWrite:false,
+    }));
+    plane.renderOrder=water ? -4 : -5;
+    plane.frustumCulled=false;
+    return plane;
+}
+
+const inkWash = paper + `
+    uniform sampler2D sheetArt;
+    uniform vec4 tile;
+    uniform float density,kind,mirrorView,fade;
+    varying vec2 v;
+    void main(){
+        vec2 pos=tile.xy + (v-.5)*tile.zw;
+        vec3 paint=texture2D(sheetArt,pos).rgb;
+        float dark=1.-min(min(paint.r,paint.g),paint.b);
+        float cover=smoothstep(.024,.49,dark);
+        paint=clamp((paint-1.)/max(.19,cover)+1.,0.,1.);
+        if(cover<.01) discard;
+        float paperEdge=wash(pos*89.);
+        float fog=wash(vec2(v.x*3.8-.055*time,v.y*31.3+.16*paperEdge));
+        float bottom=smoothstep(.012,.25,v.y+(fog-.5)*.13);
+        if(kind<1.5) cover*=bottom;
+        if(kind>2.5) cover*=smoothstep(.086,.113,v.y);
+        float bleed=n(pos*1024.);
+        paint += (.038*(bleed-.5)+.017*(paperEdge-.5));
+        vec3 mist=mix(vec3(.986,.949,.929),vec3(.93,.90,.88),mirrorView);
+        vec3 color=mix(mist,paint,density);
+        color=mix(color,mist,(1.-bottom)*.25*step(kind,1.5));
+        gl_FragColor=vec4(color+grainAt(gl_FragCoord.xy)*.72,cover*fade);
+    }
+`;
+// The sprite sheet has white gutters. Separate UV rectangles allow
+// translucency without a fringe and keep all layers on one GPU texture.
+export function washModel(uniforms, kind) {
+    const box = [[.25,.75],[.75,.75],[.25,.25],[.75,.25]][kind];
+    const mat = new T.ShaderMaterial({
+        uniforms:{...uniforms,kind:{value:kind}, tile:{value:new T.Vector4(...box,.496,.496)},
+            density:{value:1},fade:{value:1}},
+        vertexShader:`
+            varying vec2 v;
+            void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
+        `,
+        fragmentShader:inkWash,transparent:true,depthWrite:false,side:T.DoubleSide,
+        forceSinglePass:true,
+    });
+    return new T.Mesh(new T.PlaneGeometry(1,1),mat);
+}

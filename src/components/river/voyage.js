@@ -1,0 +1,165 @@
+import * as T from 'three';
+import atlasUrl from './sumi.webp';
+import levels from './koto-e103e04a35e1.bin?url';
+import { bend, clamp, dynamics, ease, mix, stages, steer } from './current';
+import { ricePaper, paintSheet } from './ink';
+import { valley } from './valley';
+import { sculpture } from './dissolve';
+import { skiff, flock } from './boat';
+
+export async function prepare(url) {
+    const image=new Image();
+    image.src=atlasUrl;
+    const profile=url.includes('e103e04a35e1') ? fetch(levels).then(r=>r.ok?r.arrayBuffer():null).catch(()=>null) : null;
+    const [,data]=await Promise.all([image.decode(),profile]);
+    return { mount: (canvas,journey,transport)=>mount(canvas,journey,transport,image,new Uint8Array(data)) };
+}
+
+function mount(canvas,journey,transport,image,data) {
+    const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false});
+    const camera=new T.PerspectiveCamera(50,1,.1,350);
+    const scene=new T.Scene();
+    const atlas=new T.Texture(image);
+    atlas.needsUpdate=true;
+    const mirror=new T.WebGLRenderTarget(1,1);
+    const u={
+        sheetArt:{value:atlas},grain:{value:ricePaper()},mirror:{value:mirror.texture},
+        eye:{value:new T.Vector3()},skiff:{value:new T.Vector2()},angle:{value:0},
+    };
+    for(const key of ['time','pixel','aspect','line','lens','bass','strings','day','land','boat','mirrorView'])u[key]={value:0};
+    const sky=paintSheet(u,false), water=paintSheet(u,true);
+    const birds=flock(u);
+    const river=valley(scene,u);
+    const {group:hull,oar}=skiff(u);
+    const dust=sculpture(scene,journey,u);
+    const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+    scene.add(sky,water,birds,hull);
+
+    let target=0,pan=0,pointer;
+    const controls=new AbortController();
+    const listen=(name,fn)=>canvas.addEventListener(name,fn,{signal:controls.signal});
+    listen('pointerdown',e=>{
+        if(!e.isPrimary || e.button!==0)return;
+        pointer={x:e.clientX,id:e.pointerId};
+        canvas.setPointerCapture(e.pointerId);
+    });
+    listen('pointermove',e=>{
+        if(pointer?.id!==e.pointerId)return;
+        target=steer(target,(e.clientX-pointer.x)*2.65/Math.min(730,canvas.clientWidth));
+        pointer.x=e.clientX;
+    });
+    for(const event of ['lostpointercapture','pointerup','pointercancel'])listen(event,e=>{
+        if(e.pointerId===pointer?.id)pointer=null;
+    });
+    listen('keydown',e=>{
+        if(e.key==='ArrowLeft'||e.key==='ArrowRight') {
+            e.preventDefault();
+            target=steer(target,e.key==='ArrowLeft'?-.25:.25);
+        }
+    });
+
+    let w,h;
+    function resize(){
+        w=canvas.clientWidth;h=canvas.clientHeight;
+        const pixel=Math.min(devicePixelRatio,2,Math.sqrt(1840000/(w*h)));
+        renderer.setPixelRatio(pixel);
+        renderer.setSize(w,h,false);
+        mirror.setSize(Math.round(w*pixel*.67),Math.round(h*pixel*.67));
+        u.pixel.value=pixel;
+        u.aspect.value=camera.aspect=w/h;
+        u.lens.value=clamp(1.03+.09*(w/h-.48),.99,1.16);
+        camera.fov=T.MathUtils.radToDeg(2*Math.atan(.5/u.lens.value));
+    }
+
+    let frame,prev,clock=0,travel=0,previousAudio,previousPlaying;
+    function paint(now){
+        frame=requestAnimationFrame(paint);
+        if (document.hidden || !canvas.clientWidth || !canvas.clientHeight) return;
+        const change=w!==canvas.clientWidth || h!==canvas.clientHeight;
+        if(change)resize();
+        const playing=transport.snapshot().playing;
+        const audio=transport.audioTime();
+        const still=reduced.matches;
+        if(!change && (clock>=3.9 || still) && (still || (!playing && previousAudio===audio)) &&
+            Math.abs(target-pan)<.001 && previousPlaying===playing) return;
+        previousPlaying=playing;
+        const dt=clamp((now-(prev??now))*.001,0,.085);
+        prev=now;
+        const audioStep=audio-(previousAudio??audio);
+        previousAudio=audio;
+        // A seek should change light and dynamics immediately, never send
+        // the camera through metres of scenery in one frame.
+        if(clock<3.9) clock+=dt;
+        else if(playing && audioStep>0) clock+=audioStep>.36?dt:audioStep;
+        const t=still?25:clock;
+        const stage=stages(t);
+        const a=u.aspect.value, lens=u.lens.value;
+        const pulse=still ? 0 : dynamics(data,audio,0);
+        const notes=still ? 0 : dynamics(data,audio,1);
+        const approach=(v,x,rate)=>mix(v,x,1-Math.exp(-rate*dt));
+        u.bass.value=approach(u.bass.value,pulse,5.3);
+        u.strings.value=approach(u.strings.value,notes,7.3);
+        u.land.value=stage.mist;
+        u.boat.value=stage.boat;
+        u.day.value=stage.sun;
+        u.time.value=t;
+        const motion=stage.approach;
+        if(!still && playing && audioStep>0) travel+=Math.min(audioStep,.2)*motion*(1.24+.35*u.bass.value);
+        const s=travel;
+        pan=approach(pan,target,still?9:3.4);
+        const steering=pan*mix(.72,2.75,motion);
+        const boatX=bend(s)+steering;
+        const yaw=-1.44*(1-stage.turn) - stage.turn*Math.atan((bend(s+2)-bend(s-2))*.25)
+            - (target-pan)*.275 + .046*Math.sin(.43*t);
+        const waterline=mix(.52,.568,motion);
+        const boatLine=mix(.326,.324,motion);
+        const d=mix(4.85*lens/Math.min(a*.19,.153),clamp(8.2*lens/a,13.6,20.5),motion);
+        const cm=1-.5*motion;
+        camera.position.set(bend(s)+steering*cm-(1-motion)*.054*d*a/lens,
+            (waterline-boatLine)*d/lens,d-s);
+        camera.updateProjectionMatrix();
+        // Off-axis framing keeps a perfectly level horizon in both passes.
+        camera.projectionMatrix.elements[9]=1-2*waterline;
+        camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+        u.eye.value.copy(camera.position);
+        u.line.value=waterline;
+        u.skiff.value.set(boatX,-s);
+        u.angle.value=yaw;
+        hull.visible=stage.boat>.001;
+        hull.position.set(boatX,-.042+.011*Math.sin(t*1.73)+.009*u.bass.value,-s);
+        hull.rotation.set(.013*Math.cos(t*1.4),yaw,.027*Math.sin(t*1.2)+.04*(target-pan),'YXZ');
+        oar.rotation.x=.37*Math.sin(t*1.82);
+        oar.rotation.z=.088*Math.cos(t*1.82);
+        river.draw(camera,t,s,stage,pan);
+        if(dust)dust.points.visible=false;
+        if(hull.visible){
+            // Render the landscape from below the surface. The water pass
+            // reflects it around the horizon and breaks it into brush strokes.
+            water.visible=false;
+            u.mirrorView.value=1;
+            camera.position.y*=-1;
+            renderer.setRenderTarget(mirror);
+            renderer.render(scene,camera);
+            renderer.setRenderTarget(null);
+            camera.position.y*=-1;
+            u.mirrorView.value=0;
+            water.visible=true;
+        }else water.visible=false;
+        if(dust)dust.points.visible=t<4.2;
+        renderer.render(scene,camera);
+        if(t<1.5 || canvas.style.opacity!=='1') canvas.style.opacity=String(still ? 1 : ease(0,1.33,t));
+    }
+    frame=requestAnimationFrame(paint);
+    return ()=>{
+        controls.abort();
+        cancelAnimationFrame(frame);
+        const materials=new Set();
+        scene.traverse(o=>{o.geometry?.dispose();if(o.material)materials.add(o.material);});
+        materials.forEach(m=>m.dispose());
+        u.grain.value.dispose();
+        dust?.poster.dispose();
+        atlas.dispose();
+        mirror.dispose();
+        renderer.dispose();
+    };
+}

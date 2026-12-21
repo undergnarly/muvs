@@ -544,6 +544,25 @@ const usePhoneTextFit = (fits, enabled = true) => {
     });
 };
 
+// Share the front-facing artwork with the optional listening scene.
+function createJourney(setImmersed) {
+    const source = {};
+    let open;
+    return {
+        setImmersed, source,
+        capture(mesh, camera, texture) {
+            source.mesh = mesh;
+            source.camera = camera;
+            source.texture = texture;
+        },
+        enter() { open?.(); },
+        subscribe(listener) {
+            open = listener;
+            return () => { if (open === listener) open = null; };
+        },
+    };
+}
+
 const Billboard = ({ release, journey, x, billboard, hideCover = false, hideArtist = false, loadFull = true, motionEnabled = false, isMotionSettled, shadowSettings, radioShadowProfiles, radioShadowTarget, fitPhoneText = false }) => {
     const language = useSiteLanguage();
     const title = localizedField(release, 'title', language) || (language === 'ru' ? 'Без названия' : 'Untitled');
@@ -616,11 +635,7 @@ const Billboard = ({ release, journey, x, billboard, hideCover = false, hideArti
                         } : undefined}
                         onAfterRender={(renderer, scene, camera) => {
                             if (tex) markMenuArtworkRendered();
-                            if (journey && meshRef.current) {
-                                journey.mesh = meshRef.current;
-                                journey.camera = camera;
-                                journey.texture = tex;
-                            }
+                            journey?.capture(meshRef.current, camera, tex);
                         }}>
                         <planeGeometry args={[width, height]} />
                         <ArtworkMaterial posterTexture={tex} video={video} />
@@ -2586,7 +2601,7 @@ export const Scene3DShell = ({
     const albumRelease = cfgReady && sectionControls && !activeSection.simple && activeKey === 'music' ? currentRelease : null;
     const selectAlbumRelease = releaseSwitcher.select;
     const available = riverEdition && currentIndex === 0 && albumRelease?.slug === 'veiled';
-    const journey = useMemo(() => available ? { setImmersed } : null, [available]);
+    const journey = useMemo(() => available ? createJourney(setImmersed) : null, [available]);
     useLayoutEffect(() => {
         if (albumRelease) return albumSession.show({ release: albumRelease, releases: effectiveItems, select: selectAlbumRelease, journey });
     }, [albumRelease, effectiveItems, selectAlbumRelease, journey]);
