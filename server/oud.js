@@ -5,6 +5,8 @@ const { randomBytes, createHash } = require('node:crypto');
 const chart = import('../src/components/river/rhythm.js');
 
 const cadence = import('../src/components/river/cadence.js');
+const distance = import('../src/components/river/distance.js');
+const water = kind => kind==='koto' || kind==='dub';
 const kinds = ['koto','grove','duel','dub'];
 const validName = name => typeof name==='string' && /^[\p{L}\p{M}\p{N} ._'’-]{0,18}$/u.test(name);
 const cleanName = name => name.trim().replace(/ +/g,' ');
@@ -29,7 +31,9 @@ async function streak(kind, taps, start, elapsed) {
 }
 
 // Existing Oud rows keep their best field, identity cookie and file.
-const high = (row,kind) => (kind==='duel' ? row.best : row.scores?.[kind]) || 0;
+// Never interpret an old stroke streak as a distance.
+const high = (row,kind) => (kind==='duel' ? row.best :
+    water(kind) ? row.metres?.[kind] : row.scores?.[kind]) || 0;
 function ranking(rows, id, kind) {
     const leaders = rows.filter(row=>high(row,kind)>0).sort((a,b)=>high(b,kind)-high(a,kind));
     const item = row => ({
@@ -66,6 +70,7 @@ module.exports = function oud({ dataDir, now = Date.now }) {
             if (name!==undefined) next.name=cleanName(name);
             if (best <= high(next,kind) && next.name===(previous?.name || '')) return list;
             if (kind==='duel') next.best=Math.max(next.best, best);
+            else if (water(kind)) next.metres={...next.metres,[kind]:Math.max(high(next,kind),best)};
             else if (kind) next.scores={...next.scores,[kind]:Math.max(high(next,kind),best)};
             const updated = list.slice();
             if(previous)updated[list.indexOf(previous)]=next;
@@ -120,9 +125,15 @@ module.exports = function oud({ dataDir, now = Date.now }) {
     api.post('/best',async (req,res)=>{
         const id = player(req);
         if (!starts.has(id)) return res.sendStatus(403);
-        const {name,taps,start,kind='duel'} = req.body || {};
+        const {name,taps,start,inputs,kind='duel'} = req.body || {};
         if (!kinds.includes(kind) || (name!==undefined && !validName(name))) return res.sendStatus(400);
-        const best = await streak(kind,taps,start,now()-starts.get(id));
+        const elapsed=now()-starts.get(id);
+        let best;
+        if(water(kind)){
+            if(typeof inputs!=='string' || inputs.length>9000 || inputs.length%4 ||
+                !/^[a-zA-Z0-9+/]+={0,2}$/.test(inputs))return res.sendStatus(400);
+            best=(await distance).replay(kind,Buffer.from(inputs,'base64'),elapsed/1000);
+        }else best=await streak(kind,taps,start,elapsed);
         if (!best) return res.sendStatus(400);
         res.json(ranking(await save(id,name,kind,best),id,kind));
     });

@@ -95,9 +95,16 @@ test('one name before the first note and independent standings across all four t
     const {performanceFor}=await import('../src/components/river/cadence.js');
     const key=await start(),other=await start();
     const boards=async cookie=>(await request('/boards',cookie)).json();
+    const {race}=await import('../src/components/river/distance.js');
     const row=(kind,n)=>{
-        const {first,period}=performanceFor(kind);
-        return {kind,taps:Array.from({length:n},(_,i)=>first+i*period)};
+        if(kind==='grove'){
+            const {first,period}=performanceFor(kind);
+            return {kind,taps:Array.from({length:n},(_,i)=>first+i*period)};
+        }
+        const g=race(kind);
+        for(let t=0;t<g.first+n+.1;t+=.05)g.advance(t);
+        assert.equal(g.score,n);
+        return {kind,inputs:g.record()};
     };
     assert.equal((await request('/name',key,{name:'Лотос'})).status,200);
     assert.equal((await boards(key)).name,'Лотос');
@@ -108,7 +115,8 @@ test('one name before the first note and independent standings across all four t
     for(const entry of [row('koto',8),row('dub',6),row('grove',4),{kind:'duel',taps:taps(5)}])
         assert.equal((await request('/best',key,entry)).status,200);
     assert.equal((await request('/best',other,row('koto',11))).status,200);
-    assert.equal((await request('/best',other,{kind:'dub',taps:row('koto',3).taps.map(t=>t+.42)})).status,400);
+    assert.equal((await request('/best',other,{kind:'dub',score:200})).status,400);
+    assert.equal((await request('/best',other,{kind:'dub',inputs:'////'})).status,400);
     assert.equal((await request('/best',key,{kind:'__proto__',taps:[1]})).status,400);
     assert.equal((await request('/name',key,{name:'Парус'})).status,200);
     restart();
