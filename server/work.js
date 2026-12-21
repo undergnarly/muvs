@@ -192,6 +192,7 @@ module.exports = function work({ dataDir, requireAdmin }) {
     comment(p, req.body || {}, false);
     res.json(publicView(save(p)));
   });
+  require('./work-install')({ api, assets, root, save, fileFor, good });
   api.use('/admin', requireAdmin);
   require('./work-pass').register({ api, assets, get, edit, good, time, str });
   api.get('/admin', (req, res) => {
