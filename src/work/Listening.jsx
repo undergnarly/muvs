@@ -7,6 +7,7 @@ import {
   Scissors,
   Mic,
   AudioLines,
+  Volume2,
   Undo2,
   Download,
   Check,
@@ -23,7 +24,7 @@ const keys = [
   ['less', 'Сократить паузу', '−0,35 с'],
   ['take', 'Другой дубль', 'Дикция', Mic],
   ['cut', 'Вырезать', 'Лишнее', Scissors],
-  ['noise', 'Шум / голос', 'Звук', AudioLines],
+  ['noise', 'Шум', 'Звук', AudioLines],
 ];
 const pad = (n) => String(n).padStart(2, '0');
 const format = (n, ten = false) => {
@@ -60,7 +61,13 @@ function preview(base, queue) {
       m.set(op.id, {
         ...op,
         start: Math.max(op.at - 5, 0),
-        label: op.kind === 'note' ? 'Заметка' : keys.find((a) => a[0] === op.kind)?.[1],
+        label:
+          op.kind === 'note'
+            ? 'Комментарий'
+            : op.kind === 'level'
+              ? 'Громкость'
+              : keys.find((a) => a[0] === op.kind)?.[1],
+        note: op.value || '',
         local: true,
       });
       finished = null;
@@ -72,12 +79,13 @@ function preview(base, queue) {
         m.set(op.id, { ...x, cancelled: op.op === 'cancel' });
     }
   }
-  return { marks: [...m.values()].filter((a) => !a.cancelled), finished };
+  return { marks: [...m.values()].filter((a) => !a.cancelled && !a.applied), finished };
 }
 export default function Listening({ p, api, back }) {
   const endpoint = api + '/listen',
     store = 'muvs.listen.' + p.slug + '.',
-    tracks = useMemo(() => ordered(p.tracks), [p.tracks]);
+    [tracks] = useState(() => ordered(p.tracks));
+  const updated = useMemo(() => ordered(p.tracks).some((t, i) => t.id !== tracks[i]?.id), [p.tracks, tracks]);
   const [seed] = useState(() => {
     const remote = p.listen?.cursor,
       local = read(store + 'position');
@@ -98,6 +106,7 @@ export default function Listening({ p, api, back }) {
     [synced, status] = useState(''),
     [active, activate] = useState(''),
     [lastUndo, undone] = useState(''),
+    [draft, setDraft] = useState(null),
     [edit, editNote] = useState(''),
     [text, setText] = useState(''),
     [menu, setMenu] = useState(false),
@@ -120,6 +129,7 @@ export default function Listening({ p, api, back }) {
     [remote, p.listen, p.rev],
   );
   const { marks, finished } = useMemo(() => preview(live, edits), [live, edits]);
+  const archived = live.marks?.filter((m) => !m.cancelled && m.applied) || [];
   const last = marks.at(-1),
     timeNow = () => Math.max(0, Math.min(audio.current?.currentTime ?? at, track.duration));
   const total = tracks.reduce((acc, t) => acc + t.duration, 0);
@@ -266,13 +276,13 @@ export default function Listening({ p, api, back }) {
     if (a.paused) play();
     else a.pause();
   }
-  function add(kind) {
+  function markHere(kind) {
     const trackAt = tracks[navigation.current.idx],
       a = audio.current;
     if (!a || a.getAttribute('src') !== api + '/audio/' + trackAt.id) return;
     const id = makeId(),
       pos = Math.min(trackAt.duration, Math.max(0, a.currentTime || 0));
-    const m = {
+    return {
       op: 'add',
       id,
       kind,
@@ -281,15 +291,36 @@ export default function Listening({ p, api, back }) {
       at: Math.round(pos * 1000) / 1000,
       prev: pos < 5 ? navigation.current.prev : null,
     };
+  }
+  function record(m) {
+    if (!m) return;
     post(m);
     undone('');
-    activate(kind);
+    activate(m.kind);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => activate(''), 450);
-    if (kind === 'note') {
-      editNote(id);
-      setText('');
+  }
+  function add(kind) {
+    if (draft) return;
+    const mark = markHere(kind);
+    if (!mark) return;
+    if (kind !== 'note') {
+      record(mark);
+      return;
     }
+    const resume = !audio.current.paused;
+    audio.current.pause();
+    setDraft({ mark, resume, value: '' });
+  }
+  function closeDraft(commit) {
+    if (!draft) return;
+    if (commit) {
+      const value = draft.value.trim();
+      if (!value) return;
+      record({ ...draft.mark, value });
+    }
+    setDraft(null);
+    if (draft.resume) play();
   }
   function remove(id) {
     if (!id) return;
@@ -308,6 +339,10 @@ export default function Listening({ p, api, back }) {
   }
   const hot = useRef(null);
   hot.current = (e) => {
+    if (draft) {
+      if (e.key === 'Escape') closeDraft(false);
+      return;
+    }
     if (
       e.repeat ||
       e.metaKey ||
@@ -317,7 +352,10 @@ export default function Listening({ p, api, back }) {
     )
       return;
     const c = Number(e.key) - 1;
-    if (keys[c]) {
+    if (c === 6 || c === 7) {
+      e.preventDefault();
+      add(c === 6 ? 'level' : 'note');
+    } else if (keys[c]) {
       e.preventDefault();
       add(keys[c][0]);
     } else if (e.code === 'Space') {
@@ -359,7 +397,11 @@ export default function Listening({ p, api, back }) {
       <audio
         ref={audio}
         preload="auto"
-        onPlay={() => {
+        onPlay={(e) => {
+          if (draft) {
+            e.currentTarget.pause();
+            return;
+          }
           moving.current = true;
           playingNow(true);
           ended(false);
@@ -396,6 +438,11 @@ export default function Listening({ p, api, back }) {
           else finish();
         }}
       />
+      {updated && (
+        <a className="lp-update" href={back + '?listen=1'}>
+          Есть новая версия · перейти к ней
+        </a>
+      )}
       <div className="lp-head">
         <a href={back} className="wk-row" onClick={() => sync.current(true)}>
           <ArrowLeft />
@@ -423,7 +470,7 @@ export default function Listening({ p, api, back }) {
         <div className="lp-deck">
           <div className="lp-top">
             <div className="wk-row wk-between">
-              <span>СКВОЗНОЕ ПРОСЛУШИВАНИЕ</span>
+              <span>{track.edition ? 'ПРОСЛУШИВАНИЕ · ' + track.edition : 'СКВОЗНОЕ ПРОСЛУШИВАНИЕ'}</span>
               <span>
                 {format(prior + at)} / {format(total)}
               </span>
@@ -458,7 +505,7 @@ export default function Listening({ p, api, back }) {
             <div className="lp-tiny">
               <span>
                 Запись {idx + 1} / {tracks.length} · v{track.number}
-                {track.wav ? ' PRE' : ''}
+                {track.edition ? ' ' + track.edition : track.wav ? ' PRE' : ''}
               </span>
               <span>
                 {end
@@ -535,6 +582,26 @@ export default function Listening({ p, api, back }) {
                 </button>
               ))}
             </div>
+            <div className="lp-extra">
+              <button
+                data-kind="level"
+                data-now={active === 'level'}
+                onClick={() => add('level')}
+                title="7 · Сравнить громкость с соседними фразами"
+              >
+                <Volume2 />
+                Громкость
+              </button>
+              <button
+                data-kind="note"
+                data-now={active === 'note'}
+                onClick={() => add('note')}
+                title="8 · Остановить и записать комментарий"
+              >
+                <MessageSquare />
+                Комментарий
+              </button>
+            </div>
             <div className="lp-last" aria-live="polite">
               <div>
                 {last ? (
@@ -543,15 +610,19 @@ export default function Listening({ p, api, back }) {
                       {format(last.at, true)} · {last.label}
                     </b>
                     <small>
-                      {last.before
-                        ? last.before + ' → ' + last.after
-                        : (last.clip ? last.clip + ' · ' : '') + titleOf(last)}
+                      {last.note
+                        ? last.note
+                        : last.kind === 'level'
+                          ? 'Сравню с соседними фразами'
+                          : last.before
+                            ? last.before + ' → ' + last.after
+                            : (last.clip ? last.clip + ' · ' : '') + titleOf(last)}
                     </small>
                   </>
                 ) : (
                   <>
-                    <b>Метки не прерывают звук</b>
-                    <small>Они видны только тебе и агенту.</small>
+                    <b>Метки видны тебе и агенту</b>
+                    <small>Комментарий ставит звук на паузу.</small>
                   </>
                 )}
               </div>
@@ -620,7 +691,7 @@ export default function Listening({ p, api, back }) {
               }}
             >
               <MessageSquare />
-              Заметка
+              Комментарий
             </button>
             <button className="wk-ghost" onClick={() => jump(0, 0, false)}>
               <RotateCcw />С начала
@@ -641,6 +712,16 @@ export default function Listening({ p, api, back }) {
               <button onClick={save}>Сохранить</button>
             )}
           </div>
+          {archived.length > 0 && (
+            <details className="lp-archive">
+              <summary>Учтено в новой сборке · {archived.length}</summary>
+              {archived.map((m) => (
+                <p key={m.id}>
+                  v{m.version} · {format(m.at, true)} · {m.label} · {m.applied}
+                </p>
+              ))}
+            </details>
+          )}
           {!marks.length && (
             <p>
               Нажми кнопку, как только услышишь проблему. Здесь можно переслушать место и добавить детали.
@@ -714,6 +795,63 @@ export default function Listening({ p, api, back }) {
             ))}
         </aside>
       </div>
+      {draft && (
+        <dialog
+          className="lp-dialog"
+          ref={(el) => {
+            if (el && !el.open) el.showModal();
+          }}
+          aria-label="Комментарий к записи"
+          onCancel={(e) => {
+            e.preventDefault();
+            closeDraft(false);
+          }}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              closeDraft(true);
+            }}
+          >
+            <div className="wk-row wk-between">
+              <b>Комментарий · {format(draft.mark.at, true)}</b>
+              <button
+                type="button"
+                aria-label="Закрыть комментарий"
+                className="wk-ic wk-ghost"
+                onClick={() => closeDraft(false)}
+              >
+                <X />
+              </button>
+            </div>
+            <p>{draft.mark.title}</p>
+            <textarea
+              autoFocus
+              aria-label="Текст комментария"
+              placeholder="Что здесь изменить?"
+              value={draft.value}
+              maxLength={750}
+              rows={4}
+              onChange={(e) => setDraft({ ...draft, value: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                  e.preventDefault();
+                  closeDraft(true);
+                }
+              }}
+            />
+            <div className="wk-row wk-between">
+              <button className="wk-ghost" type="button" onClick={() => closeDraft(false)}>
+                Отмена
+              </button>
+              <button type="submit" className="wk-cta" disabled={!draft.value.trim()}>
+                <Check />
+                {draft.resume ? 'Записать и слушать' : 'Сохранить'}
+              </button>
+            </div>
+          </form>
+        </dialog>
+      )}
     </div>
   );
 }

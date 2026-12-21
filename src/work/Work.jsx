@@ -1120,11 +1120,15 @@ function Review({ p, receive, refresh, onError }) {
       const saved = (admin && p.state?.lastTrack) || localRead(slug + '.track');
       const old = p.tracks.find((t) => t.id === saved);
       return (
-        (admin &&
-          old &&
-          !old.shared &&
-          old.number === 1 &&
-          p.tracks.find((t) => t.series === old.series && t.wav && t.shared)?.id) ||
+        (old &&
+          p.tracks
+            .filter(
+              (t) =>
+                t.series === old.series &&
+                t.number > old.number &&
+                (t.edition || (!old.shared && old.number === 1 && t.wav && t.shared)),
+            )
+            .sort((a, b) => b.number - a.number)[0]?.id) ||
         saved
       );
     }),
@@ -1354,12 +1358,12 @@ function Review({ p, receive, refresh, onError }) {
             <strong>Слушать всё подряд</strong>
             <small>
               {series.length} записей · {clock(series.reduce((n, g) => n + g[0].duration, 0))} ·{' '}
-              {p.listen?.marks?.filter((m) => !m.cancelled).length || 0} меток для агента
+              {p.listen?.marks?.filter((m) => !m.cancelled && !m.applied).length || 0} меток для агента
             </small>
           </div>
           <span className="wk-cta wk-button">
             <Play />
-            {p.listen?.cursor ? 'Продолжить' : 'Начать'}
+            {series.some((g) => g[0].id === p.listen?.cursor?.track) ? 'Продолжить' : 'Начать'}
           </span>
         </a>
       )}
@@ -1516,7 +1520,7 @@ function Review({ p, receive, refresh, onError }) {
                       >
                         {batch.map((t) => (
                           <option key={t.id} value={t.id}>
-                            v{t.number} · {t.wav ? 'PRE · ' : ''}
+                            v{t.number} · {t.edition ? t.edition + ' · ' : t.wav ? 'PRE · ' : ''}
                             {date(t.created)}
                           </option>
                         ))}

@@ -742,3 +742,142 @@
     min-height: clamp(62px, 11.4svh, 78px);
   }
 }
+
+.wk .lp-extra {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 10px;
+}
+.wk .lp-extra button {
+  height: 48px;
+  padding: 5px 3px;
+  font-size: 15px;
+  gap: 7px;
+  touch-action: manipulation;
+  color: #dce7f4;
+  background: #242a30;
+  border: 1px solid #3c464e;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.wk .lp-extra button svg {
+  width: 18px;
+  height: 18px;
+}
+.wk .lp-extra button:active,
+.wk .lp-extra button[data-now='true'] {
+  background: var(--accent);
+  color: #172014;
+}
+.wk .lp-dialog {
+  width: min(94vw, 440px);
+  max-height: 90dvh;
+  color: var(--ink);
+  background: #1c1f21;
+  padding: 16px;
+  border: 1px solid #43484a;
+  border-radius: 18px;
+  margin: auto;
+  box-shadow: 0 15px 70px #0007;
+}
+.wk .lp-dialog::backdrop {
+  background: #05080bd9;
+  backdrop-filter: blur(4px);
+}
+.wk .lp-dialog textarea {
+  margin: 12px 0;
+  min-height: 90px;
+  font-size: 16px;
+  width: 100%;
+  resize: vertical;
+  line-height: 1.4;
+}
+.wk .lp-dialog b {
+  font-size: 17px;
+  color: var(--accent);
+}
+.wk .lp-dialog button {
+  font-size: 14px;
+  padding: 8px 10px;
+  min-height: 44px;
+}
+.wk .lp-archive {
+  margin-top: 15px;
+  font-size: 13px;
+  color: var(--soft);
+}
+.wk .lp-archive summary {
+  cursor: pointer;
+}
+.wk .lp-archive p {
+  font-size: 13px;
+  margin: 6px 0;
+}
+.wk .lp-update {
+  display: block;
+  text-align: center;
+  padding: 10px 0;
+  font-size: 14px;
+  color: var(--accent);
+}
+.wk .lp-note {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+@media (max-width: 640px) {
+  .wk .lp-extra {
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .wk .lp-extra button {
+    font-size: clamp(13px, 3.75vw, 16px);
+    height: 46px;
+    gap: 5px;
+  }
+  .wk .lp-six {
+    margin-bottom: 8px;
+  }
+  .wk .lp-six button[data-kind] {
+    min-height: clamp(65px, 10.65svh, 100px);
+  }
+  .wk .lp-dialog {
+    margin: max(3dvh, env(safe-area-inset-top)) auto auto;
+  }
+}
+@media (max-height: 700px) {
+  .wk .lp-extra button {
+    height: 44px;
+  }
+  .wk .lp-six button[data-kind] {
+    min-height: clamp(56px, 10svh, 71px);
+    gap: 3px;
+  }
+  .wk .lp-six {
+    gap: 6px;
+  }
+  .wk .lp-extra {
+    margin-bottom: 6px;
+    gap: 6px;
+  }
+  .wk .lp-six button[data-kind] svg {
+    height: 18px;
+    width: 18px;
+  }
+  .wk .lp-last {
+    min-height: 48px;
+    padding: 3px 8px;
+  }
+}
+@media (max-width: 340px) {
+  .wk .lp-dialog button {
+    font-size: 13px;
+    padding: 6px;
+  }
+  .wk .lp-dialog b {
+    font-size: 15px;
+  }
+  .wk .lp-six button[data-kind] b {
+    font-size: 14px;
+  }
+}

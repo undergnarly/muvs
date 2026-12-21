@@ -9,9 +9,9 @@ const edits = {
   less: ['Сократить паузу', -0.35],
   take: ['Дикция · найти дубль'],
   cut: ['Убрать лишнее'],
-  noise: ['Шум / голос'],
-  level: ['Поправить голос'],
-  note: ['Заметка'],
+  noise: ['Шум'],
+  level: ['Громкость'],
+  note: ['Комментарий'],
 };
 const sec = (t) => Math.round(t * 1000) / 1000;
 function identify(rows, at, type) {
@@ -48,9 +48,10 @@ function register({ api, assets, get, edit, good, time, str }) {
   let cachedHash = null,
     byScene = new Map();
   function findScene(p, track) {
-    if (!p.plan || !track.wav || !track.wav.startsWith('prewav-')) return [];
-    if (p.plan !== cachedHash) {
-      const src = fs.readFileSync(path.join(assets, p.plan), 'utf8');
+    const ref = track.planRef || p.plan;
+    if (!ref || (!track.scene && !track.wav?.startsWith('prewav-'))) return [];
+    if (ref !== cachedHash) {
+      const src = fs.readFileSync(path.join(assets, ref), 'utf8');
       const z = src.match(/<script id="data" type="application\/json">([\s\S]+?)<\/script>/);
       const parsed = z ? JSON.parse(z[1]) : {},
         dict = new Map();
@@ -60,9 +61,9 @@ function register({ api, assets, get, edit, good, time, str }) {
       }
       for (const arr of dict.values()) arr.sort((a, b) => a.t - b.t);
       byScene = dict;
-      cachedHash = p.plan;
+      cachedHash = ref;
     }
-    return byScene.get(track.wav.slice(7)) || [];
+    return byScene.get(track.scene || track.wav.slice(7)) || [];
   }
   const pack = (p) => ({ rev: p.rev, listen: p.listen || { marks: [] } });
   api.post('/admin/:slug/listen', (req, res) => {
@@ -92,7 +93,7 @@ function register({ api, assets, get, edit, good, time, str }) {
               id: op.id,
               track: track.id,
               version: track.number,
-              scene: track.wav?.replace(/^prewav-/, '') || '',
+              scene: track.scene || track.wav?.replace(/^prewav-/, '') || '',
               title: track.title,
               at,
               start: Math.max(0, sec(at - 5)),
@@ -100,14 +101,14 @@ function register({ api, assets, get, edit, good, time, str }) {
               kind: op.kind,
               label: edits[op.kind][0],
               created: now,
-              note: '',
+              note: op.kind === 'note' && op.value !== undefined ? str(op.value, 750) : '',
               cancelled: false,
               ...identify(findScene(p, track), at, op.kind),
             };
             if (before && before.id !== track.id)
               marker.prev = {
                 track: before.id,
-                scene: before.wav?.replace(/^prewav-/, '') || '',
+                scene: before.scene || before.wav?.replace(/^prewav-/, '') || '',
                 start: Math.max(0, sec(before.duration - (5 - at))),
                 end: before.duration,
                 title: before.title,
@@ -121,9 +122,13 @@ function register({ api, assets, get, edit, good, time, str }) {
         } else {
           const m = ls.marks.find((x) => x.id === op.id);
           good(m, 'Метка не найдена.', 404);
-          if (op.op === 'note') m.note = str(op.value, 750, true);
-          else if (op.op === 'cancel' || op.op === 'restore') m.cancelled = op.op === 'cancel';
-          else good(false);
+          if (op.op === 'note') {
+            m.note = str(op.value, 750, true);
+            delete m.applied;
+          } else if (op.op === 'cancel' || op.op === 'restore') {
+            m.cancelled = op.op === 'cancel';
+            if (op.op === 'restore') delete m.applied;
+          } else good(false);
           m.updated = now;
         }
       }
@@ -151,7 +156,8 @@ function register({ api, assets, get, edit, good, time, str }) {
       created: new Date().toISOString(),
       finished: p.listen?.finished || null,
       cursor: p.listen?.cursor || null,
-      marks: (p.listen?.marks || []).filter((m) => !m.cancelled),
+      marks: (p.listen?.marks || []).filter((m) => !m.cancelled && !m.applied),
+      applied: (p.listen?.marks || []).filter((m) => !m.cancelled && m.applied),
       answers,
     });
   });

@@ -86,6 +86,16 @@ test('Access separation, timeline feedback, private edits, project state and rev
   doc = await download();
   assert.ok(doc.finished);
   assert.equal(doc.marks[0].note, 'detail');
+  const note = { ...mark, id: 'paused-note', kind: 'note', value: '  На вдохе короче  ' };
+  const level = { ...mark, id: 'volume-mark', kind: 'level' };
+  assert.equal((await log([note, level, note])).status, 200);
+  const savedMarks = (await download()).marks;
+  assert.equal(savedMarks.length, 3);
+  assert.equal(savedMarks[1].note, 'На вдохе короче');
+  assert.equal(savedMarks[1].at, 8.238);
+  assert.equal(savedMarks[2].label, 'Громкость');
+  assert.equal((await log([{ ...note, id: 'note-blank', value: '   ' }])).status, 400);
+  assert.equal((await log([{ ...note, id: 'note-longs', value: 'a'.repeat(751) }])).status, 400);
   const opened = await (await ask()).json();
   assert.equal(opened.listen, undefined);
   assert.equal(opened.tracks.length, 1);
