@@ -1,0 +1,91 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs'),
+  os = require('node:os'),
+  path = require('node:path');
+const express = require('express');
+const work = require('./work');
+test('Access separation, timeline feedback, private edits, project state and revoked links', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'muvs-work-'));
+  const app = express();
+  app.use(express.json());
+  app.use(
+    '/api/work',
+    work({
+      dataDir: root,
+      requireAdmin: (req, res, next) => (req.get('x-test-admin') === 'yes' ? next() : res.sendStatus(401)),
+    }),
+  );
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((r) => server.once('listening', r));
+  t.after(() => {
+    server.close();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  const base = 'http://127.0.0.1:' + server.address().port + '/api/work';
+  const hit = async (path, method = 'GET', body, headers = {}) =>
+    fetch(base + path, {
+      method,
+      headers: {
+        ...(body && !(body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
+        ...headers,
+      },
+      body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined,
+    });
+  const admin = (url, method, body) => hit('/admin' + url, method, body, { 'x-test-admin': 'yes' });
+  const a = async (b) => {
+    const r = await admin('/test/actions', 'POST', b);
+    assert.ok(r.ok);
+    return r.json();
+  };
+  const shared = '/review/test';
+  assert.equal((await hit('/admin')).status, 401);
+  assert.equal((await admin('', 'POST', { slug: 'test', title: 'Test' })).status, 201);
+  assert.equal((await admin('', 'POST', { slug: 'test', title: 'Other' })).status, 409);
+  assert.equal((await admin('', 'POST', { slug: '../test', title: 'bad' })).status, 400);
+  assert.equal((await hit(shared)).status, 403);
+  const key = (await a({ action: 'link', mode: 'start' })).share;
+  const auth = await hit(shared + '/open', 'POST', { key });
+  assert.equal(auth.status, 200);
+  const cookie = auth.headers.get('set-cookie').split(';')[0];
+  const ask = (url = '', data, headers = {}) =>
+    hit(shared + url, data ? 'POST' : 'GET', data, { cookie, ...headers });
+  const form = new FormData();
+  form.append('title', 'Track A');
+  form.append('duration', '100.5');
+  form.append('file', new Blob(['ID3' + 'A'.repeat(200)]), 'demo.mp3');
+  const one = await admin('/test/tracks', 'POST', form);
+  assert.equal(one.status, 201);
+  const track = (await one.json()).tracks[0].id;
+  assert.equal((await (await ask()).json()).tracks.length, 0);
+  assert.equal((await ask('/audio/' + track)).status, 404);
+  await a({ action: 'visibility', id: track, value: true });
+  const opened = await (await ask()).json();
+  assert.equal(opened.tracks.length, 1);
+  assert.equal(opened.tracks[0].file, undefined);
+  for (const x of ['share', 'files', 'state', 'plan', 'tasks']) assert.equal(opened[x], undefined);
+  assert.equal((await ask('/audio/' + track, null, { range: 'bytes=3-6' })).status, 206);
+  assert.equal((await hit('/admin/test', 'GET', null, { cookie })).status, 401);
+  const msg = { id: 'feedback-test', track, at: 14.235, author: 'Ann', text: 'Test' };
+  assert.equal((await ask('/comments', { ...msg, at: 500 })).status, 400);
+  assert.equal((await ask('/comments', msg, { Origin: 'https://elsewhere.test' })).status, 403);
+  assert.equal((await ask('/comments', msg)).status, 200);
+  assert.equal((await ask('/comments', msg)).status, 200);
+  await a({ ...msg, id: 'internal-note', action: 'comment', private: true });
+  const feedback = (await (await ask()).json()).comments;
+  assert.equal(feedback.length, 1);
+  assert.equal(feedback[0].at, 14.235);
+  await a({ action: 'resolve', id: msg.id, done: true });
+  assert.equal((await (await ask()).json()).comments[0].done, true);
+  await admin('/test/state', 'PATCH', { patch: { j1: '1' } });
+  await admin('/test/state', 'PATCH', { patch: { 'r.05_Н5-011': 'A' } });
+  assert.deepEqual((await (await admin('/test/state')).json()).state, { j1: '1', 'r.05_Н5-011': 'A' });
+  form.append('previous', track);
+  const second = await (await admin('/test/tracks', 'POST', form)).json();
+  assert.equal(second.tracks[1].number, 2);
+  assert.equal(second.tracks[1].shared, false);
+  await a({ action: 'link', mode: 'rotate' });
+  assert.equal((await ask()).status, 403);
+  assert.equal((await ask('/audio/' + track)).status, 403);
+  assert.equal((await hit(shared + '/open', 'POST', { key })).status, 403);
+});

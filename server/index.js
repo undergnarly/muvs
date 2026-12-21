@@ -209,6 +209,7 @@ app.use(express.urlencoded({ limit: "2mb", extended: true }));
 app.use("/api/sampleflow", createSampleflowMediaRouter({ dataDir: DATA_DIR }));
 app.use("/api/dubplates", createDubplatesRouter({ dataDir: DATA_DIR, requireAdmin, hasAdminSession }));
 app.use("/api/studio", createStudioRouter({ dataDir: DATA_DIR, requireAdmin }));
+app.use("/api/work", require("./work")({ dataDir: DATA_DIR, requireAdmin, install: require("./work-install") }));
 
 // Image Storage Engine
 const storage = multer.diskStorage({
