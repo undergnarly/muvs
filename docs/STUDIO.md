@@ -60,7 +60,19 @@ Only planning is available outside the production window. A plan adds a separate
 
 ## Microphone
 
-The site-wide microphone policy stays disabled. Enable the dedicated `server/studio-nginx.conf` include only in the artist domain's TLS server. Back up the active configuration, run `nginx -t` and reload only after validation. This is a shared host. Other routes retain the existing policy. The browser will still ask the user before recording. File attachment works independently.
+Apply the shared MUVS security base with microphone=(self) across the artist site. Camera and geolocation stay disabled. Back up the active configuration, run `nginx -t` and reload only after validation. Beatmaker requests microphone access only from a record gesture. File input works independently. The optional legacy Studio-only snippet is unnecessary for this policy.
+
+## Beatmaker
+
+Open [Beatmaker](https://muvs.dev/admin/studio/beatmaker) with the administrator session. Choose **Мои звуки** and make four separated repetitions of each desired sound. Examples can be reviewed, replaced and deleted. A spectral nearest-example match can override the baseline on future takes. No training audio goes to external inference services.
+
+**Новый бит** accepts voice recordings or a file up to 24 MiB and 60 seconds. Use headphones. With the click on, set the tempo and optionally choose 1, 2, 4 or 8 bars. A four-beat count precedes recording. File imports and free recording estimate tempo. Change the tempo to retime an existing sequence or use **Пересчитать по BPM** to rebuild from the untouched detected onset times. Zero grid strength retains the timing. The bank arrows switch samples live and the pads edit hits. Save edits before leaving. The demo is disposable.
+
+**+ Слой** records a single pass over the entire beat including existing layers, up to eight layers. Bass and synth modes also estimate a monophonic melody. Switch between voice and notes, adjust gain and correct device latency with the shift control. Voice playback rate follows tempo, affecting pitch. MIDI exports the audible drum rows and the detected notes of unmuted melodic layers. WAV prints the chosen sound of each layer. Standalone voice layers stay audio only. Original files are available separately.
+
+The private API under `/api/studio/beatmaker` uses Studio admin middleware, its write header and revision checks. Preserve `DATA_DIR/studio/beatmaker/data` as a unit, including bank, profile and takes. Exclude incoming files. Generate the selected kit with `node scripts/beatmaker-bank.cjs IMPORTED NEW_DIRECTORY` and provision the resulting directory as private bank, outside the repository and static serving. Keep IDs stable. The kit has 44 GS_GHST hits, four KDR3 claps, one Lex shaker and two generated bass notes.
+
+Model attribution and license are in THIRD_PARTY_NOTICES.md. To reproduce, run `node scripts/beatmaker-features.cjs AVP_Dataset.zip > output/features.json` then `python scripts/beatmaker-train.py output/features.json server/beatmaker/avp.json` with NumPy. Participants 1–22 provide training data. The 12 improvisations from participants 23–28 were used for evaluation during development. A greedy 50 ms match found 813 of 896 labels, with 33 extra triggers. 553 of 813 matched onsets received the correct one of four labels. This is a development benchmark, not an accuracy guarantee for the owner. Closed hats, open hats and snares can be confused. Training, evaluation and all tests use separate data from the live catalog.
 
 ## Verification
 

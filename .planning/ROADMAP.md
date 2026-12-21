@@ -1,5 +1,10 @@
 # Roadmap
 
+## Phase 10 — Beatmaker
+
+- [x] 10-01 · Private transcription and a live drum sequencer.
+- [x] 10-02 · Guided calibration, vocal overdubs and note playback.
+
 ## Phase 09 — Pad Take
 
 - [x] 09-01 · Private transfer API, immutable archive and take storage, device roles and resumable uploads.

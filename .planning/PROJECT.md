@@ -1,5 +1,7 @@
 # MUVS
 
+2026-12-21 · Beatmaker. Sketch beats in private Studio with a phone mic or file, label personal vocal examples, edit drum timing, change samples live and add hummed layers. Retain the originals. MIDI and WAV bridge to future production.
+
 Existing artist / creative-development website at muvs.dev. Worktree: C:\Projects\Muvs (never OneDrive). Preserve existing public releases, 3D navigation, admin data and unrelated server applications.
 
 2026-11-28 EP preparation08-01: optional Settings→Стартовая страница release-first root entry, first active Music order or pinned ID, defaultoff. No-store302 and initial-entry client fallback with explicit /?menu=1 return; full confirmed save/recovery. Narrow Music titles now fit phones using existing Code helper, desktop preserved; health probe supports root redirects. Published c1b917c with548fulltests/544pass/4skip+4finaltitle checks/native/mobile+desktop/live hashes and exact data preservation. CONTENT STILL PENDING: owner says Vault EP, only public/private Veiled exists; asked target identity, no answer. Do not rename/replace live description until clarified. Four existing slots/cover/old date/premaster preserved; short EN/RU draft notpublished, finaltracklist/audio/links tocome. RU/EN is separate requested scope, notimplemented. See08-01-SUMMARY and CONTENT-DRAFT.

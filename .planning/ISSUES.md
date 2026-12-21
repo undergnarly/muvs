@@ -1,5 +1,7 @@
 # Deferred existing issues
 
+- Beatmaker · Listen on the owner’s phone and refine recognition with labeled examples. Future work includes preset mapping, Ableton set generation, polyphonic extraction and automatic device delay calibration.
+
 - Updated05-01: production frontend/server dependency audits are both0 after compatible lock patches. All-tree frontend tooling still has26 findings (20high/4moderate/2low), no critical. Review tooling upgrades separately; do not force-upgrade the live3D stack.
 - Resolved05-01: exact duplicate enabled Nginx backup vhost moved recoverably outside sites-enabled; syntax clean and unrelated app locations/includes preserved.
 - Existing3D large bundle and scoped lint issues remain. Dubplates uses a separate lightweight entry and does not fetch the3D bundle.

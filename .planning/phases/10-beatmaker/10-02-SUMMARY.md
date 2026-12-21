@@ -1,0 +1,5 @@
+# Personal sounds and layers
+
+e5e2fda and a1cde60. The nine guided exercises feed the next transcription. The sequencer starts unquantized. The recorder offers a four-beat lead and fixed loop lengths. The eight overdub slots preserve voice audio and optional monophonic pitches. Timing, audition, live sound changes, gain, mute, note playback, MIDI and WAV are implemented. Added same-origin site microphone policy and the private bank to the backup scope. Production data provisioning was kept separate from Git.
+
+91 tests, 88 pass, 3 platform-specific skips. Production bundle built and Beatmaker lint passed. Desktop and 320/390 px Chrome test with a simulated microphone used an AVP recording, a synthesized two-note M4A, personal calibration, take editing, one-bar stopping, layer overdub, recall, deletion and both downloads. The WAV was stereo 44.1 kHz with a measured signal and the MIDI had the two expected synth keys. Actual device latency and the owner's vocal style remain untested. See docs/STUDIO.md for benchmark, limitations and handling.
