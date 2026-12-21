@@ -109,3 +109,38 @@ test('difficulty changes rhythm and repeat flights vary, with consistent travel 
         s = current;
     }
 });
+
+test('each terrain has its own pass, with no blocking encounters on either side', () => {
+    for (let seed = 1; seed <= 48; seed++) {
+        for (const mode of [0,1,2]) {
+            const gates = gatesFor(tracks, mode, seed);
+            const events = obstaclesFor(gates, mode, seed);
+            for (const [index, kind] of ['ice', 'pines', 'slot', 'river'].entries()) {
+                const pass = gates.find(g => g.kind === kind);
+                assert.ok(pass, kind + ' seed ' + seed);
+                assert.equal(Math.floor(pass.time / section),index);
+                if (kind === 'river') assert.equal(pass.y,-1);
+            }
+            gates.forEach((g, i) => {
+                if (!g.kind) return;
+                const before = gates[i - 1].time;
+                const after = gates[i + 1]?.time ?? Infinity;
+                assert.ok(!events.some(o => o.time > before && o.time < after));
+            });
+        }
+    }
+});
+
+test('the player has to line up the narrow slot to earn the extra points', () => {
+    const slot = { time: 1, x: -1, y: 1, cell: 0, kind: 'slot' };
+    const hit = newRun();
+    hit.target = 0;
+    advance(hit, [slot], 1.25);
+    assert.equal(hit.score, 300);
+    const miss = newRun();
+    miss.score = 450;
+    advance(miss, [slot], 1.25);
+    assert.equal(miss.crashes, 1);
+    assert.equal(miss.score, 250);
+    assert.equal(miss.hits, 0);
+});

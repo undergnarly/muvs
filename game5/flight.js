@@ -61,6 +61,8 @@ export function gatesFor(tracks, difficulty = 1, seed = 0) {
         let cell = 4;
         const visited = new Set();
         const last = audio.slug === 'javanese-dub' ? 110 : 124;
+        const perChapter = [3, 4, 5][difficulty];
+        const start = course.length;
         for (let b = 8; b <= last; b += (chapter === 0 && b <= 24 ? 8 : 8 - 2 * difficulty)) {
             const n = b * 4;
             if (b > 8) {
@@ -79,6 +81,28 @@ export function gatesFor(tracks, difficulty = 1, seed = 0) {
             visited.add(cell);
             course.push({ time: chapter * section + b * beat, cell, ...position(cell) });
         }
+        // Replace a regular gate at an existing reachable position. Prefer a
+        // change of altitude for diving passages and a turn for the slots.
+        const local = course.slice(start);
+        let previous = -2;
+        for (let j = 0; j < perChapter; j++) {
+            const kind = { 'shanti-koto': 'ice', 'veiled': 'pines', 'oud-2810': 'slot', 'javanese-dub': 'river' }[audio.slug];
+            const middle = 2 + (local.length - 4) * (j + .5) / perChapter;
+            let best = -Infinity, pick = -1;
+            for (let i = Math.max(2, previous + 3); i < local.length - 1; i++) {
+                const g = local[i], prev = local[i - 1];
+                if (i + 3 * (perChapter - j - 1) > local.length - 1) break;
+                const dive = kind === 'river' || (kind !== 'slot' && j % 2 === 0);
+                const rank = -Math.abs(i - middle) + random() * .92
+                    + (dive ? -g.y * 2.1 + (prev.y > g.y ? 1 : 0) : (g.x !== prev.x ? 1.2 : 0));
+                if (rank > best) { best = rank; pick = i; }
+            }
+            if (pick < 0) continue;
+            const gate = local[pick];
+            gate.kind = kind === 'river' && gate.y !== -1 ? 'vines' : kind;
+            gate.turn = gate.x < local[pick - 1].x ? -1 : 1;
+            previous = pick;
+        }
     }
     return course;
 }
@@ -91,7 +115,7 @@ export function obstaclesFor(gates, difficulty, seed) {
     let due = 2;
     for (let i = 1; i < gates.length; i++) {
         const g = gates[i], prev = gates[i - 1];
-        if (i < due || g.time - prev.time > 8.5 * beat) continue;
+        if (g.kind || prev.kind || i < due || g.time - prev.time > 8.5 * beat) continue;
         due = i + [3, 2, 1][difficulty] + (random() < .25 ? 1 : 0);
         const time = (g.time + prev.time) / 2;
         const sameColumn = prev.x === g.x;
@@ -145,13 +169,15 @@ export function advance(run, gates, time, hazards = []) {
         }
         const g = gates[run.next++];
         integrate(g.time);
-        const hit = Math.hypot(run.x - g.x, run.y - g.y) < .6;
+        const hit = Math.hypot(run.x - g.x, run.y - g.y) < (g.kind === 'slot' ? .38 : .6);
         run.streak = hit ? run.streak + 1 : 0;
         run.best = Math.max(run.best, run.streak);
-        const value = hit ? 100 * Math.min(5, 1 + Math.floor(run.streak / 4)) : 0;
+        const bonus = g.kind ? 200 : 0;
+        const value = hit ? 100 * Math.min(5, 1 + Math.floor(run.streak / 4)) + bonus : -Math.min(bonus, run.score);
+        if (!hit && g.kind) run.crashes++;
         run.score += value;
         if (hit) run.hits++;
-        run.verdict = { time: g.time, hit, value };
+        run.verdict = { time: g.time, hit, value, crash: !hit && !!g.kind, kind: g.kind };
     }
     integrate(time);
 }

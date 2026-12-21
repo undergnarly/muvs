@@ -37,6 +37,11 @@
                 <div class="choice" aria-live="polite"><small id="part">01 / 04</small><strong id="song">Shanti Koto</strong></div>
                 <button id="next" aria-label="Next track" disabled><svg viewBox="0 0 24 24" class="lines"><path d="m9 5 7 7-7 7"/></svg></button>
             </div>
+            <div id="difficulty" role="group" aria-label="Difficulty" hidden>
+                <button aria-pressed="false">Easy</button>
+                <button aria-pressed="true">Normal</button>
+                <button aria-pressed="false">Expert</button>
+            </div>
             <div id="summary" hidden></div>
             <button id="action" disabled><svg viewBox="0 0 24 24"><path d="M5 3v18l16-9Z"/></svg><span>Loading</span></button>
             <p id="message" role="status">Swipe to steer. Fly through the rings.</p>
@@ -45,6 +50,7 @@
         <section id="flight" hidden>
             <div id="progress"><i></i><i></i><i></i><i></i></div>
             <div class="info"><strong id="score">0</strong><span id="chain"></span></div>
+            <div id="horizon" aria-hidden="true"></div>
             <div id="verdict"></div>
             <div class="cockpit">
                 <p id="hint"></p>

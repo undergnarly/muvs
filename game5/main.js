@@ -1,6 +1,7 @@
+import { eventNames } from './passes.js';
 import { createView } from './view.js';
 import { skies } from './terrain.js';
-import { advance, newRun, move, gatesFor, clamp, section } from './flight.js';
+import { advance, newRun, move, gatesFor, obstaclesFor, clamp, section, beat, landingTime, smooth } from './flight.js';
 
 const $ = id => document.getElementById(id);
 const ru = navigator.language.startsWith('ru');
@@ -30,7 +31,17 @@ $('pad').ariaLabel = say('Flight position', 'Позиция в полёте');
 let all, tracks, gates, draw, audio, createTransport, output;
 let run = newRun(), mode = 'boot', first = 0, chapter = 0, elapsed = 0;
 let muted = false, resumeAfter = false, active, lastFrame, frame, lastChapter = -1;
-let queued = -1;
+let queued = -1, difficulty = 1, dangers = [];
+const habitats = ru ? ['Вершина','Лес','Пещеры','Джунгли'] : ['Summit','Forest','Caves','Jungle'];
+const modes = [...$('difficulty').children];
+$('difficulty').ariaLabel = say('Difficulty', 'Сложность');
+modes.forEach((button, index) => {
+    if (ru) button.textContent = ['Легко', 'Средне', 'Сложно'][index];
+    button.onclick = () => {
+        difficulty = index;
+        modes.forEach((el, i) => { el.ariaPressed = String(i === index); });
+    };
+});
 const padLabels = ru
     ? ['Вверх влево', 'Вверх', 'Вверх вправо', 'Влево', 'Центр', 'Вправо', 'Вниз влево', 'Вниз', 'Вниз вправо']
     : ['Upper left', 'Up', 'Upper right', 'Left', 'Centre', 'Right', 'Lower left', 'Down', 'Lower right'];
@@ -42,6 +53,7 @@ function setMode(value) {
     $('flight').hidden = $('pause').hidden = value !== 'fly';
     $('selector').hidden = !['ready', 'boot'].includes(value);
     $('reset').hidden = !['paused', 'end', 'error'].includes(value);
+    $('difficulty').hidden = value !== 'ready';
     $('summary').hidden = !['paused', 'end'].includes(value);
     action.disabled = value === 'busy' || value === 'boot';
     $('prev').disabled = $('next').disabled = value !== 'ready';
@@ -61,15 +73,19 @@ function choose(index) {
     if (!all) return;
     first = (index + 4) % 4;
     audio?.stop();
-    tracks = all.slice(first).concat(all.slice(0, first));
-    gates = gatesFor(tracks);
+    tracks = all.slice(first);
+    gates = [];
+    dangers = [];
+    $('app').dataset.stage = first;
+    $('app').classList.remove('landing', 'collision');
+    progress.forEach((el, i) => { el.hidden = i >= tracks.length; });
     run = newRun();
     chapter = 0;
     lastChapter = -1;
     resumeAfter = false;
     queued = -1;
     $('song').textContent = tracks[0].title;
-    $('part').textContent = '0' + (first + 1) + ' / 04';
+    $('part').textContent = '0' + (first + 1) + ' / 04　' + habitats[first];
     color(first);
     menu('ready', begin, tip);
 }
@@ -104,7 +120,16 @@ function finish() {
     audio.stop();
     resumeAfter = false;
     results();
-    menu('end', replay, say('Four tracks complete', 'Все четыре трека пройдены'), 'Finish');
+    let note = first ? say('Beach landing', 'Посадка на пляже') : say('All four tracks complete', 'Все четыре трека пройдены');
+    try {
+        const key = 'slipstream:best:' + first + ':' + difficulty;
+        const best = Math.max(Number(localStorage.getItem(key)) || 0, run.score);
+        localStorage.setItem(key, String(best));
+        note = modes[difficulty].textContent + say(' · Best score ', ' · Рекорд ') + best;
+    } catch {
+        // Storage can be disabled in a private browser.
+    }
+    menu('end', replay, note, 'Finish');
 }
 function releaseAudio() {
     audio?.stop();
@@ -120,6 +145,10 @@ async function play() {
     try {
         if (!continuing) {
             if (!audio) audio = createTransport(tracks, connect);
+            const seed = Math.floor(Math.random() * 4294967296);
+            gates = gatesFor(tracks, difficulty, seed);
+            dangers = obstaclesFor(gates, difficulty, seed);
+            $('app').classList.remove('landing', 'collision');
             run = newRun();
             lastChapter = -1;
             queued = -1;
@@ -159,22 +188,40 @@ async function waitForAudio() {
 function hud() {
     if (lastChapter !== chapter) {
         color((first + chapter) % 4);
-        $('track').textContent = tracks[chapter].title;
-        $('number').textContent = '0' + (chapter + 1) + ' / 04';
+        $('track').textContent = habitats[first + chapter];
+        $('app').dataset.stage = first + chapter;
+        $('horizon').textContent = tracks[chapter].title;
+        $('number').textContent = '0' + (chapter + first + 1) + ' / 04';
         lastChapter = chapter;
     }
     progress.forEach((el, i) => el.style.setProperty('--pct', clamp(run.time / section - i, 0, 1) * 100 + '%'));
-    const target = gates[run.next]?.cell;
+    const next = gates[run.next];
+    const target = next?.cell;
+    const hazard = dangers[run.obstacle];
+    const warn = hazard && hazard.time < next?.time && hazard.time - run.time < 2.9;
+    const now = run.time + first * section;
+    const landing = now >= landingTime;
+    $('app').classList.toggle('landing', landing);
+    const since = run.time - chapter * section;
+    $('horizon').style.opacity = (.78 - .34 * smooth(1, 6, since)) * (1 - smooth(landingTime - beat, landingTime + beat, now));
+    if (!reduced) $('horizon').style.setProperty('--float', -run.x * 2.1 + 'vw');
     pads.forEach((pad, i) => {
         pad.classList.toggle('wanted', i === target);
+        pad.classList.toggle('blocked', Boolean(warn && hazard.cells.includes(i)));
+        pad.disabled = landing;
         if (pad.ariaPressed !== String(i === run.target)) pad.ariaPressed = String(i === run.target);
     });
     $('score').textContent = run.score;
     $('chain').textContent = run.streak > 1 ? run.streak + say(' in a row', ' подряд') : '';
     const v = run.verdict;
+    $('app').classList.toggle('collision', Boolean(v?.crash && run.time - v.time < .33));
     $('verdict').textContent = v && run.time - v.time < .62
-        ? (v.hit ? '+' + v.value : say('Miss', 'Мимо')) : '';
-    $('hint').textContent = run.time < 6 ? say('Swipe or tap the marked dot', 'Свайп или тап по точке в кольце') : '';
+        ? (v.hit ? '+' + v.value : v.crash ? (v.value || say('Hit', 'Удар')) : say('Miss', 'Мимо')) : '';
+    const threat = warn && hazard.cells.includes(run.target);
+    const cue = next?.kind && next.time - run.time < 3.25 ? eventNames[next.kind][ru ? 1 : 0] : '';
+    $('pad').classList.toggle('special', Boolean(cue));
+    $('hint').textContent = threat ? (hazard.kind === 'rock' ? say('Dodge the rock', 'Облети скалу') : say('Dodge the birds', 'Облети птиц'))
+        : cue || (run.time < 6 ? say('Swipe or tap the marked dot', 'Свайп или тап по точке в кольце') : '');
 }
 
 function render(now) {
@@ -183,16 +230,16 @@ function render(now) {
     if (flying) {
         const state = audio.position();
         chapter = state.index;
-        advance(run, gates, state.time);
+        advance(run, gates, state.time, dangers);
         hud();
         if (state.ended) { finish(); return; }
         if (state.waiting) { void waitForAudio(); return; }
     }
-    if (lastFrame && (flying || mode === 'ready')) elapsed += clamp((now - lastFrame) / 1000, 0, .08);
+    if (lastFrame && (flying || mode === 'ready' || mode === 'end')) elapsed += clamp((now - lastFrame) / 1000, 0, .08);
     lastFrame = now;
     const preview = !flying && run.time === 0;
-    draw({ run, tracks, gates, elapsed, preview, start: flying, first, chapter });
-    if (flying || (mode === 'ready' && !reduced)) updateFrame();
+    draw({ run, tracks: all, gates, elapsed, preview, start: flying, first, chapter, dangers });
+    if (flying || ((mode === 'ready' || mode === 'end') && !reduced)) updateFrame();
 }
 function updateFrame() {
     if (draw && !frame) frame = requestAnimationFrame(render);
@@ -201,7 +248,8 @@ function steer(cell) {
     if (mode !== 'fly') return;
     // Settle old input before changing target so a last-millisecond tap
     // doesn't get applied to the entire preceding frame.
-    advance(run, gates, audio.position().time);
+    if (run.time + first * section >= landingTime) return;
+    advance(run, gates, audio.position().time, dangers);
     run.target = cell;
     hud();
 }
