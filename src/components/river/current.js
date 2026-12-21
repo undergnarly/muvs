@@ -27,3 +27,8 @@ export function dynamics(data, time, band) {
 }
 export const bend = s => 3.6*Math.sin(.036*s)+1.3*Math.sin(.083*s+.56);
 export const steer = (x,value) => clamp(x+value,-1,1);
+
+// Working in path distance (-world Z) keeps the course independent of FPS.
+export const course = s => 5.6*Math.sin(.046*s)+1.38*Math.sin(.097*s+.56);
+export const shoreline = (s,side) => course(s)+side*(4.64+.55*Math.sin(s*.21+side)+.28*Math.sin(s*.73));
+export const headingAt = (s,d) => Math.atan((course(s)-course(s-d))/d);

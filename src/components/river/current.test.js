@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {dynamics, stages, steer} from './current.js';
+import {course, dynamics, headingAt, shoreline, stages, steer} from './current.js';
 
 test('the lake precedes the turn, the valley, then the canopy', () => {
     const still = stages(8);
@@ -28,4 +28,19 @@ test('Shanti Koto analysis covers the entire recording with independent levels',
         assert.equal(dynamics(data,61,band),data[61*48+band]/255);
     }
     assert.notEqual(dynamics(data,65,0),dynamics(data,65,1));
+});
+
+test('the camera follows the bend and a fully steered boat always clears both banks', () => {
+    for(let s=0;s<=280;s+=.125) {
+        for(const side of [-1,1]) {
+            const hullEdge=course(s)+side*(2.45+.7);
+            assert.ok(side*(shoreline(s,side)-hullEdge)>.5);
+        }
+        for(const d of [13.6,20.5]) {
+            const heading=headingAt(s,d);
+            assert.ok(Math.abs(heading)<.4);
+            const eyeX=course(s)-d*Math.sin(heading);
+            assert.ok(Math.abs(eyeX-course(s-d*Math.cos(heading)))<.65);
+        }
+    }
 });

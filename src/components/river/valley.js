@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { washModel } from './ink';
-import { bend, ease, mix, random } from './current';
+import { ease, random, shoreline } from './current';
+import { banks } from './banks';
 
 function petals(u) {
     const points=[],rand=random(887);
@@ -47,15 +48,16 @@ export function valley(scene,u) {
         layers.push(el);
         return el;
     }
+    const terrain=banks(scene,u);
     const petalsMesh=petals(u);
     scene.add(petalsMesh);
     const horizon = [layer(1,-1,0,1,.42),layer(1,1,0,1,.56),layer(1,-1,0,1,.29)];
-    for(let i=0;i<8;i++){
-        layer(1,i%2?1:-1,26+i*24,24+rand()*17,.69);
-        layer(3,i%2?-1:1,i*19+8,10+rand()*7,.94);
+    for(let i=0;i<12;i++){
+        layer(1,i%2?1:-1,26+i*16,22+rand()*16,.69);
+        layer(3,i%2?-1:1,i*16+8,7.8+rand()*6,.94);
     }
-    layer(0,-1,68,17.7,.98);
-    layer(0,1,158,15.8,.93);
+    layer(0,1,53,12.8,.98);
+    layer(0,-1,132,12.2,.93);
     const sprays=[layer(2,1,0,1,1),layer(2,-1,0,1,.87),layer(2,1,0,1,.89)];
     function place(el,x,y,z,w,h,alpha,order,shade=el.density){
         const {mesh}=el;
@@ -70,11 +72,13 @@ export function valley(scene,u) {
     function draw(camera,t,s,stage,pan) {
         const a=u.aspect.value,f=u.lens.value;
         const cx=camera.position.x,cy=camera.position.y,cz=camera.position.z;
+        terrain.visible=stage.banks>.002;
+        const yaw=camera.rotation.y, sn=-Math.sin(yaw),cos=Math.cos(yaw);
         for(const [i,m] of horizon.entries()){
             const depth=145+30*i, width=depth/f;
             const wide=Math.max(.84,a*.82);
-            const x=(i===2 ? -.04 : m.side*.39)*wide;
-            place(m,cx*.38+width*x,-.097*width,depth-cz,width*wide*(i%2?1:-1),
+            const x=(i===2 ? -.04 : m.side*.39)*wide+sn*.57;
+            place(m,cx*.38+width*x,-.038*width,depth-cz,width*wide*(i%2?1:-1),
                 width*(.689-.05*i),stage.mist,2-i);
         }
         for(const item of layers){
@@ -82,14 +86,17 @@ export function valley(scene,u) {
             const {at,side,size,type}=item;
             // Fixed points along a long, winding reach. Only recycle past
             // the camera, far beyond the far bank's mist.
-            const z=at+188*Math.floor((s-at-30)/188+1);
-            const depth=z+cz;
-            const fade=ease(2,10,depth)*(1-ease(84,144,depth));
-            const x=type===0 ? mix(bend(z),bend(s),ease(13,48,depth)) + side*(6.85+5*(1-ease(8,42,depth))) : bend(z)+side*(type===1 ? size*.415+7 : size*.34+6.3);
-            const y=type===0 ? -size*.052 : type===1 ? -size*.105 : -size*.094;
+            const z=at+192*Math.ceil((s-at-31)/192);
+            const x=shoreline(z,side)+side*size*(type===1?.61:.446);
+            const depth=(z+cz)*cos+(x-cx)*sn;
+            const fade=ease(3,11,depth)*(1-ease(82,138,depth));
+            // PlaneGeometry is centered. Seat each painted base on the bank,
+            // with the lower ink bleed just below the waterline.
+            const h=size*(type===1?.57:type===3?.68:1);
+            const y=h*(type===1?.26:.38);
             const alpha=fade*(type===3?stage.banks:stage.mist)*(type===1?ease(10,34,depth):1);
             const density=item.density*(1-.74*ease(38,125,depth));
-            place(item,x,y,z,(type===0 ? -side : side)*size,size*(type===1?.95:1),alpha,170-depth,density);
+            place(item,x,y,z,(type===0 ? -side : side)*size,h,alpha,170-depth,density);
         }
         // Branches lean over the camera from the banks. Three distinct
         // anchor depths create parallax and leave a clear channel below.
@@ -97,9 +104,11 @@ export function valley(scene,u) {
         function bough(i,x,y,w,h,z,opacity,angle){
             const el=sprays[i];
             const width=z/f;
-            const parallax=pan*.057+Math.sin(.081*s+i*2)*.054;
-            place(el,cx+width*a*(x-.5+parallax+sway),cy+width*(y-u.line.value+sway),
-                z-cz,el.side*width*w,width*h,opacity*stage.flowers,310+i);
+            const parallax=-pan*.067+Math.sin(.081*s+i*2)*.054;
+            const across=width*a*(x-.5+parallax+sway);
+            el.mesh.rotation.y=yaw;
+            place(el,cx+across*cos+z*sn,cy+width*(y-u.line.value+sway),
+                z*cos-across*sn-cz,el.side*width*w,width*h,opacity*stage.flowers,310+i);
             el.mesh.rotation.z=angle+.012*Math.cos(.68*t+i);
         }
         const wide=Math.min(1.92,a);

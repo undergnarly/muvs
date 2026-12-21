@@ -3,7 +3,7 @@ import atlasUrl from './sumi.webp';
 import jungleUrl from './jungle.webp';
 import { profile } from './sound';
 import { lagoon } from './lagoon';
-import { bend, clamp, dynamics, ease, mix, stages, steer } from './current';
+import { bend, clamp, course, dynamics, headingAt, ease, mix, stages, steer } from './current';
 import { ricePaper, paintSheet } from './ink';
 import { valley } from './valley';
 import { sculpture } from './dissolve';
@@ -27,11 +27,12 @@ function mount(canvas,journey,transport,image,data,jungle) {
     const u={
         jungle:{value:Number(jungle)},hullScale:{value:1},
         sheetArt:{value:atlas},grain:{value:ricePaper()},mirror:{value:mirror.texture},
-        eye:{value:new T.Vector3()},skiff:{value:new T.Vector2()},angle:{value:0},
+        heading:{value:0},eye:{value:new T.Vector3()},skiff:{value:new T.Vector2()},angle:{value:0},
     };
     for(const key of ['time','pixel','aspect','line','lens','bass','strings','day','land','boat','mirrorView'])u[key]={value:0};
     const sky=paintSheet(u,false), water=paintSheet(u,true);
     const birds=flock(u);
+    const path=jungle?bend:course;
     const river=jungle?lagoon(scene,u):valley(scene,u);
     const {group:hull,oar}=skiff(u);
     const dust=sculpture(scene,journey,u);
@@ -114,8 +115,8 @@ function mount(canvas,journey,transport,image,data,jungle) {
         const s=travel;
         pan=approach(pan,target,still?5:1.85);
         const steering=pan*mix(.64,2.45,motion);
-        const boatX=bend(s)+steering;
-        const yaw=-1.44*(1-stage.turn) - stage.turn*Math.atan((bend(s+2)-bend(s-2))*.25)
+        const boatX=path(s)+steering;
+        const yaw=-1.44*(1-stage.turn) - stage.turn*Math.atan((path(s+2)-path(s-2))*.25)
             - (target-pan)*.115 + .046*Math.sin(.43*t);
         const waterline=mix(.52,.568,motion);
         const boatLine=mix(.326,.324,motion);
@@ -123,12 +124,15 @@ function mount(canvas,journey,transport,image,data,jungle) {
         const d=mix(start,clamp(8.2*lens/a,13.6,20.5),motion);
         // Keep the apparent scale close to the opening silhouette while
         // revealing the banks. Give the wake the same world-space scale.
-        const scale=d/start*mix(1,jungle?1.54:1.31,motion);
+        const scale=d/start*mix(1,jungle?1.54:1.18,motion);
         u.hullScale.value=scale;
         hull.scale.setScalar(scale);
         const cm=1-.5*motion;
-        camera.position.set(bend(s)+steering*cm-(1-motion)*.054*d*a/lens,
-            (waterline-boatLine)*d/lens,d-s);
+        const heading=jungle?0:motion*headingAt(s,d);
+        u.heading.value=heading;
+        camera.rotation.y=-heading;
+        camera.position.set(path(s)+steering*cm-(1-motion)*.054*d*a/lens-d*Math.sin(heading),
+            (waterline-boatLine)*d/lens,d*Math.cos(heading)-s);
         camera.updateProjectionMatrix();
         // Off-axis framing keeps a perfectly level horizon in both passes.
         camera.projectionMatrix.elements[9]=1-2*waterline;

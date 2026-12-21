@@ -54,13 +54,14 @@ const river = paper + `
     uniform sampler2D mirror;
     uniform vec3 eye;
     uniform vec2 skiff;
-    uniform float lens, boat, angle, hullScale;
+    uniform float lens, boat, angle, hullScale, heading;
     void main(){
         float y=line-st.y;
         if(y<=0.) discard;
         vec2 offset=vec2((st.x-.5)*aspect, y);
         float z=eye.y*lens/max(.0001,y);
-        vec2 point=eye.xz+vec2(offset.x*z/lens,-z);
+        float c=cos(heading),sn=sin(heading);
+        vec2 point=eye.xz+mat2(c,sn,-sn,c)*vec2(offset.x*z/lens,-z);
         vec2 rel=point-skiff;
         vec2 d=vec2(cos(angle)*rel.x-sin(angle)*rel.y,sin(angle)*rel.x+cos(angle)*rel.y)/hullScale;
         vec2 q=point*vec2(.68,3.7);
@@ -118,6 +119,7 @@ const inkWash = paper + `
     uniform float density,kind,mirrorView,fade;
     varying vec2 v;
     varying vec2 screen;
+    varying float altitude;
     void main(){
         vec2 pos=tile.xy + (v-.5)*tile.zw;
         vec3 paint=texture2D(sheetArt,pos).rgb;
@@ -142,7 +144,10 @@ const inkWash = paper + `
         }
         // The nearest strokes must dissolve into the reach, including
         // in the reflected pass, before they can obscure the little skiff.
-        if (kind!=2.) {
+        if (jungle<.5 && kind!=2.) {
+            cover*=smoothstep(-.08,.34,altitude);
+        }
+        if (jungle>.5 && kind!=2.) {
             float nearWater=smoothstep(.06,.235,abs(line-screen.y));
             float channel=1.-smoothstep(.07,.4,abs(screen.x-.5));
             cover*=1.-nearWater*channel;
@@ -171,10 +176,12 @@ export function washModel(uniforms, kind) {
         vertexShader:`
             varying vec2 v;
             varying vec2 screen;
+    varying float altitude;
             void main(){
                 v=uv;
                 gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
                 screen=.5+.5*gl_Position.xy/gl_Position.w;
+                altitude=(modelMatrix*vec4(position,1.)).y;
             }
         `,
         fragmentShader:inkWash,transparent:true,depthWrite:false,side:T.DoubleSide,
