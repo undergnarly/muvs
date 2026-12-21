@@ -1,0 +1,3 @@
+# Beatmaker foundation
+
+9f5585e / 6517081. Added private automatic vocal percussion transcription, saved originals, meter and quantization, editable sequencer, sample browser, WAV and MIDI. Four initial tests passed including real FFmpeg and API revisions. Local Chrome with fake input from AVP ran playback, real recording, file import, live replacement, editing, save, reopen and both exports at 1366, 390 and 320 pixels. Fixed undo state capture and reduced nav width following review. The shared site now allows same-origin microphone requests at the owner's request. The private bank was verified by digest and the installed backup script includes Beatmaker data. Final release will include the requested personal sounds and loop overdubs in 10-02. Source beatmaker.
