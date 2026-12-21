@@ -43,7 +43,7 @@ async function setup(t) {
         }
         return game.best;
     }
-    return {start,request,taps,pass:()=>{time+=180000;},restart:()=>{handler=reset();}};
+    return {dataDir,start,request,taps,pass:()=>{time+=180000;},restart:()=>{handler=reset();}};
 }
 
 test('Oud stores the longest verified streak per device, returns three leaders and a private rank after restart', async t=>{
@@ -128,4 +128,31 @@ test('one name before the first note and independent standings across all four t
     }
     assert.equal((await boards(other)).boards.dub.me,null);
     assert.equal((await (await request('',key)).json()).me.best,5);
+});
+
+test('pre-distance rows retain stroke history and Veiled checks the change of tempo',async t=>{
+    const {dataDir,start,request,pass,restart}=await setup(t);
+    const {race}=await import('../src/components/river/distance.js');
+    const {beat}=await import('../src/components/river/rhythm.js');
+    const key=await start();
+    const file=path.join(dataDir,'oud-scores.json');
+    await request('/name',key,{name:'Lotus'});
+    const rows=JSON.parse(await fs.readFile(file,'utf8'));
+    rows[0].scores={koto:78,dub:63,grove:2};
+    await fs.writeFile(file,JSON.stringify(rows));
+    restart();
+    const before=await (await request('/start',key,{kind:'koto'})).json();
+    assert.equal(before.name,'Lotus');
+    assert.equal(before.me,null);
+    pass();
+    const game=race('koto');
+    for(let t=0;t<game.first+6.2;t+=.1)game.advance(t);
+    const result=await request('/best',key,{kind:'koto',inputs:game.record()});
+    assert.equal((await result.json()).me.best,6);
+    const submit=ticks=>request('/best',key,{kind:'grove',taps:ticks.map(tick=>tick*beat)});
+    assert.equal((await submit([8,16,24,32,40])).status,400);
+    assert.equal((await submit([8,16,24,32,36])).status,200);
+    const [saved]=JSON.parse(await fs.readFile(file,'utf8'));
+    assert.deepEqual(saved.scores,{koto:78,dub:63,grove:5});
+    assert.deepEqual(saved.metres,{koto:6});
 });
