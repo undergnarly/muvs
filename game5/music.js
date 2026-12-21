@@ -7,7 +7,7 @@ export function routeClock(count, start) {
     const fast = new Set();
     let at = start, travelled = 0, chapterStart = start;
     const limit = count * 128;
-    function plan(until, held, transition) {
+    function plan(until, held, transition, finish) {
         while (at <= until && travelled < limit) {
             const local = travelled % 128;
             if (local === 0) {
@@ -22,6 +22,7 @@ export function routeClock(count, start) {
             }
             at += beat;
             travelled += rate;
+            if (travelled === limit) finish?.(at);
         }
     }
     function read(now) {
@@ -77,13 +78,16 @@ export function createTransport(tracks, connect) {
         clock = last = null;
         waiting = false;
     }
-    function transition(index, when) {
+    function fadeOut(when, seconds = .014) {
         if (last) {
-            last.fade.gain.setValueAtTime(1, when - .014);
+            last.fade.gain.setValueAtTime(1, when - seconds);
             last.fade.gain.linearRampToValueAtTime(0, when);
             last.source.stop(when);
             last = null;
         }
+    }
+    function transition(index, when) {
+        fadeOut(when);
         if (!buffers.has(index)) return false;
         const source = context.createBufferSource();
         const fade = context.createGain();
@@ -114,7 +118,7 @@ export function createTransport(tracks, connect) {
             ? Math.min(time, stamp.contextTime + (performance.now() - stamp.performanceTime) / 1000)
             : time - (context.outputLatency || context.baseLatency || 0);
         if (waiting) clock.restartAt(time + .055);
-        clock.plan(time + .085, held, transition);
+        clock.plan(time + .085, held, transition, at => fadeOut(at, .32));
         const state = clock.read(heard);
         waiting = state.waiting;
         return state;

@@ -293,6 +293,15 @@ document.addEventListener('keydown', e => {
 $('prev').onclick = () => choose(first - 1);
 $('next').onclick = () => choose(first + 1);
 $('pause').onclick = pause;
+// Mobile browsers can suppress the synthetic click right after a swipe.
+for (const button of [$('pause'), $('sound')]) {
+    button.addEventListener('touchend', e => {
+        e.preventDefault();
+        const touch = e.changedTouches[0];
+        const end = document.elementFromPoint(touch.clientX, touch.clientY);
+        if (button.contains(end)) button.click();
+    }, { passive: false });
+}
 $('reset').onclick = () => { releaseAudio(); choose(first); };
 action.onclick = play;
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
