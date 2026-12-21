@@ -194,9 +194,10 @@ const AlbumPlayer = ({ releases = [], disabled = false }) => {
 
     return (
         <>
-        {scene?.journey && scene.release === release && (track?.id === 'veiled-shanti-roko' || liveTitle === 'Shanti Koto') && (
+        {scene?.journey && scene.release === release && (
             <React.Suspense fallback={null}>
-                <RiverDoor journey={scene.journey} playing={playing} transport={transport} ru={ru} url={url} />
+                <RiverDoor journey={scene.journey} playing={playing} transport={transport}
+                    ru={ru} url={url} id={track.id} title={liveTitle} />
             </React.Suspense>
         )}
         <AlbumPitchWave url={url} playing={playing} readTime={transport.audioTime} />

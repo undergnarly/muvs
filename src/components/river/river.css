@@ -73,3 +73,13 @@
 @media (max-height: 490px) {
     .river-view.with-player .river-controls { bottom: 163px; }
 }
+
+.river-view[data-continuing] { background: #fcf8f1; }
+.river-view[data-chapter="duel"] canvas { cursor: crosshair; }
+.river-view .river-next { padding: 0 14px 0 8px; min-width: 44px; }
+.river-view .river-next svg { width: 18px; }
+.river-view .river-play { min-width: 44px; }
+.river-view .river-play svg { stroke: none; }
+.river-view canvas { opacity: 0; }
+.river-view .river-expand { padding-inline: 6px; }
+.river-view .river-exit { background: #fffaf3b8; }
