@@ -197,7 +197,13 @@ test('Veiled audio drops the ID3 artwork without changing MP3 frames or seek off
     const original=Buffer.concat([tag,frames]);
     const file=path.join(h.dir,name);
     await fs.writeFile(file,original);
-    const uri=h.origin+'/api/veiled-audio/'+name;
+    await fs.writeFile(path.join(h.dir, 'veiled-game.html'),
+        '<script id="playlist" type="application/json">[]</script>');
+    const html=await (await h.get('/veiled-game')).text();
+    const [track]=JSON.parse(html.match(/application\/json">(.+?)<\/script>/)[1]);
+    // nginx routes static extensions before the /api/ proxy.
+    assert.equal(track.stream,'/api/veiled-audio/01-shanti-koto-e103e04a35e1');
+    const uri=h.origin+track.stream;
     const all=await fetch(uri);
     assert.equal(all.status,200);
     assert.deepEqual(Buffer.from(await all.arrayBuffer()),frames);

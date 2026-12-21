@@ -11,7 +11,7 @@ function playlist(data, helpers, stream) {
         const result = { id: helpers.publicPlainText(track.id, 80),
             title: helpers.publicPlainText(track.title, 120), audioFile };
         if (stream && /-[a-f0-9]{12}\.mp3$/.test(audioFile))
-            result.stream = '/api/veiled-audio/' + path.basename(audioFile);
+            result.stream = '/api/veiled-audio/' + path.basename(audioFile, '.mp3');
         return [result];
     }).slice(0, 4);
 }
