@@ -22,79 +22,153 @@ function element(parent,tag,cls,content) {
     return node;
 }
 
-export function ranking(canvas,game,ru) {
+// Serialize player changes so even very fast track switches share the
+// first cookie, and an open menu sees the record from the previous song.
+let pending=Promise.resolve(), active, nickname='';
+function enqueue(task){
+    const result=pending.then(task);
+    pending=result.catch(()=>{});
+    return result;
+}
+async function start(kind){
+    const result=await request('/start',{kind});
+    nickname=result.name||'';
+    return result;
+}
+
+function nameForm(parent,ru,onSave) {
+    const form=element(parent,'form','oud-name');
+    const input=element(form,'input','');
+    input.placeholder=ru?'Имя в рейтинге':'Leaderboard name';
+    input.setAttribute('aria-label',input.placeholder);
+    input.autocomplete='nickname';
+    input.enterKeyHint='done';
+    input.maxLength=18;
+    input.spellcheck=false;
+    input.value=nickname;
+    const button=element(form,'button','', '✓');
+    button.setAttribute('aria-label',ru?'Сохранить имя':'Save name');
+    const notice=element(parent,'small','name-notice');
+    notice.setAttribute('role','status');
+    let dirty=false;
+    input.oninput=()=>{dirty=true;notice.textContent='';};
+    function save(){
+        if(!dirty)return;
+        const name=input.value.normalize('NFC').replace(/[^\p{L}\p{M}\p{N} ._'’-]/gu,'').trim().replace(/ +/g,' ');
+        input.value=name;
+        dirty=false;
+        if(name===nickname)return;
+        enqueue(async()=>{
+            const data=await request('/name',{name});
+            nickname=data.name;
+            if(!dirty){
+                notice.textContent=ru?'Сохранено':'Saved';
+                setTimeout(()=>{if(!dirty)notice.textContent='';},1250);
+                onSave?.();
+            }
+        }).catch(()=>{
+            dirty=true;
+            notice.textContent=ru?'Не удалось сохранить имя':'Could not save name';
+        });
+    }
+    input.onblur=save;
+    form.onsubmit=e=>{
+        e.preventDefault();
+        save();
+        input.blur();
+    };
+    return {form,input,setName(){if(!dirty)input.value=nickname;}};
+}
+
+function standings(parent,results,ru,local,failed=false) {
+    function row(entry,own=false){
+        const line=element(parent,'div','oud-row'+(own?' oud-me':''));
+        element(line,'span','',entry?.rank?'#'+entry.rank:'–');
+        element(line,'span','',own?(ru?'Ты':'You'):entry.name||(ru?'Гость':'Guest'));
+        element(line,'b','', '× '+(entry?.best||local||0));
+    }
+    if(results?.top?.length)results.top.forEach(entry=>row(entry));
+    else element(parent,'p','',failed?(ru?'Рейтинг недоступен':'Ranking unavailable'):
+        results?(ru?'Пока нет серий':'No streaks yet'):(ru?'Загрузка…':'Loading…'));
+    row(results?.me,true);
+}
+
+export async function showBoards(root,tracks,index,ru){
+    const panel=document.createElement('div');
+    root.replaceChildren(panel);
+    panel.textContent=ru?'Загрузка…':'Loading…';
+    active?.();
+    try{
+        const result=await enqueue(async()=>{
+            await start(tracks[index].kind);
+            return request('/boards');
+        });
+        if(!panel.isConnected)return;
+        function render(){
+            panel.replaceChildren();
+            tracks.forEach(({kind,title},i)=>{
+                const stats=result.boards[kind];
+                const item=element(panel,'details','chart');
+                item.name='leaderboards';
+                item.open=i===index;
+                const label=element(item,'summary','',title);
+                element(label,'small','',stats.me?'#'+stats.me.rank+'  ·  × '+stats.me.best:'—');
+                standings(item,stats,ru);
+            });
+            nameForm(panel,ru,()=>showBoards(root,tracks,index,ru));
+        }
+        render();
+    }catch{
+        panel.textContent=ru?'Рейтинг недоступен':'Ranking unavailable';
+    }
+}
+
+export function ranking(canvas,game,ru,kind='duel') {
     const say=(a,b)=>ru?a:b;
+    const duel=kind==='duel';
     const hud=element(canvas.parentElement,'div','oud');
     const high=element(hud,'div','oud-best',say('Рекорд ','Best '));
     const record=element(high,'b','', '× 0');
     const intro=element(hud,'div','oud-intro');
+    const introEnd=duel?drop:kind==='koto'?game.first-game.period:0;
+    const resultsAt=duel?finale:game.finish;
     const countdown=element(intro,'div','oud-count');
     countdown.setAttribute('role','timer');
     element(countdown,'span','',say('До дропа','Drop in'));
     const time=element(countdown,'time','');
-    const form=element(intro,'form','oud-name');
-    const name=element(form,'input','');
-    name.placeholder=say('Имя в рейтинге','Leaderboard name');
-    name.setAttribute('aria-label',name.placeholder);
-    name.autocomplete='nickname';
-    name.enterKeyHint='done';
-    name.maxLength=18;
-    name.spellcheck=false;
-    const submit=element(form,'button','', '✓');
-    submit.setAttribute('aria-label',say('Готово','Done'));
+    countdown.hidden=!duel;
+    const profile=nameForm(intro,ru,()=>{profile.form.hidden=true;});
+    const {form,input}=profile;
+    form.hidden=!!nickname;
     const board=element(hud,'section','oud-results');
     board.setAttribute('aria-live','polite');
     board.hidden=true;
 
-    let changed=false, results, failed=false, saved=0, phase, combo=0, best=-1;
-    function nickname(){
-        return name.value.normalize('NFC').replace(/[^\p{L}\p{M}\p{N} ._'’-]/gu,'').trim().replace(/ +/g,' ');
-    }
+    let results, failed=false, saved=0, phase, combo=0, best=-1;
     function keepVisible(){
-        if(document.activeElement!==name)return;
+        if(document.activeElement!==input)return;
         const viewport=window.visualViewport;
         const bottom=viewport?viewport.height+viewport.offsetTop:innerHeight;
-        const naturalY=innerHeight*(innerHeight<=540?.3:.65);
-        const y=Math.min(naturalY,bottom-intro.offsetHeight-18);
+        intro.style.top='';
+        const y=Math.min(intro.offsetTop,bottom-intro.offsetHeight-18);
         intro.style.top=Math.max(0,y)+'px';
     }
-    name.onfocus=keepVisible;
-    name.oninput=()=>{changed=true;};
-    name.onblur=()=>{
-        name.value=nickname();
-        intro.style.top='';
-    };
-    form.onsubmit=e=>{
-        e.preventDefault();
-        name.blur();
-        canvas.focus({preventScroll:true});
-    };
+    input.onfocus=keepVisible;
+    input.addEventListener('blur',()=>{intro.style.top='';});
     window.visualViewport?.addEventListener('resize',keepVisible);
-
     function render() {
         board.replaceChildren();
         element(board,'h2','',say('Лучшие серии','Best streaks'));
-        function row(entry,own=false) {
-            const line=element(board,'div','oud-row'+(own?' oud-me':''));
-            element(line,'span','',entry?.rank?'#'+entry.rank:'–');
-            element(line,'span','',own?say('Ты','You'):entry.name||say('Гость','Guest'));
-            element(line,'b','', '× '+(entry?.best||game.best.length));
-        }
-        if(results?.top?.length)results.top.forEach(entry=>row(entry));
-        else element(board,'p','',failed?say('Рейтинг недоступен','Ranking unavailable'):
-            results?say('Пока нет серий','No streaks yet'):say('Загрузка…','Loading…'));
-        row(results?.me,true);
+        standings(board,results,ru,game.best.length,failed);
         element(board,'p','',say('За этот трек  × ','This run  × ')+game.best.length);
         if(failed && game.best.length>saved)
             element(board,'p','',say('Не удалось сохранить серию','Could not save streak'));
     }
-
     function received(data) {
         results=data;
         saved=data.me?.best||0;
         best=Math.max(saved,game.best.length);
         record.textContent='× '+best;
-        if(!changed && data.me)name.value=data.me.name;
         failed=false;
         if(!board.hidden)render();
     }
@@ -102,28 +176,32 @@ export function ranking(canvas,game,ru) {
         failed=true;
         if(!board.hidden)render();
     }
-    // Never block playback or accept a local total as a server result.
-    // Save on streak breaks, periodically during a long run and on exit.
-    let pending=request('/start',{}).then(received,offline);
+    enqueue(async()=>{
+        received(await start(kind));
+        profile.setName();
+        if(document.activeElement!==input)form.hidden=!!nickname;
+    }).catch(offline);
+
     function sync(refresh=false){
-        const taps=game.best.slice(),start=game.bestStart;
-        if(!refresh && taps.length<=saved && !(changed && taps.length && results?.me?.name!==nickname()))return;
-        pending=pending.then(async()=>{
-            if(!results)received(await request('/start',{}));
-            if(taps.length>saved || (changed && taps.length && results.me?.name!==nickname())){
-                received(await request('/best',{name:nickname(),taps,start}));
+        const taps=game.best.slice(),startState=game.bestStart;
+        if(!refresh && taps.length<=saved)return;
+        enqueue(async()=>{
+            if(!results || failed)received(await start(kind));
+            if(taps.length>saved) {
+                received(await request('/best',{kind,taps,start:startState}));
             }else if(refresh){
-                received(await request(''));
+                received(await request('?kind='+kind));
             }
         }).catch(offline);
     }
     const flush=()=>sync();
+    active=flush;
     window.addEventListener('pagehide',flush);
     function update(t){
-        const next=t<drop?'intro':t<finale?'fight':'results';
+        const next=t<introEnd?'intro':t<resultsAt?'fight':'results';
         if(next!==phase){
             phase=next;
-            if(phase!=='intro')name.blur();
+            if(phase!=='intro')input.blur();
             intro.hidden=phase!=='intro';
             board.hidden=phase!=='results';
             high.hidden=!board.hidden;
@@ -132,7 +210,8 @@ export function ranking(canvas,game,ru) {
                 sync(true);
             }
         }
-        if(phase==='intro'){
+        if(phase==='intro' && nickname && !form.hidden && document.activeElement!==input)form.hidden=true;
+        if(phase==='intro' && duel){
             const remaining='0:'+String(Math.ceil(drop-t)).padStart(2,'0');
             if(time.textContent!==remaining)time.textContent=remaining;
         }
@@ -149,7 +228,9 @@ export function ranking(canvas,game,ru) {
     return {
         update,
         dispose(){
+            input.blur();
             flush();
+            if(active===flush)active=undefined;
             window.removeEventListener('pagehide',flush);
             window.visualViewport?.removeEventListener('resize',keepVisible);
             hud.remove();

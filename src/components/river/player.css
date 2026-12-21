@@ -83,7 +83,11 @@ header > * { pointer-events: auto; }
 }
 #tracks[open] { animation: appear .22s ease; }
 #tracks::backdrop { background: #342e3028; backdrop-filter: blur(7px); }
-.heading { display: flex; align-items: center; justify-content: space-between; padding-left: 10px; font-size: 21px; letter-spacing: -.04em; }
+.heading { display: flex; align-items: center; gap: 18px; padding-left: 10px; font-size: 17px; }
+.heading button { letter-spacing: -.03em; }
+.heading button[aria-pressed="true"] { color: #a13230; box-shadow: inset 0 -2px #b63830; }
+.heading button[aria-pressed="false"] { color: #665e59; }
+#close { margin-left: auto; }
 #choices button { width: 100%; justify-content: flex-start; gap: 20px; border-top: 1px solid #3e242112; min-height: 52px; padding: 0 10px; }
 #choices span { font-size: 12px; font-variant-numeric: tabular-nums; opacity: .72; }
 #choices [aria-current="true"] { color: #a13230; }

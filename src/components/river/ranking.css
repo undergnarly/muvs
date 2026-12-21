@@ -7,6 +7,10 @@
     display: flex; align-items: center; justify-content: center; gap: 6px;
     height: 44px; font-size: 12px; color: #635551;
 }
+[data-kind="grove"] .oud-best, [data-kind="dub"] .oud-best {
+    left: 50%; transform: translateX(-50%); width: max-content; padding: 0 12px;
+    background: #fffcf5df; border-radius: 24px;
+}
 .oud-best b, .oud-count time, .oud-row b {
     color: #a62e27; font: italic 20px/1.1 Georgia, serif;
 }
@@ -60,4 +64,43 @@
 }
 @media (max-width: 344px) {
     .oud-best { flex-direction: column; gap: 1px; }
+}
+
+[data-kind="koto"] .oud-intro { top: 39%; }
+.name-notice { display: block; font-size: 12px; text-align: center; color: #763b36; }
+.name-notice:not(:empty) { margin-top: 7px; }
+#boards { padding: 6px 8px; text-align: center; }
+#boards .oud-row { width: 100%; padding: 4px 0; font-size: 14px; }
+#boards .oud-me { margin-bottom: 10px; }
+#boards .oud-name { width: 100%; }
+.chart { border-top: 1px solid #3e242115; }
+.chart summary { cursor: pointer; text-align: left; padding: 14px 0; min-height: 46px; }
+.chart[open] summary { color: #a13230; }
+.chart summary small { float: right; margin: 2px 0 0 3px; font-size: 12px; }
+.chart p { font-size: 13px; color: #655957; }
+@media (max-height: 540px) {
+    [data-kind="koto"] .oud-intro { top: 28%; }
+}
+
+
+.cadence {
+    position: absolute; bottom: calc(var(--bottom) + 72px);
+    left: 50%; transform: translateX(-50%); text-align: center;
+    color: #332729; pointer-events: none; font-size: 13px;
+    text-shadow: 0 1px 4px #fff,0 0 5px #fff;
+    background: radial-gradient(ellipse closest-side, #fcf8f1e6 35%, transparent);
+    padding: 10px 35px; white-space: nowrap; min-width: 165px;
+}
+.cadence-beats { display: flex; align-items: center; justify-content: center; gap: 10px; height: 23px; }
+.cadence-beats i { width: 5px; height: 5px; border-radius: 50%; background: #36272750; }
+.cadence-beats i.current { background: #3c2b2b; }
+.cadence-beats i:first-child { width: 9px; height: 9px; border: 1.5px solid #b4342e; background: #fff6; }
+.cadence-beats i:first-child.current { background: #b4342e; }
+.cadence.landed { color: #a92b28; }
+.cadence.landed i:first-child { box-shadow: 0 0 0 4px #b4342e20; }
+@media(max-height: 640px) {
+    .cadence { bottom: calc(var(--bottom) + 58px); }
+}
+@media(max-height: 540px) {
+    .cadence { left: 18%; bottom: 12%; }
 }

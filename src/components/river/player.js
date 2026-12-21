@@ -117,7 +117,8 @@ function enterVisual(lite=false) {
         canvas.tabIndex=0;
         canvas.setAttribute('aria-label',track.kind==='duel'
             ?say('Бей в такт слева или справа','Tap left or right on the beat')
-            :say('Веди пальцем или стрелками','Drag to steer or use the arrow keys'));
+            :water?say('Тап на первую долю для гребка, свайп для поворота','Tap on beat one to row, drag to steer')
+            :say('Руби в такт, веди пальцем или стрелками','Tap on the cue to cut, drag to steer'));
         canvas.addEventListener('webglcontextlost',e=>{
             if(request!==revision)return;
             e.preventDefault();
@@ -180,7 +181,21 @@ function togglePlay(){
     else if(audio.paused)play();
     else audio.pause();
 }
+function menuView(boards){
+    get('choices').hidden=boards;
+    get('boards').hidden=!boards;
+    menu.scrollTop=0;
+    get('songs').setAttribute('aria-pressed',String(!boards));
+    get('leaders').setAttribute('aria-pressed',String(boards));
+    if(boards){
+        get('boards').textContent=say('Загрузка…','Loading…');
+        import('./ranking').then(m=>m.showBoards(get('boards'),tracks,index,ru)).catch(()=>{
+            get('boards').textContent=say('Рейтинг недоступен','Ranking unavailable');
+        });
+    }
+}
 function openMenu() {
+    menuView(false);
     menu.showModal();
     get('choices').children[index].focus({preventScroll:true});
 }
@@ -202,8 +217,15 @@ if(tracks.length) {
     get('prev').onclick=()=>choose((index+tracks.length-1)%tracks.length);
     get('next').onclick=()=>choose((index+1)%tracks.length);
     get('title').onclick=get('list').onclick=openMenu;
+    get('songs').textContent=labels.tracks;
+    get('leaders').textContent=say('Рейтинги','Rankings');
+    get('songs').onclick=()=>menuView(false);
+    get('leaders').onclick=()=>menuView(true);
     get('close').onclick=()=>menu.close();
-    menu.onclose=()=>screen.firstElementChild?.focus({preventScroll:true});
+    menu.onclose=()=>{
+        get('boards').replaceChildren();
+        screen.firstElementChild?.focus({preventScroll:true});
+    };
     menu.onclick=e=>{if(e.target===menu)menu.close();};
     audio.onended=()=>choose((index+1)%tracks.length);
     audio.onplay=updatePlay;
