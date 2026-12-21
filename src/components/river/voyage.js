@@ -3,7 +3,7 @@ import atlasUrl from './sumi.webp';
 import jungleUrl from './jungle.webp';
 import { profile } from './sound';
 import { lagoon } from './lagoon';
-import { bend, clamp, course, dynamics, headingAt, ease, mix, stages, steer } from './current';
+import { bend, clamp, course, dynamics, headingAt, helm, ease, mix, stages, steer } from './current';
 import { ricePaper, paintSheet } from './ink';
 import { valley } from './valley';
 import { skiff, flock } from './boat';
@@ -40,7 +40,7 @@ function mount(canvas,transport,image,data,jungle) {
     const reduced=matchMedia('(prefers-reduced-motion: reduce)');
     scene.add(sky,water,birds,hull);
 
-    let target=0,pan=0,pointer;
+    let target=0,pan=0,rudder=0,pointer;
     const controls=new AbortController();
     const listen=(name,fn)=>canvas.addEventListener(name,fn,{signal:controls.signal});
     listen('pointerdown',e=>{
@@ -88,7 +88,7 @@ function mount(canvas,transport,image,data,jungle) {
         const audio=transport.audioTime();
         const still=reduced.matches;
         if(!change && (clock>=3.9 || still) && (still || (!playing && previousAudio===audio)) &&
-            Math.abs(target-pan)<.001 && previousPlaying===playing) return;
+            Math.abs(target-pan)<.001 && Math.abs(rudder)<.001 && previousPlaying===playing) return;
         previousPlaying=playing;
         const dt=clamp((now-(prev??now))*.001,0,.085);
         prev=now;
@@ -116,11 +116,13 @@ function mount(canvas,transport,image,data,jungle) {
         const motion=stage.approach;
         if(!still && playing && audioStep>0) travel+=Math.min(audioStep,.2)*motion*((jungle?.91:1.12)+.23*u.bass.value);
         const s=travel;
+        const before=pan;
         pan=approach(pan,target,still?5:1.85);
+        rudder=still?0:helm(rudder,dt?(pan-before)/dt:0,dt);
         const steering=pan*mix(.64,2.45,motion);
         const boatX=path(s)+steering;
         const yaw=-1.44*(1-stage.turn) - stage.turn*Math.atan((path(s+2)-path(s-2))*.25)
-            - (target-pan)*.115 + .046*Math.sin(.43*t);
+            - rudder*mix(.32,1,stage.turn) + .046*Math.sin(.43*t);
         const waterline=mix(.52,.568,motion);
         const boatLine=mix(.326,.324,motion);
         const start=4.85*lens/Math.min(a*.159,.118);
@@ -146,7 +148,7 @@ function mount(canvas,transport,image,data,jungle) {
         u.angle.value=yaw;
         hull.visible=stage.boat>.001;
         hull.position.set(boatX,scale*(-.042+.011*Math.sin(t*1.73)+.009*u.bass.value),-s);
-        hull.rotation.set(.013*Math.cos(t*1.4),yaw,.027*Math.sin(t*1.2)+.04*(target-pan),'YXZ');
+        hull.rotation.set(.013*Math.cos(t*1.4),yaw,.027*Math.sin(t*1.2)-.099*rudder,'YXZ');
         oar.rotation.x=.37*Math.sin(t*1.82);
         oar.rotation.z=.088*Math.cos(t*1.82);
         river.draw(camera,t,s,stage,pan);

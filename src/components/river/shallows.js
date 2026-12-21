@@ -3,7 +3,7 @@
 import koto from './sumi.webp';
 import dub from './jungle.webp';
 import { brush, cut, ivory, layer, red, soot, stamp, sunDisc } from './paper';
-import { clamp, dynamics, ease, random, steer } from './current';
+import { clamp, dynamics, ease, helm, random, steer } from './current';
 import { profile } from './sound';
 
 export async function prepare(url,kind) {
@@ -19,7 +19,7 @@ export async function prepare(url,kind) {
         const reduce=matchMedia('(prefers-reduced-motion: reduce)');
         const controls=new AbortController();
         const on=(name,fn)=>canvas.addEventListener(name,fn,{signal:controls.signal});
-        let frame,prev,old,w,h,pan=0,target=0,drag,t=0;
+        let frame,prev,old,w,h,pan=0,rudder=0,target=0,drag,t=0;
         const rand=random(37);
         const ripples=Array.from({length:196},()=>[rand(),rand(),rand()]);
         on('pointerdown',e=>{
@@ -52,7 +52,7 @@ export async function prepare(url,kind) {
             if(document.hidden||now-prev<32)return;
             const audio=transport.audioTime();
             const changed=w!==canvas.clientWidth||h!==canvas.clientHeight;
-            if(!changed && audio===old && Math.abs(target-pan)<.003)return;
+            if(!changed && audio===old && Math.abs(target-pan)<.003 && Math.abs(rudder)<.001)return;
             const dt=clamp((now-(prev||now))*.001,0,.1);
             prev=now;
             if(!reduce.matches)t+=clamp(audio-(old??audio),0,.14);
@@ -63,7 +63,9 @@ export async function prepare(url,kind) {
                 canvas.width=w*ratio;canvas.height=h*ratio;
                 g.setTransform(ratio,0,0,ratio,0,0);
             }
+            const before=pan;
             pan+=(target-pan)*(1-Math.exp(-2*dt));
+            rudder=reduce.matches?0:helm(rudder,dt?(pan-before)/dt:0,dt);
             const bass=reduce.matches?0:dynamics(data,audio,0);
             const land=reduce.matches?1:ease(2,10,t);
             g.fillStyle=ivory;g.fillRect(0,0,w,h);
@@ -83,9 +85,10 @@ export async function prepare(url,kind) {
             }
             const bx=w*.5+Math.min(w*.175,h*.18)*pan+Math.sin(t*.28)*4;
             const by=h*.673+Math.sin(t)*1.2, bw=Math.min(h*.097,w*.164);
+            const angle=.63*rudder+.03*Math.sin(t);
             g.save();g.translate(bx,by+bw*.64);g.scale(1,-.74);
-            stamp(g,boat.canvas,0,0,bw,bw*.88,.22);g.restore();
-            stamp(g,boat.canvas,bx,by,bw,bw*.88,1,.03*Math.sin(t));
+            stamp(g,boat.canvas,0,0,bw,bw*.88,.22,angle);g.restore();
+            stamp(g,boat.canvas,bx,by,bw,bw*.88,1,angle);
             for(const side of [-1,1])
                 stamp(g,tiles[2],w*(.5+side*.398-pan*.07),h*.089,(jungle?-side:side)*w*.68,
                     h*.373,.98*land,.05*Math.sin(t*.4+side));

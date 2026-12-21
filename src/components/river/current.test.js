@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {course, dynamics, headingAt, shoreline, stages, steer} from './current.js';
+import {course, dynamics, headingAt, helm, shoreline, stages, steer} from './current.js';
 
 test('the lake precedes the turn, the valley, then the canopy', () => {
     const still = stages(8);
@@ -43,4 +43,20 @@ test('the camera follows the bend and a fully steered boat always clears both ba
             assert.ok(Math.abs(eyeX-course(s-d*Math.cos(heading)))<.65);
         }
     }
+});
+
+test('steering gives the hull a transient heading, even across different frame rates', () => {
+    const turn=(fps,direction)=>{
+        let angle=0;
+        for(let i=0;i<fps/2;i++)angle=helm(angle,direction,1/fps);
+        return angle;
+    };
+    const right=turn(60,1);
+    assert.ok(right>.25 && right<.48);
+    assert.ok(Math.abs(turn(30,1)-right)<.001);
+    assert.equal(turn(60,-1),-right);
+    assert.ok(turn(60,10)<.48);
+    assert.equal(helm(right,1,0),right);
+    assert.ok(helm(right,-1,.2)<0);
+    assert.ok(Math.abs(helm(right,0,1))<.002);
 });
