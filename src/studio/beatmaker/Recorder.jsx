@@ -70,11 +70,11 @@ export default function Recorder({instrument,bpm,busy,personal,layer,prepareLoop
       if(layer)await prepareLoop();
       if(session.current!==s)return;
       const stream=await navigator.mediaDevices.getUserMedia({audio:{
-        channelCount:1,echoCancellation:false,noiseSuppression:false,autoGainControl:false
+        channelCount:1,sampleRate:{ideal:48000},echoCancellation:false,noiseSuppression:false,autoGainControl:false
       }});
       if(session.current!==s){stream.getTracks().forEach(t=>t.stop());return;}
       s.stream=stream;
-      const rec=new MediaRecorder(stream);
+      const rec=new MediaRecorder(stream,{audioBitsPerSecond:192000});
       s.rec=rec;
       const chunks=[];
       rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};

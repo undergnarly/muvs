@@ -1,22 +1,26 @@
 import {activeNotes,position,layerNotes} from './pattern';
 import {crossfade,referenceSource} from './mix';
+import {kitRate,wave24} from './wave';
 const url='/api/studio/beatmaker/samples/';
 function strike(ctx,output,buffer,velocity,time) {
   const source=ctx.createBufferSource(),gain=ctx.createGain();
   source.buffer=buffer;
   gain.gain.value=velocity/127*.69;
   source.connect(gain).connect(output);
-  source.start(time);
+  // Avoid fractional-frame interpolation, which filters high hats differently
+  // on alternate hits even at the kit's native sample rate.
+  source.start(Math.round(time*ctx.sampleRate)/ctx.sampleRate);
   return source;
 }
 function master(ctx) {
-  const comp=ctx.createDynamicsCompressor();
-  comp.threshold.value=-8;
-  comp.ratio.value=8;
-  comp.attack.value=.002;
-  comp.release.value=.12;
-  comp.connect(ctx.destination);
-  return comp;
+  // Linear through normal peaks. Only catch excessively loud live overlaps.
+  const guard=ctx.createWaveShaper();
+  guard.curve=Float32Array.from({length:8193},(_,i)=>{
+    const x=i/4096-1;
+    return Math.abs(x)<=.9?x:Math.sign(x)*(.9+.1*Math.tanh((Math.abs(x)-.9)*10));
+  });
+  guard.connect(ctx.destination);
+  return guard;
 }
 export function click(ctx,time,strong) {
   const signal=ctx.createOscillator(), volume=ctx.createGain();
@@ -86,10 +90,20 @@ export class Instrument {
     if(this.buffers.has(id))return this.buffers.get(id);
     if(!this.loads.has(id)){
       this.loads.set(id,(async()=>{
-        const res=await fetch(path,{cache:'no-store'});
-        if(res.status===401)window.dispatchEvent(new Event('studio-expired'));
-        if(!res.ok)throw Error('Сэмпл недоступен. Повтори загрузку.');
-        const buffer=await this.ctx.decodeAudioData(await res.arrayBuffer());
+        const memo=path.startsWith('/api/studio/beatmaker/takes/');
+        const decode=async target=>{
+          const res=await fetch(target,{cache:'no-store'});
+          if(res.status===401)window.dispatchEvent(new Event('studio-expired'));
+          if(!res.ok)throw Error('Звук недоступен. Повтори загрузку.');
+          this.decoder??=new OfflineAudioContext(2,1,kitRate);
+          return this.decoder.decodeAudioData(await res.arrayBuffer());
+        };
+        let buffer;
+        try{buffer=await decode(memo?path+'?native=1':path);}
+        catch(error){
+          if(!memo||!['NotSupportedError','EncodingError'].includes(error.name))throw error;
+          buffer=await decode(path);
+        }
         this.buffers.set(id,buffer);
         return buffer;
       })().finally(()=>this.loads.delete(id)));
@@ -98,6 +112,9 @@ export class Instrument {
   }
   async prepare(pattern,takeId){
     await this.ready();
+    await this.loadBuffers(pattern,takeId);
+  }
+  async loadBuffers(pattern,takeId){
     await Promise.all([...Object.values(pattern.samples).map(id=>this.sample(id)),
       ...(pattern.layers||[]).map(l=>this.sample(l.id,'/api/studio/beatmaker/takes/'+takeId+'/layers/'+l.id))]);
   }
@@ -196,26 +213,14 @@ export class Instrument {
   }
   close(){this.stop();this.ctx?.close();}
   async render(pattern,takeId){
-    await this.prepare(pattern,takeId);
-    const rate=44100,unit=15/pattern.bpm,seconds=pattern.bars*16*unit;
-    const ctx=new OfflineAudioContext(2,Math.round(rate*seconds),rate);
-    const output=master(ctx);
+    await this.loadBuffers(pattern,takeId);
+    const unit=15/pattern.bpm,seconds=pattern.bars*16*unit;
+    const ctx=new OfflineAudioContext(2,Math.round(kitRate*seconds),kitRate);
+    const output=ctx.destination;
     for(const note of activeNotes(pattern)){
       strike(ctx,output,this.buffers.get(pattern.samples[note.lane]),note.velocity,position(note,pattern)*unit);
     }
     for(const layer of pattern.layers||[])layerSource(ctx,output,layer,this.buffers.get(layer.id),pattern.bpm,0,0,seconds);
-    const audio=await ctx.startRendering();
-    const view=new DataView(new ArrayBuffer(44+audio.length*4));
-    const label=(at,str)=>[...str].forEach((c,i)=>view.setUint8(at+i,c.charCodeAt(0)));
-    label(0,'RIFF');view.setUint32(4,view.byteLength-8,true);label(8,'WAVEfmt ');
-    view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,2,true);
-    view.setUint32(24,rate,true);view.setUint32(28,rate*4,true);
-    view.setUint16(32,4,true);view.setUint16(34,16,true);label(36,'data');
-    view.setUint32(40,audio.length*4,true);
-    for(let channel=0;channel<2;channel++){
-      const pcm=audio.getChannelData(channel);
-      for(let i=0;i<audio.length;i++)view.setInt16(44+i*4+channel*2,32767*Math.max(-1,Math.min(1,pcm[i])),true);
-    }
-    return new Blob([view.buffer],{type:'audio/wav'});
+    return wave24(await ctx.startRendering());
   }
 }

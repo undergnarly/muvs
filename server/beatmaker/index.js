@@ -4,7 +4,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const {randomUUID} = require('node:crypto');
 const {Worker} = require('node:worker_threads');
-const {decode,preview} = require('./audio');
+const {decode,monitor} = require('./audio');
 const {arrange} = require('./analysis');
 
 function analyze(data) {
@@ -36,6 +36,29 @@ module.exports=({root,check,atomic,voiceType,header})=>{
   const upload=multer({storage:multer.diskStorage({destination(req,file,cb){
     fs.mkdir(incoming,{recursive:true,mode:0o700},err=>cb(err,incoming));
   }}),limits:{fileSize:24*1024*1024,fields:4,files:1,parts:6,fieldSize:512}}).single('audio');
+  const pending=new Map();
+  async function playback(req,res,{id,type}) {
+    const file=path.join(takes,id+'.original');
+    if(req.query.native==='1')return res.type(type).sendFile(file,{cacheControl:false});
+    // The old .wav was a narrow-band analysis copy. Decode the unmodified
+    // original once if a client needs the compatible format, including old takes.
+    const target=path.join(takes,id+'.monitor.wav');
+    if(!fs.existsSync(target)){
+      if(!pending.has(id)){
+        check(pending.size<4,'Слишком много одновременных запросов. Повтори позже.',429);
+        pending.set(id,monitor(file,type).then(bytes=>{
+          check(fs.existsSync(file),'Запись удалена',404);
+          const tmp=target+'.'+randomUUID();
+          try{
+            fs.writeFileSync(tmp,bytes,{mode:0o600,flag:'wx'});
+            fs.renameSync(tmp,target);
+          }finally{fs.rmSync(tmp,{force:true});}
+        }).finally(()=>pending.delete(id)));
+      }
+      await pending.get(id);
+    }
+    res.type('audio/wav').sendFile(target,{cacheControl:false});
+  }
   const fileFor=id=>path.join(takes,id+'.json');
   function read(id) {
     check(/^[a-f0-9-]{36}$/.test(id)&&fs.existsSync(fileFor(id)),'Запись не найдена',404);
@@ -109,12 +132,14 @@ module.exports=({root,check,atomic,voiceType,header})=>{
     try{
       const lane=req.params.lane;
       check(file&&bank().some(s=>s.lane===lane));
-      const pcm=await decode(file,voiceType(await header(file)),10);
+      const type=voiceType(await header(file));
+      const pcm=await decode(file,type,10);
       const points=require('./personal').examples(pcm);
       check(points.length>=2,'Нужно минимум два отчётливых повтора. Сделай короткие паузы.',422);
+      const example=await monitor(file,type,10);
       const state=profile(),old=state[lane],id=randomUUID();
       fs.mkdirSync(profileDir,{recursive:true,mode:0o700});
-      fs.writeFileSync(path.join(profileDir,id+'.wav'),preview(pcm),{flag:'wx',mode:0o600});
+      fs.writeFileSync(path.join(profileDir,id+'.wav'),example,{flag:'wx',mode:0o600});
       atomic(profileFile,{...state,[lane]:{id,points}});
       if(old)fs.rmSync(path.join(profileDir,old.id+'.wav'),{force:true});
       res.json(summaryProfile());
@@ -134,7 +159,6 @@ module.exports=({root,check,atomic,voiceType,header})=>{
       const type=voiceType(await header(file));
       const pcm=await decode(file,type);
       const seconds=pcm.length/16000;
-      const wav=preview(pcm);
       const bars=Number(req.body.bars||0);
       check([0,1,2,4,8].includes(bars));
       const result=await analyze({pcm,bpm,bank:samples,profiles:voices(),click:bpm>0&&req.body.click==='1'});
@@ -147,13 +171,12 @@ module.exports=({root,check,atomic,voiceType,header})=>{
       const id=randomUUID();
       const take={id,name:title,type,duration:seconds,revision:1,updated:Date.now(),...result};
       fs.mkdirSync(takes,{recursive:true,mode:0o700});
-      const audio=path.join(takes,id+'.original'), via=path.join(takes,id+'.wav');
+      const audio=path.join(takes,id+'.original');
       try{
         fs.renameSync(file,audio);
-        fs.writeFileSync(via,wav,{mode:0o600,flag:'wx'});
         atomic(fileFor(id),take);
       }catch(err){
-        fs.rmSync(via,{force:true});fs.rmSync(audio,{force:true});throw err;
+        fs.rmSync(audio,{force:true});throw err;
       }
       res.status(201).json(take);
     }finally{
@@ -174,7 +197,6 @@ module.exports=({root,check,atomic,voiceType,header})=>{
       active++;busy=true;
       const type=voiceType(await header(file));
       const pcm=await decode(file,type,62);
-      const wave=preview(pcm);
       const result=await analyze({pcm,kind});
       check(result.level>.002,'Слишком тихо. Попробуй ещё раз.',422);
       const take=read(req.params.id);
@@ -184,13 +206,12 @@ module.exports=({root,check,atomic,voiceType,header})=>{
       take.pattern.layers=[...(take.pattern.layers||[]),layer];
       take.revision++;
       take.updated=Date.now();
-      const audio=path.join(takes,id+'.original'),via=path.join(takes,id+'.wav');
+      const audio=path.join(takes,id+'.original');
       try{
         fs.renameSync(file,audio);
-        fs.writeFileSync(via,wave,{mode:0o600,flag:'wx'});
         atomic(fileFor(take.id),take);
       }catch(err){
-        fs.rmSync(audio,{force:true});fs.rmSync(via,{force:true});throw err;
+        fs.rmSync(audio,{force:true});throw err;
       }
       res.status(201).json(take);
     }finally{
@@ -206,7 +227,7 @@ module.exports=({root,check,atomic,voiceType,header})=>{
       const ext={'audio/wav':'wav','audio/mpeg':'mp3','audio/webm':'webm','audio/mp4':'m4a','audio/ogg':'ogg'}[layer.type];
       return res.download(path.join(takes,layer.id+'.original'),layer.kind+'-'+layer.id+'.'+ext,{cacheControl:false});
     }
-    res.type('audio/wav').sendFile(path.join(takes,layer.id+'.wav'),{cacheControl:false});
+    return playback(req,res,layer);
   });
   router.delete('/takes/:id/layers/:layer',(req,res)=>{
     const take=read(req.params.id);
@@ -217,13 +238,12 @@ module.exports=({root,check,atomic,voiceType,header})=>{
     take.pattern.layers=layers.filter(l=>l!==layer);
     take.revision++;take.updated=Date.now();
     atomic(fileFor(take.id),take);
-    for(const suffix of ['.original','.wav'])fs.rmSync(path.join(takes,layer.id+suffix),{force:true});
+    for(const suffix of ['.original','.wav','.monitor.wav'])fs.rmSync(path.join(takes,layer.id+suffix),{force:true});
     res.json(take);
   });
   router.get('/takes/:id',(req,res)=>res.json(read(req.params.id)));
   router.get('/takes/:id/audio',(req,res)=>{
-    const {id}=read(req.params.id);
-    res.type('audio/wav').sendFile(path.join(takes,id+'.wav'),{cacheControl:false});
+    return playback(req,res,read(req.params.id));
   });
   router.get('/takes/:id/original',(req,res)=>{
     const {id,type}=read(req.params.id);

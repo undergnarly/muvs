@@ -67,6 +67,12 @@ test('private sample bank, upload and edit roundtrip protect original audio and 
   const audio=await api('/takes/'+id+'/original');
   assert.match(audio.headers.get('cache-control'),/no-store/);
   assert.deepEqual(Buffer.from(await audio.arrayBuffer()),wav);
+  const native=await api('/takes/'+id+'/audio?native=1');
+  assert.deepEqual(Buffer.from(await native.arrayBuffer()),wav);
+  const monitor=Buffer.from(await api('/takes/'+id+'/audio').then(r=>r.arrayBuffer()));
+  assert.equal(monitor.readUInt32LE(24),44100);
+  assert.equal(monitor.readUInt16LE(34),24);
+  assert.equal(monitor.readUInt16LE(22),2);
   assert.equal((await put(id,{...take,pattern:{...pattern,samples:{}}})).status,400);
   assert.equal((await put(id,{...take,pattern:{...pattern,bpm:-1}})).status,400);
   const changed={...take,pattern:{...pattern,bpm:145,mute:['hat'],notes:[]}};

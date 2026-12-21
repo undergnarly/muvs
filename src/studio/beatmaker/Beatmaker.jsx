@@ -328,7 +328,7 @@ export default function Beatmaker({lock}) {
       </select>
       <div className="bm-files" hidden={personal}>
         <button disabled={blocked} onClick={()=>download(take.name+'.mid',new Blob([midi(p)],{type:'audio/midi'}))}><Download/>MIDI</button>
-        <button disabled={blocked} onClick={()=>run('Собираю WAV…',async()=>download(take.name+'.wav',await instrument.render(p,take.id)))}><FileAudio/>WAV</button>
+        <button title="Стерео WAV · 44,1 кГц · 24 бит" disabled={blocked} onClick={()=>run('Собираю WAV…',async()=>download(take.name+'.wav',await instrument.render(p,take.id)))}><FileAudio/>WAV</button>
       </div>
     </header>
     <div className="bm-modes bm-pills">
@@ -373,9 +373,12 @@ export default function Beatmaker({lock}) {
           <button className="bm-play" onClick={()=>playing?halt():play()}>
             {playing?<Square fill="currentColor"/>:<Play fill="currentColor"/>}{playing?'Стоп':take.id?'Пуск':'Бит'}
           </button>
-          {take.id&&<><audio ref={original} src={url+'/audio'} preload="metadata"
+          {take.id&&<><audio key={take.id} ref={original} preload="none"
             onTimeUpdate={e=>{if(!e.target.paused)source(e.target.currentTime);}}
-            onPlay={()=>source(0)} onEnded={()=>source(null)}/>
+            onPlay={()=>source(0)} onEnded={()=>source(null)}>
+              <source src={url+'/audio?native=1'} type={take.type}/>
+              <source src={url+'/audio'} type="audio/wav"/>
+            </audio>
             <button onClick={review} aria-pressed={sourceTime!=null}>{sourceTime!=null?<Pause/>:<Headphones/>}Вся запись</button></>}
         </div>
         <Timeline {...{take,step,sourceTime,jump}} bar={current} disabled={blocked}/>
