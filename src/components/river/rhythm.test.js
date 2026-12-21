@@ -38,23 +38,70 @@ function hit(game,offset=0) {
     for(let t=game.now;t<at;t+=.055)game.advance(t);
     assert.ok(game.strike(at,n.side), 'tick '+n.tick);
 }
-test('accelerate every 20 hits, preserving all opponents already in view',()=>{
+test('five tenth-hit impacts clear the queue, keep the streak and restart with a full approach',()=>{
     const game=encounter(drop);
-    const reached=new Set();
+    const reached=[];
     while(game.next) {
         const note=game.next;
-        const visible=game.notes.slice(game.index+1).filter(n=>n.tick*beat-n.lead<=note.tick*beat+note.window);
-        reached.add(note.level);
+        const previous=game.notes;
         hit(game);
-        for(const n of visible)assert.ok(game.notes.includes(n));
-        assert.equal(levelFor(game.hits),Math.min(5,Math.floor(game.hits/20)));
+        const level=Math.min(5,Math.floor(game.hits/10));
+        assert.equal(levelFor(game.hits),level);
+        if(game.hits%10 || game.hits>50){
+            assert.equal(game.notes,previous);
+            assert.ok(!game.action.promoted);
+            continue;
+        }
+        reached.push(game.hits);
+        const action=game.action;
+        assert.ok(action.promoted);
+        assert.equal(action.side,note.side);
+        assert.equal(game.next.level,level);
+        assert.equal(game.next.follow,false);
+        assert.ok(game.next.tick*beat-game.next.lead>=game.now+2*beat);
+        assert.ok(game.next.lead<note.lead);
+        for(const offset of reached.length===1?[.84]:[.24,.63,.84]){
+            assert.equal(game.strike(action.at+offset,1),false);
+            assert.equal(game.follow(action.at+offset,-1),false);
+            assert.equal(game.action,action);
+            assert.equal(game.combo,game.hits);
+        }
     }
-    assert.equal(reached.size,6);
+    assert.deepEqual(reached,[10,20,30,40,50]);
     assert.equal(game.combo,game.hits);
     assert.equal(game.missed,0);
     assert.ok(validRun(game.best,game.bestStart));
     assert.ok(game.hits>220);
     assert.ok(JSON.stringify(game.best).length<24000);
+});
+
+test('early and late promotions clear the same chart slots, with no hidden scoring targets',()=>{
+    const restarts=[];
+    for(const offset of [-.17,.17]){
+        const g=encounter(drop);
+        for(let i=0;i<9;i++)hit(g);
+        const removed=g.notes[g.index+1];
+        hit(g,offset);
+        const action=g.action;
+        restarts.push(g.next.tick);
+        assert.ok(g.next.tick*beat-g.next.lead>=action.at+2*beat);
+        assert.ok(!validRun([...g.best,[removed.tick*beat,removed.side]],g.bestStart));
+        hit(g);
+        assert.equal(g.combo,11);
+        assert.ok(validRun(g.best,g.bestStart));
+    }
+    assert.equal(restarts[0],restarts[1]);
+});
+
+test('seeking out of a close-up clears it and preserves the earned level',()=>{
+    const g=encounter(drop);
+    for(let i=0;i<10;i++)hit(g);
+    assert.ok(g.action.promoted);
+    g.advance(70);
+    assert.equal(g.action,null);
+    assert.equal(g.next.level,1);
+    assert.equal(g.combo,0);
+    assert.equal(g.best.length,10);
 });
 test('each tier runs faster on the 140 BPM grid, with occasional opposing-side doubles',()=>{
     for(const [level,notes] of charts.entries()){
@@ -75,7 +122,7 @@ test('each tier runs faster on the 140 BPM grid, with occasional opposing-side d
     }
 });
 test('a broken streak keeps tempo and can be checked even during the transition',()=>{
-    for(const count of [20,21,24,41,62,82,100]){
+    for(const count of [9,10,11,19,20,21,24,41,62,82,100]){
         const game=encounter(0);
         while(game.hits<count)hit(game);
         const before=game.hits;
@@ -145,7 +192,7 @@ test('zoom follows the uninterrupted streak while its record survives misses and
         for(let t=g.now;t<at;t+=.08)g.advance(t);
         assert.ok(g.strike(at,n.side));
     };
-    for(const n of score.slice(0,15))hit(n);
+    for(let i=0;i<15;i++)hit(g.next);
     assert.equal(lensTarget(1),1.025);
     assert.equal(lensTarget(2),1.05);
     assert.equal(lensTarget(15),1.30);

@@ -17,7 +17,8 @@ const leads=[4,3.5,3,2.75,2.4,2];
 const windows=[.174,.15,.105,.098,.093,.09];
 export const lead=leads[0]*beat;
 export const windowSec=windows[0];
-const step=20;
+const step=10;
+export const impactDuration=2*beat;
 export const levelFor=hits=>Math.min(patterns.length-1,Math.floor(hits/step));
 
 export const charts=patterns.map((bars,level)=>{
@@ -41,59 +42,53 @@ export const charts=patterns.map((bars,level)=>{
 });
 export const score=charts[0];
 
-// A promotion changes only the next complete bar beyond the visible
-// run-up. No one already on screen changes speed, direction or timing.
-function schedule(hits,from,previous) {
-    const level=levelFor(hits);
-    if(!from)return charts[level];
-    return (previous||charts[level-1]).filter(n=>n.tick<from).concat(charts[level].filter(n=>n.tick>=from));
+function upcoming(notes,time) {
+    const i=notes.findIndex(n=>!n.follow && n.tick*beat>=time+n.lead-.001);
+    return i<0 ? notes.length : i;
 }
-function promotion(hits,note){
-    if(levelFor(hits)===levelFor(hits-1))return 0;
-    return 4*Math.ceil((note.tick+(note.lead+note.window)/beat)/4);
+
+// Both the game and score replay discard the old queue. Anchor to the
+// latest legal contact so an early and a late tap resume on the same beat.
+export const promotes=hits=>levelFor(hits+1)>levelFor(hits);
+function nextWave(hits,note){
+    const notes=charts[levelFor(hits)];
+    const after=note.tick*beat+note.window+impactDuration;
+    const index=notes.findIndex(n=>!n.follow && Number.isInteger(n.tick) && n.tick*beat-n.lead>=after);
+    return {notes,index:index<0?notes.length:index};
 }
 const cooldown=note=>note.follow ? .02 : note.level>=2 ? .085 : .185;
 function matches(note,t,side,last){
     return note && side===note.side && Math.abs(note.tick*beat-t)<=note.window && t-last>=cooldown(note);
 }
 
-// Replay a streak on the server, including a possible pending bar change
-// when the previous streak broke. Totals are derived from directed inputs.
+// Replay only the current streak, starting from the level earned so far.
 export function validRun(taps,start={}) {
     if(!Array.isArray(taps) || !taps.length || taps.length>charts.at(-1).length)return false;
     if(!taps.every(t=>Array.isArray(t) && t.length===2 && Number.isFinite(t[0])))return false;
     const {hits=0,from=0}=start||{};
-    if(!Number.isInteger(hits)||hits<0||hits>charts.at(-1).length)return false;
-    if(!Number.isInteger(from)||from%4||from<0)return false;
-    if(from && (hits<step || hits>=step*patterns.length || from>taps[0][0]/beat+9))return false;
-    let notes=schedule(hits,from);
-    const first=notes.findIndex(n=>matches(n,...taps[0],-Infinity));
-    if(first<0 || (from && notes[first].tick>=from))return false;
+    if(!Number.isInteger(hits)||hits<0||hits>step*(patterns.length-1)||from!==0)return false;
+    let notes=charts[levelFor(hits)];
+    let index=notes.findIndex(n=>matches(n,...taps[0],-Infinity));
+    if(index<0)return false;
     let last=-Infinity;
     for(const [i,[time,side]] of taps.entries()){
-        const note=notes[first+i];
+        const note=notes[index++];
         if(!matches(note,time,side,last))return false;
-        const count=hits+i+1;
-        const next=promotion(count,note);
-        if(next)notes=schedule(count,next,notes);
+        if(promotes(hits+i))({notes,index}=nextWave(hits+i+1,note));
         last=time;
     }
     return true;
 }
 
 export function encounter(start) {
-    function upcoming(notes,time) {
-        const i=notes.findIndex(n=>n.tick*beat>=time+n.lead-.001);
-        return i<0 ? notes.length : i;
-    }
     return {
         now:start, notes:score, index:upcoming(score,start), hits:0, perfect:0,
-        run:[], best:[], missed:0, from:0, action:null, lastTap:-Infinity,
+        run:[], best:[], missed:0, action:null, lastTap:-Infinity,
         get combo(){return this.run.length;},
         get next(){return this.notes[this.index];},
         advance(t) {
-            if(t<this.now-.05 || t>this.now+.8) {
-                this.from=0;
+            const inImpact=this.action?.promoted && t-this.action.at<=impactDuration;
+            if(t<this.now-.05 || (t>this.now+.8 && !inImpact)) {
                 this.notes=charts[levelFor(this.hits)];
                 this.index=upcoming(this.notes,t);
                 this.action=null;
@@ -117,6 +112,7 @@ export function encounter(start) {
             this.advance(t);
             const n=this.next;
             if(t<drop || !n || t-this.lastTap<cooldown(n))return false;
+            if(this.action?.promoted && t<n.tick*beat-n.lead)return false;
             const hit=matches(n,t,side,this.lastTap);
             this.lastTap=t;
             const perfect=hit && Math.abs(n.tick*beat-t)<=Math.min(.08,n.window*.61);
@@ -125,7 +121,7 @@ export function encounter(start) {
                 this.run=[];
                 return false;
             }
-            if(!this.combo)this.runStart={hits:Math.min(this.hits,step*(patterns.length-1)),from:n.tick<this.from?this.from:0};
+            if(!this.combo)this.runStart={hits:Math.min(this.hits,step*(patterns.length-1))};
             this.index++;
             this.hits++;
             this.run.push([t,side]);
@@ -133,10 +129,10 @@ export function encounter(start) {
                 this.best=this.run;
                 this.bestStart=this.runStart;
             }
-            const change=promotion(this.hits,n);
-            if(change){
-                this.from=change;
-                this.notes=schedule(this.hits,change,this.notes);
+            if(promotes(this.hits-1)){
+                this.action.promoted=true;
+                this.action.pair=false;
+                Object.assign(this,nextWave(this.hits,n));
             }
             if(perfect)this.perfect++;
             return true;
