@@ -82,14 +82,25 @@ export function validRun(taps,start={}) {
 
 export function encounter(start) {
     return {
-        now:start, notes:score, index:upcoming(score,start), hits:0, perfect:0,
+        // Track totals survive misses. Only hits since the last mistake set the pace.
+        now:start, notes:score, index:upcoming(score,start), hits:0, paceHits:0, perfect:0,
         run:[], best:[], missed:0, action:null, lastTap:-Infinity,
         get combo(){return this.run.length;},
         get next(){return this.notes[this.index];},
+        breakStreak(t) {
+            this.run=[];
+            this.paceHits=0;
+            // Keep an existing slow approach. Faster enemies must leave before
+            // the first basic target starts its full four-beat approach.
+            if(this.notes!==score) {
+                this.notes=score;
+                this.index=upcoming(score,t);
+            }
+        },
         advance(t) {
             const inImpact=this.action?.promoted && t-this.action.at<=impactDuration;
             if(t<this.now-.05 || (t>this.now+.8 && !inImpact)) {
-                this.notes=charts[levelFor(this.hits)];
+                this.notes=charts[levelFor(this.paceHits)];
                 this.index=upcoming(this.notes,t);
                 this.action=null;
                 this.run=[];
@@ -99,8 +110,8 @@ export function encounter(start) {
             while(this.next && t>this.next.tick*beat+this.next.window) {
                 this.action={at:t,side:this.next.side,pose:7,miss:true};
                 this.missed++;
-                this.run=[];
                 this.index++;
+                this.breakStreak(t);
             }
         },
         follow(t,side) {
@@ -118,21 +129,24 @@ export function encounter(start) {
             const perfect=hit && Math.abs(n.tick*beat-t)<=Math.min(.08,n.window*.61);
             this.action={at:t,side,pose:[3,4,5][this.index%3],hit,perfect,pair:n.pair,follow:n.follow};
             if(!hit) {
-                this.run=[];
+                // A discarded attacker cannot time out and count as missed later.
+                if(n.level>0 && t>=n.tick*beat-n.lead)this.missed++;
+                this.breakStreak(t);
                 return false;
             }
-            if(!this.combo)this.runStart={hits:Math.min(this.hits,step*(patterns.length-1))};
+            if(!this.combo)this.runStart={hits:Math.min(this.paceHits,step*(patterns.length-1))};
             this.index++;
             this.hits++;
+            this.paceHits++;
             this.run.push([t,side]);
             if(this.combo>this.best.length){
                 this.best=this.run;
                 this.bestStart=this.runStart;
             }
-            if(promotes(this.hits-1)){
+            if(promotes(this.paceHits-1)){
                 this.action.promoted=true;
                 this.action.pair=false;
-                Object.assign(this,nextWave(this.hits,n));
+                Object.assign(this,nextWave(this.paceHits,n));
             }
             if(perfect)this.perfect++;
             return true;

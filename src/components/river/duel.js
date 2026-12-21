@@ -122,7 +122,7 @@ function stage({canvas,sprites,back,sun,ru,transport,walk}) {
         hud.update(t);
         const cx=w/2, cue=game.next, remaining=cue?cue.tick*beat-t:Infinity;
         const action=game.action, elapsed=action?t-action.at:Infinity;
-        const tier=levelFor(game.hits);
+        const tier=levelFor(game.paceHits);
         const impact=action?.promoted?impactFrame(elapsed,still):null;
         const focus=impact?impact.weight*ease(0,.2,finale-t):0, age=impact?.age??elapsed;
         if(action?.hit && action.follow)learned=true;
@@ -189,7 +189,7 @@ function stage({canvas,sprites,back,sun,ru,transport,walk}) {
         for(let i=Math.min(game.notes.length-1,game.index+6);i>=game.index;i--){
             const n=game.notes[i], left=n.tick*beat-t;
             if(left>n.lead)continue;
-            if(n.pair && !promotes(game.hits+i-game.index))incomingPair=n;
+            if(n.pair && !promotes(game.paceHits+i-game.index))incomingPair=n;
             const u=clamp(left/n.lead);
             const x=cx+n.side*(reach+(w*.53/zoom-reach)*u);
             const frame=left<.018?13:left<Math.min(.29,n.lead*.21)?12:8+(tick+i)%4;

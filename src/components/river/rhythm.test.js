@@ -122,21 +122,74 @@ test('each tier runs faster on the 140 BPM grid, with occasional opposing-side d
         assert.equal(smallest,[2,1,.5,.5,.25,.125][level]);
     }
 });
-test('a broken streak keeps tempo and can be checked even during the transition',()=>{
-    for(const count of [9,10,11,19,20,21,24,41,62,82,100]){
-        const game=encounter(0);
+function advanceTo(game,t){
+    while(game.now+.05<t)game.advance(game.now+.05);
+    game.advance(t);
+}
+test('a missed target clears the fast wave and the next promotion takes ten fresh hits',()=>{
+    for(const count of [9,10,11,19,20,21,24,41,50,62,82,100]){
+        const game=encounter(drop);
         while(game.hits<count)hit(game);
-        const before=game.hits;
         const end=game.next.tick*beat+game.next.window+.005;
-        for(let t=game.now;t<end;t+=.05)game.advance(t);
-        game.advance(end);
+        advanceTo(game,end);
         assert.equal(game.combo,0);
-        assert.equal(game.hits,before);
-        while(game.next)hit(game);
-        assert.ok(game.best.length>count);
+        assert.equal(game.missed,1);
+        assert.equal(game.hits,count);
+        assert.equal(game.best.length,count);
+        assert.equal(game.notes,score);
+        assert.equal(game.next.window,windowSec);
+        if(count>=10)assert.ok(game.next.tick*beat-end>=lead-.001);
+        for(let i=1;i<=10;i++){
+            hit(game);
+            assert.equal(game.combo,i);
+            assert.equal(game.next.level,i===10?1:0);
+            assert.equal(!!game.action.promoted,i===10);
+        }
+        assert.ok(validRun(game.run));
         assert.ok(validRun(game.best,game.bestStart));
-        assert.equal(game.notes.at(-1).level,5);
+        assert.equal(game.best.length,Math.max(10,count));
     }
+});
+test('wrong side and off-beat taps drop to the base chart even at maximum pace',()=>{
+    for(const count of [9,13,50,52]){
+        for(const early of [false,true]){
+            const g=encounter(drop);
+            while(g.hits<count)hit(g);
+            const cue=g.next;
+            const time=cue.tick*beat-(early?.22:0);
+            advanceTo(g,time);
+            assert.equal(g.strike(time,early?cue.side:-cue.side),false);
+            assert.equal(g.combo,0);
+            assert.equal(g.hits,count);
+            assert.equal(g.best.length,count);
+            assert.equal(g.next.level,0);
+            if(count<10)assert.equal(g.next,cue);
+            else {
+                assert.equal(g.missed,1);
+                assert.ok(g.next.tick*beat-time>=lead-.001);
+            }
+            if(count<10 && !early)advanceTo(g,time+windowSec+.005);
+            while(g.combo<10)hit(g);
+            assert.ok(g.action.promoted);
+            assert.equal(g.next.level,1);
+            assert.ok(validRun(g.run));
+        }
+    }
+});
+test('missing the second half of a double cancels the pair and the new record replays from zero',()=>{
+    const g=encounter(drop);
+    while(!g.next.pair || g.hits%10===9)hit(g);
+    hit(g);
+    assert.ok(g.next.follow);
+    const first=g.combo;
+    advanceTo(g,g.next.tick*beat+g.next.window+.01);
+    assert.equal(g.next.level,0);
+    assert.equal(g.missed,1);
+    assert.equal(g.follow(g.now,g.next.side),false);
+    while(g.combo<=first)hit(g);
+    assert.equal(g.best.length,first+1);
+    assert.ok(validRun(g.best,g.bestStart));
+    assert.ok(validRun(g.best));
 });
 test('a fast pair accepts two directed inputs, rejects accidental repeats and never auto-scores',()=>{
     const g=encounter(drop);
