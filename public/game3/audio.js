@@ -5,7 +5,7 @@ const clipRoot = '/uploads/game3/veiled-v1';
 
 export const supportsAudio = Boolean(AudioContextClass);
 
-export function createTransport(tracks) {
+export function createTransport(tracks, connect = (source, ctx) => source.connect(ctx.destination)) {
     const buffers = new Map();
     const requests = new Map();
     let context;
@@ -28,7 +28,7 @@ export function createTransport(tracks) {
             const source = context.createBufferSource();
             const entry = { start, source };
             source.buffer = buffers.get(index);
-            source.connect(context.destination);
+            connect(source, context);
             source.onended = () => {
                 source.disconnect();
                 entry.source = null;
@@ -113,5 +113,5 @@ export function createTransport(tracks) {
         };
     }
 
-    return { load, pause: () => context.suspend(), position, resume, start, stop };
+    return { load, pause: () => context?.suspend(), position, resume, start, stop, dispose: () => context?.close() };
 }

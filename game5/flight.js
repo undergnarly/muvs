@@ -13,7 +13,7 @@ export function move(cell, dx, dy) {
 }
 
 // The camera follows this line. All nine corridors remain inside the open valley.
-export const center = s => 25 * Math.sin(s * .008) + 12 * Math.sin(s * .013 + .85);
+export const center = s => (16 * Math.sin(s * .008) + 8 * Math.sin(s * .013 + .85)) * clamp((s - 120) / 270, 0, 1);
 export const level = s => -s * .195 + 6 * Math.sin(.011 * s) + 2 * Math.sin(.024 * s + .7);
 
 export function envelope(tracks, seconds, band) {

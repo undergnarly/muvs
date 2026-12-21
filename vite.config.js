@@ -36,6 +36,9 @@ export default defineConfig({
       });
     },
   }],
+  build: {
+    rollupOptions: { input: { index: 'index.html', flight: 'game5/index.html' } },
+  },
   optimizeDeps: {
     include: ['@appletosolutions/reactbits'],
   },

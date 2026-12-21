@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#dce1df">
+    <meta name="robots" content="noindex, nofollow, noarchive">
+    <title>Veiled · Slipstream</title>
+    <link rel="icon" href="/favicon.png">
+    <link rel="stylesheet" href="/game5/style.css">
+    <script type="module" src="/game5/main.js"></script>
+</head>
+<body>
+    <main id="app" data-mode="boot">
+        <canvas id="sky" aria-hidden="true"></canvas>
+        <div class="shade"></div>
+        <header>
+            <a href="/veiled" class="brand" aria-label="MUVS — Veiled EP">
+                <svg viewBox="0 0 46 26"><path d="M0 2h9l14 14L37 2h9L23 25ZM13 2h20L23 12Z"/></svg>
+                MUVS <i></i> Veiled
+            </a>
+            <div class="tools">
+                <button id="sound" aria-label="Mute">
+                    <svg viewBox="0 0 24 24" class="lines"><path d="M3 9h4l5-4v14l-5-4H3Z" fill="currentColor"/>
+                    <path class="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14"/><path class="off" d="M16 9l6 6m0-6-6 6"/></svg>
+                </button>
+                <button id="pause" aria-label="Pause" hidden><svg viewBox="0 0 24 24"><path d="M5 4h5v16H5zm9 0h5v16h-5z"/></svg></button>
+            </div>
+        </header>
+        <div id="title">
+            <h1>Slipstream</h1>
+            <p id="tag">Wingsuit flight</p>
+        </div>
+        <section id="menu">
+            <div id="selector">
+                <button id="prev" aria-label="Previous track" disabled><svg viewBox="0 0 24 24" class="lines"><path d="m15 5-7 7 7 7"/></svg></button>
+                <div class="choice" aria-live="polite"><small id="part">01 / 04</small><strong id="song">Shanti Koto</strong></div>
+                <button id="next" aria-label="Next track" disabled><svg viewBox="0 0 24 24" class="lines"><path d="m9 5 7 7-7 7"/></svg></button>
+            </div>
+            <div id="summary" hidden></div>
+            <button id="action" disabled><svg viewBox="0 0 24 24"><path d="M5 3v18l16-9Z"/></svg><span>Loading</span></button>
+            <p id="message" role="status">Swipe to steer. Fly through the rings.</p>
+            <button id="reset" hidden>Back to start</button>
+        </section>
+        <section id="flight" hidden>
+            <div id="progress"><i></i><i></i><i></i><i></i></div>
+            <div class="info"><strong id="score">0</strong><span id="chain"></span></div>
+            <div id="verdict"></div>
+            <div class="cockpit">
+                <p id="hint"></p>
+                <div id="pad" role="group" aria-label="Flight position"></div>
+                <div class="now"><span id="number"></span><strong id="track"></strong></div>
+            </div>
+        </section>
+        <noscript>Enable JavaScript to fly.</noscript>
+    </main>
+</body>
+</html>
