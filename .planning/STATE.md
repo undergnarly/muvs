@@ -1,5 +1,7 @@
 # State
 
+2026-12-21 · 10-03. Beatmaker monitoring now has a synced comparison fader. Original files feed playback, with a 24-bit fallback. Native kit clock and whole-frame starts keep hi-hats consistent on export. See 10-03-SUMMARY.md.
+
 2026-12-21 · Beatmaker 10-01/02. Same-origin microphone requests enabled site-wide by owner. Protected kit installed, backup scope updated, desktop and phone-width Chromium flows and MIDI/WAV verified. See docs/STUDIO.md and 10-02-SUMMARY.md. Source beatmaker.
 
 2026-12-17 · 09-01 and 09-02. Private Pad Take uploads, revocable device keys, project snapshots and recordings integrated into Studio. An isolated Android 8 and Chrome test passed through recording, server outage, app restart, retry, rename and playback. The Studio, public document and Dubplates checks passed 43/43. Production rollout and verification of the installed backup script remain separate operations.
