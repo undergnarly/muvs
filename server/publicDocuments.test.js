@@ -163,3 +163,26 @@ test('disabled, deleted, inactive, malformed and empty entry targets safely rest
     h.state.data.releases = [];
     assert.equal((await h.get('/', { redirect: 'manual' })).status, 200);
 });
+
+test('Veiled Game delivers only the current public playlist in a standalone document', async t => {
+    const h = await harness(t);
+    await fs.writeFile(path.join(h.dir, 'veiled-game.html'),
+        '<html><title>Veiled</title><script id="playlist" type="application/json">[]</script><main id="stage"></main></html>');
+    h.state.data.releases[0].tracks = [
+        { id: 'veiled-mantras', title: 'Oud </script><script>bad()</script>', audioFile: '/uploads/audio/oud.mp3', note: 'not-for-page' },
+        { id: 'rejected', audioFile: '//unrelated.example/audio.mp3' },
+    ];
+    for (const url of ['/veiled-game', '/veiled-game/?track=oud']) {
+        const response = await h.get(url);
+        const html = await response.text();
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get('x-robots-tag'), 'noindex, nofollow, noarchive');
+        assert.ok(html.includes('id="stage"'));
+        assert.doesNotMatch(html,/splash-screen|index-fake|not-for-page|bad\(\)|unrelated.example|Four tracks/);
+        const tracks=JSON.parse(html.match(/application\/json">(.+?)<\/script>/)[1]);
+        assert.deepEqual(tracks,[{id:'veiled-mantras',title:'Oud',audioFile:'/uploads/audio/oud.mp3'}]);
+    }
+    h.state.data.releases[0].active=false;
+    assert.equal((await h.get('/veiled-game')).status,404);
+    assert.doesNotMatch(await (await h.get('/veiled-game')).text(),/oud\.mp3/);
+});

@@ -102,7 +102,7 @@ const normalizeReleaseSlug = (value) => (value || '')
 const ReleasePermalinkRoute = () => {
     const { releaseSlug = '' } = useParams();
     const { releases, isLoaded } = useData();
-    const slug = normalizeReleaseSlug(releaseSlug) === 'veiled-game' ? 'veiled' : normalizeReleaseSlug(releaseSlug);
+    const slug = normalizeReleaseSlug(releaseSlug);
     const releaseExists = (releases || []).some((release) => (
         release.active !== false
         && normalizeReleaseSlug(release.slug || release.title) === slug
@@ -226,7 +226,7 @@ function AppRoot() {
         ROUTES.LECTURE,
         ROUTES.LECTURE_TEXT,
     ];
-    const currentPathSlug = filmPath === '/veiled-game' ? 'veiled' : normalizeReleaseSlug(filmPath.slice(1));
+    const currentPathSlug = normalizeReleaseSlug(filmPath.slice(1));
     const isReleasePermalink = !filmPath.slice(1).includes('/') && (releases || []).some((release) => (
         release.active !== false
         && normalizeReleaseSlug(release.slug || release.title) === currentPathSlug

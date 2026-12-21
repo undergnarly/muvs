@@ -10,7 +10,6 @@ import { albumGlassStyle } from '../../utils/albumGlassOptics';
 import './AlbumPlayer.css';
 import { useSiteLanguage } from '../../utils/useSiteLanguage';
 
-const RiverDoor = React.lazy(() => import('../river/RiverDoor'));
 const getTrackTitle = (t, i) => t?.title || `TRACK ${String(i + 1).padStart(2, '0')}`;
 
 const fmt = (s) => {
@@ -194,12 +193,6 @@ const AlbumPlayer = ({ releases = [], disabled = false }) => {
 
     return (
         <>
-        {scene?.journey && scene.release === release && (
-            <React.Suspense fallback={null}>
-                <RiverDoor journey={scene.journey} playing={playing} transport={transport}
-                    ru={ru} url={url} id={track.id} title={liveTitle} />
-            </React.Suspense>
-        )}
         <AlbumPitchWave url={url} playing={playing} readTime={transport.audioTime} />
         <div ref={wrapRef}
             className={`ap-wrap${floating ? ' ap-wrap--floating' : ''}${mini ? ' ap-wrap--mini' : ''}`}

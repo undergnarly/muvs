@@ -6,7 +6,6 @@ import { lagoon } from './lagoon';
 import { bend, clamp, course, dynamics, headingAt, ease, mix, stages, steer } from './current';
 import { ricePaper, paintSheet } from './ink';
 import { valley } from './valley';
-import { sculpture } from './dissolve';
 import { skiff, flock } from './boat';
 
 export async function prepare(url, kind) {
@@ -14,11 +13,14 @@ export async function prepare(url, kind) {
     const image=new Image();
     image.src=jungle?jungleUrl:atlasUrl;
     const [,data]=await Promise.all([image.decode(),profile(url)]);
-    return { mount: (canvas,journey,transport)=>mount(canvas,journey,transport,image,data,jungle) };
+    return { mount: (canvas,journey,transport)=>mount(canvas,transport,image,data,jungle) };
 }
 
-function mount(canvas,journey,transport,image,data,jungle) {
-    const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false});
+function mount(canvas,transport,image,data,jungle) {
+    const mobile=matchMedia('(pointer: coarse)').matches;
+    const context=canvas.getContext('webgl2',{antialias:!mobile,alpha:false});
+    if(!context)throw new Error('No WebGL 2');
+    const renderer=new T.WebGLRenderer({canvas,context,alpha:false});
     const camera=new T.PerspectiveCamera(50,1,.1,350);
     const scene=new T.Scene();
     const atlas=new T.Texture(image);
@@ -35,7 +37,6 @@ function mount(canvas,journey,transport,image,data,jungle) {
     const path=jungle?bend:course;
     const river=jungle?lagoon(scene,u):valley(scene,u);
     const {group:hull,oar}=skiff(u);
-    const dust=sculpture(scene,journey,u);
     const reduced=matchMedia('(prefers-reduced-motion: reduce)');
     scene.add(sky,water,birds,hull);
 
@@ -65,20 +66,22 @@ function mount(canvas,journey,transport,image,data,jungle) {
     let w,h;
     function resize(){
         w=canvas.clientWidth;h=canvas.clientHeight;
-        const pixel=Math.min(devicePixelRatio,2,Math.sqrt(1840000/(w*h)));
+        const pixel=Math.min(devicePixelRatio,mobile?1.5:2,Math.sqrt((mobile?910000:1840000)/(w*h)));
         renderer.setPixelRatio(pixel);
         renderer.setSize(w,h,false);
-        mirror.setSize(Math.round(w*pixel*.67),Math.round(h*pixel*.67));
+        const reflection=mobile?.51:.67;
+        mirror.setSize(Math.round(w*pixel*reflection),Math.round(h*pixel*reflection));
         u.pixel.value=pixel;
         u.aspect.value=camera.aspect=w/h;
         u.lens.value=clamp(1.03+.09*(w/h-.48),.99,1.16);
         camera.fov=T.MathUtils.radToDeg(2*Math.atan(.5/u.lens.value));
     }
 
-    let frame,prev,clock=0,travel=0,previousAudio,previousPlaying;
+    let frame,prev,clock=jungle?1.2:2.6,travel=0,previousAudio,previousPlaying;
     function paint(now){
         frame=requestAnimationFrame(paint);
         if (document.hidden || !canvas.clientWidth || !canvas.clientHeight) return;
+        if(mobile && now-prev<30)return;
         const change=w!==canvas.clientWidth || h!==canvas.clientHeight;
         if(change)resize();
         const playing=transport.snapshot().playing;
@@ -147,7 +150,7 @@ function mount(canvas,journey,transport,image,data,jungle) {
         oar.rotation.x=.37*Math.sin(t*1.82);
         oar.rotation.z=.088*Math.cos(t*1.82);
         river.draw(camera,t,s,stage,pan);
-        if(dust)dust.points.visible=false;
+
         if(hull.visible){
             // Render the landscape from below the surface. The water pass
             // reflects it around the horizon and breaks it into brush strokes.
@@ -161,9 +164,9 @@ function mount(canvas,journey,transport,image,data,jungle) {
             u.mirrorView.value=0;
             water.visible=true;
         }else water.visible=false;
-        if(dust)dust.points.visible=t<4.2;
+
         renderer.render(scene,camera);
-        if(t<1.5 || canvas.style.opacity!=='1') canvas.style.opacity=String(still ? 1 : ease(0,1.33,t));
+
     }
     frame=requestAnimationFrame(paint);
     return ()=>{
@@ -173,9 +176,10 @@ function mount(canvas,journey,transport,image,data,jungle) {
         scene.traverse(o=>{o.geometry?.dispose();if(o.material)materials.add(o.material);});
         materials.forEach(m=>m.dispose());
         u.grain.value.dispose();
-        dust?.poster.dispose();
+
         atlas.dispose();
         mirror.dispose();
         renderer.dispose();
+        renderer.forceContextLoss();
     };
 }

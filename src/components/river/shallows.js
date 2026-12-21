@@ -1,0 +1,96 @@
+// A real canvas river for devices without WebGL, using the same ink
+// washes, audio playhead and steering. No second audio or 3D context.
+import koto from './sumi.webp';
+import dub from './jungle.webp';
+import { brush, cut, ivory, layer, red, soot, stamp, sunDisc } from './paper';
+import { clamp, dynamics, ease, random, steer } from './current';
+import { profile } from './sound';
+
+export async function prepare(url,kind) {
+    const jungle=kind==='dub', img=new Image();
+    img.src=jungle?dub:koto;
+    const [,data]=await Promise.all([img.decode(),profile(url)]);
+    const size=Math.floor(img.width/2);
+    const tiles=[0,1,2,3].map(i=>cut(img,i%2*size,(i>>1)*size,size,size));
+    const sun=sunDisc();
+    return {mount(canvas,_,transport){
+        canvas.dataset.mode='2d';
+        const g=canvas.getContext('2d',{alpha:false});
+        const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+        const controls=new AbortController();
+        const on=(name,fn)=>canvas.addEventListener(name,fn,{signal:controls.signal});
+        let frame,prev,old,w,h,pan=0,target=0,drag,t=0;
+        const rand=random(37);
+        const ripples=Array.from({length:196},()=>[rand(),rand(),rand()]);
+        on('pointerdown',e=>{
+            if(!e.isPrimary)return;
+            canvas.setPointerCapture(e.pointerId);
+            drag=e.clientX;
+        });
+        on('pointermove',e=>{
+            if(drag==null||!e.isPrimary)return;
+            target=steer(target,1.35*(e.clientX-drag)/w);
+            drag=e.clientX;
+        });
+        on('lostpointercapture',()=>{drag=null;});
+        on('keydown',e=>{
+            if(['ArrowLeft','ArrowRight'].includes(e.key))target=steer(target,e.key==='ArrowLeft'?-.24:.24);
+        });
+        const boat=layer(120,105);
+        boat.fillStyle=soot;
+        boat.beginPath();
+        boat.moveTo(32,48);boat.lineTo(91,46);boat.quadraticCurveTo(83,75,60,89);
+        boat.lineTo(32,48);boat.fill();
+        boat.beginPath();boat.arc(62,42,25,Math.PI,2*Math.PI);boat.fill();
+        boat.fillStyle='#645f5a';boat.beginPath();boat.arc(61,43,20,Math.PI,2*Math.PI);boat.fill();
+        brush(boat,52,28,9,78,6,soot);
+        brush(boat,44,16,57,57,29,soot);
+        brush(boat,20,24,73,17,16,soot);
+        brush(boat,37,48,81,49,2,ivory);
+        function draw(now){
+            frame=requestAnimationFrame(draw);
+            if(document.hidden||now-prev<32)return;
+            const audio=transport.audioTime();
+            const changed=w!==canvas.clientWidth||h!==canvas.clientHeight;
+            if(!changed && audio===old && Math.abs(target-pan)<.003)return;
+            const dt=clamp((now-(prev||now))*.001,0,.1);
+            prev=now;
+            if(!reduce.matches)t+=clamp(audio-(old??audio),0,.14);
+            old=audio;
+            if(changed){
+                w=canvas.clientWidth;h=canvas.clientHeight;
+                const ratio=Math.min(devicePixelRatio,1.4);
+                canvas.width=w*ratio;canvas.height=h*ratio;
+                g.setTransform(ratio,0,0,ratio,0,0);
+            }
+            pan+=(target-pan)*(1-Math.exp(-2*dt));
+            const bass=reduce.matches?0:dynamics(data,audio,0);
+            const land=reduce.matches?1:ease(2,10,t);
+            g.fillStyle=ivory;g.fillRect(0,0,w,h);
+            const diameter=Math.min(w*.215,h*.13)*(1+.05*bass);
+            stamp(g,sun,w*(.48-.19*land),h*.257,diameter,diameter,.87);
+            stamp(g,tiles[jungle?0:1],w*(.52-.026*pan),h*.445,Math.max(w,.52*h),h*.345,.66*land);
+            if(!jungle)stamp(g,tiles[0],w*(.31-.041*pan),h*.527,h*.23,h*.24,.88*land);
+            for(let i=0;i<10;i++){
+                const side=i%2?-1:1, z=(i*.101+t*.032)%1;
+                const d=.14+.51*z*z;
+                stamp(g,tiles[jungle?1:3],w*(.5+side*(.23+.51*z*z)-pan*.1*z),h*(.495+.23*z*z-d*.25),
+                    side*Math.max(h*.87,w*.75)*d,h*d*.64,land*ease(0,.21,z)*(1-ease(.83,1,z)));
+            }
+            for(const [x,y,r] of ripples){
+                const py=h*(.603+.39*y*y), px=w*x+13*Math.sin(r*20+t*.7);
+                brush(g,px,py,px+r*51,py-1,1+3*r,r<.16?red:soot,.032+.109*r);
+            }
+            const bx=w*.5+Math.min(w*.175,h*.18)*pan+Math.sin(t*.28)*4;
+            const by=h*.673+Math.sin(t)*1.2, bw=Math.min(h*.097,w*.164);
+            g.save();g.translate(bx,by+bw*.64);g.scale(1,-.74);
+            stamp(g,boat.canvas,0,0,bw,bw*.88,.22);g.restore();
+            stamp(g,boat.canvas,bx,by,bw,bw*.88,1,.03*Math.sin(t));
+            for(const side of [-1,1])
+                stamp(g,tiles[2],w*(.5+side*.398-pan*.07),h*.089,(jungle?-side:side)*w*.68,
+                    h*.373,.98*land,.05*Math.sin(t*.4+side));
+        }
+        frame=requestAnimationFrame(draw);
+        return ()=>{cancelAnimationFrame(frame);controls.abort();};
+    }};
+}

@@ -46,7 +46,7 @@ export function cut(image,x,y,w,h) {
     return characterSheet(g.canvas);
 }
 
-function sunDisc() {
+export function sunDisc() {
     const g=layer(384,384),rnd=random(71);
     const image=g.createImageData(384,384);
     for(let y=0;y<384;y++) {
@@ -122,36 +122,6 @@ export function figure(g,img,rect,x,y,size,side) {
     g.restore();
 }
 
-function dissolve({mesh,camera,texture}) {
-    if(!mesh || !camera || !texture?.image)return null;
-    const size=124, g=layer(size,size);
-    g.drawImage(texture.image,0,0,size,size);
-    const rgba=g.getImageData(0,0,size,size).data, dots=[],rng=random(461);
-    const transform=camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse).multiply(mesh.matrixWorld).elements;
-    const {width,height}=mesh.geometry.parameters;
-    for(let i=0;i<size*size;i++) {
-        if(rgba[i*4+3]<75)continue;
-        const a=((i%size)/size-.5)*width,b=(.5-Math.floor(i/size)/size)*height;
-        const z=transform[3]*a+transform[7]*b+transform[15];
-        const x=.5+.5*(transform[0]*a+transform[4]*b+transform[12])/z;
-        const y=.5-.5*(transform[1]*a+transform[5]*b+transform[13])/z;
-        dots.push([x,y,rng()-.5,rng(),1-rgba[i*4]/300]);
-    }
-    return (g,w,h,t)=>{
-        g.save();
-        g.fillStyle=ivory;
-        g.globalAlpha=1-ease(.05,1.05,t);
-        g.fillRect(0,0,w,h);
-        g.fillStyle=soot;
-        for(const [x,y,dx,dy,ink] of dots){
-            const m=ease(.26*y+.22*dy,1.22,t);
-            g.globalAlpha=ink*(1-m);
-            g.fillRect(w*x+dx*m*h*.47,h*(y-m*dy*.32),2,2);
-        }
-        g.restore();
-    };
-}
-
 export async function canvasScene(url,cast,art,make) {
     const [image,back,levels]=await Promise.all([load(cast),load(art),profile(url)]);
     const sprites=characterSheet(image);
@@ -160,7 +130,6 @@ export async function canvasScene(url,cast,art,make) {
         const g=canvas.getContext('2d',{alpha:false});
         const pattern=g.createPattern(grain,'repeat');
         const reduce=matchMedia('(prefers-reduced-motion: reduce)');
-        let dust=reduce.matches?null:dissolve(source);
         const scene=make({canvas,transport,sprites,back,sun,ru});
         const controller=new AbortController();
         const listen=(type,fn)=>canvas.addEventListener(type,fn,{signal:controller.signal});
@@ -192,13 +161,14 @@ export async function canvasScene(url,cast,art,make) {
             const resized=w!==canvas.clientWidth || h!==canvas.clientHeight;
             if(resized) {
                 w=canvas.clientWidth; h=canvas.clientHeight;
-                const ratio=Math.min(devicePixelRatio,2,Math.sqrt(1800000/(w*h)));
+                const ratio=Math.min(devicePixelRatio,1.75,Math.sqrt(1320000/(w*h)));
                 canvas.width=Math.round(w*ratio);
                 canvas.height=Math.round(h*ratio);
                 g.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);
                 base=scene.resize(w,h);
             }
             if(!resized && t===old && age>1.05 && !scene.moving?.())return;
+            if(now-paint.prev<24 && !resized)return;
             const dt=clamp((now-(paint.prev??now))*.001,0,.085);
             paint.prev=now;
             age+=dt;
@@ -217,8 +187,6 @@ export async function canvasScene(url,cast,art,make) {
             g.fillStyle=pattern;
             g.fillRect(0,0,w,h);
             g.restore();
-            if(age<1.28)dust?.(g,w,h,age);
-            else dust=null;
             canvas.style.opacity=String(still?1:ease(0,.62,age));
         }
         frame=requestAnimationFrame(paint);

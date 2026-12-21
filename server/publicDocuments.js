@@ -65,6 +65,21 @@ function installPublicDocuments(app, { getPublicData, distDir } = {}) {
             res.vary('CF-IPCountry').vary('Accept-Language').set('Content-Language', language);
             const page = helpers.buildPublicSeo({ pathname: original.pathname, search: original.search, data, language });
             if (!page.indexable) res.set('X-Robots-Tag', NOINDEX);
+            if (page.status === 200 && /^\/veiled-game\/*$/i.test(original.pathname)) {
+                const release = helpers.releaseEntries(data).find(item =>
+                    helpers.normalizePublicSlug(item.slug || item.title) === 'veiled');
+                const tracks = (Array.isArray(release?.tracks) ? release.tracks : []).flatMap(track => {
+                    const audioFile = track?.audioFile || track?.audioUrl;
+                    if (typeof audioFile !== 'string' || !/^\/uploads\/audio\/[\w.-]+\.mp3$/i.test(audioFile)) return [];
+                    return [{ id: helpers.publicPlainText(track.id, 80),
+                        title: helpers.publicPlainText(track.title, 120), audioFile }];
+                }).slice(0, 4);
+                const json = JSON.stringify(tracks).replace(/</g, '\\u003c');
+                const appPage = await fs.readFile(path.resolve(distDir, 'veiled-game.html'), 'utf8');
+                return res.type('text/html').send(appPage.replace(
+                    /(<script id="playlist" type="application\/json">)\[\](<\/script>)/,
+                    (_, open, close) => open + json + close));
+            }
             const html = renderPublicDocument(await getTemplate(), page, helpers);
             return res.status(page.status).type('text/html').send(html);
         } catch {

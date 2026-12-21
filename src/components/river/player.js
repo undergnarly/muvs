@@ -1,0 +1,239 @@
+// The opening document intentionally has no imports from the main website.
+// Start music within the gesture and prepare only the selected visual.
+const get=id=>document.getElementById(id);
+const audio=get('audio'), stage=get('stage'), screen=get('scene');
+const cover=get('cover'), poster=cover.querySelector('img'), menu=get('tracks');
+const seek=get('seek'), toggle=get('toggle'), retry=get('retry'), notice=get('notice');
+const covers=import.meta.glob('./covers/*.webp',{eager:true,query:'?url',import:'default'});
+const wide=matchMedia('(min-aspect-ratio: 1/1)');
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+const number=n=>String(n).padStart(2,'0');
+const names={
+    'veiled-shanti-roko':'koto', 'veiled-title-track':'grove',
+    'veiled-mantras':'duel', 'veiled-javanese-dub':'dub',
+};
+const shortcuts={shanti:'koto',veiled:'grove',oud:'duel',dub:'dub'};
+const kinds=Object.values(names);
+const query=new URLSearchParams(location.search).get('track')?.toLowerCase();
+let lang;
+try { lang=localStorage.getItem('muvs-language'); } catch { /* private browsing */ }
+const ru=lang?lang==='ru':navigator.language?.startsWith('ru');
+const say=(a,b)=>ru?a:b;
+document.documentElement.lang=ru?'ru':'en';
+const labels={
+    toggle:say('Играть','Play'), prev:say('Предыдущий трек','Previous track'),
+    next:say('Следующий трек','Next track'), seek:say('Позиция','Track position'),
+    list:say('Треки','Tracks'), tracks:say('Треки','Tracks'), close:say('Закрыть','Close'),
+};
+for(const [id,text] of Object.entries(labels))get(id).setAttribute('aria-label',text);
+
+let tracks=JSON.parse(get('playlist').textContent);
+if(import.meta.env.DEV && !tracks.length) {
+    const data=await fetch('/api/data').then(r=>r.json());
+    tracks=data.releases.find(r=>r.slug==='veiled')?.tracks??[];
+}
+tracks=tracks.map((track,i)=>({...track,kind:names[track.id]||kinds[i]}));
+let index=Math.max(0,tracks.findIndex(t=>t.kind===(shortcuts[query]||query)));
+let source=-1, revision=0, dispose, pending=false, buffering=false, failed='', slow;
+const transport={audioTime:()=>audio.currentTime,snapshot:()=>({playing:!audio.paused&&!audio.ended})};
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+
+function updateNotice() {
+    retry.hidden=!failed;
+    retry.textContent=failed==='audio'?say('Повторить запуск музыки','Retry audio'):say('Повторить загрузку сцены','Retry scene');
+    notice.hidden=Boolean(failed)||!(pending||buffering);
+    notice.textContent=buffering?say('Загружаю музыку…','Loading music…'):say('Загружаю сцену…','Loading scene…');
+}
+function updatePlay() {
+    const play=transport.snapshot().playing;
+    get('player').classList.toggle('playing',play);
+    toggle.setAttribute('aria-label',play?say('Пауза','Pause'):labels.toggle);
+}
+function showCover(){
+    const shape=wide.matches?'wide':'portrait';
+    poster.src=covers['./covers/'+shape+'-'+tracks[index].kind+'.webp'];
+}
+function select(i) {
+    index=(i+tracks.length)%tracks.length;
+    const {kind,title}=tracks[index];
+    stage.dataset.kind=kind;
+    get('title').textContent=title;
+    get('title').setAttribute('aria-label',title+' · '+labels.list);
+    get('count').textContent=number(index+1)+' / '+number(tracks.length);
+    cover.setAttribute('aria-label',labels.toggle+' · '+title);
+    document.title=title+' · Veiled · Muvs';
+    for(const [k,btn] of [...get('choices').children].entries())
+        btn.setAttribute('aria-current',String(k===index));
+    seek.disabled=true;
+    seek.value=0;
+    seek.style.removeProperty('--progress');
+}
+function progress() {
+    const d=audio.duration;
+    if(!Number.isFinite(d)||d<=0)return;
+    seek.disabled=false;
+    seek.value=1000*audio.currentTime/d;
+    seek.style.setProperty('--progress',seek.value/10+'%');
+    const time=n=>Math.floor(n/60)+':'+number(Math.floor(n%60));
+    seek.setAttribute('aria-valuetext',time(audio.currentTime)+' / '+time(d));
+}
+
+function moduleFor(kind) {
+    if(kind==='duel')return import('./duel');
+    if(kind==='grove')return import('./grove');
+    return import('./voyage');
+}
+function enterVisual(lite=false) {
+    const request=++revision;
+    const track=tracks[index];
+    const last=dispose;
+    dispose=undefined;
+    const previous=screen.firstElementChild;
+    stage.classList.remove('live');
+    if(previous) {
+        previous.style.opacity='0';
+        previous.inert=true;
+        previous.style.transition='opacity .25s';
+    }
+
+    cover.disabled=true;
+    cover.style.opacity=previous?'0':'';
+    pending=false;
+    clearTimeout(slow);
+    slow=setTimeout(()=>{if(request===revision){pending=true;showCover();cover.style.opacity='';updateNotice();}},580);
+    const delay=wait(reduced.matches?0:previous?270:0).then(()=>{
+        last?.();
+        previous?.remove();
+
+    });
+    const water=track.kind==='koto'||track.kind==='dub';
+    const run=async()=>{
+        const module=await (lite?import('./shallows'):moduleFor(track.kind));
+        if(request!==revision)return;
+        const assets=await module.prepare(track.audioFile,track.kind);
+        await delay;
+        if(request!==revision)return;
+        const canvas=document.createElement('canvas');
+        canvas.tabIndex=0;
+        canvas.setAttribute('aria-label',track.kind==='duel'
+            ?say('Бей в такт слева или справа','Tap left or right on the beat')
+            :say('Веди пальцем или стрелками','Drag to steer or use the arrow keys'));
+        canvas.addEventListener('webglcontextlost',e=>{
+            if(request!==revision)return;
+            e.preventDefault();
+            enterVisual(true);
+        },{once:true});
+        screen.append(canvas);
+        dispose=assets.mount(canvas,{},transport,ru);
+        clearTimeout(slow);
+        pending=false;
+        updateNotice();
+        stage.classList.add('live');
+        if(!menu.open)canvas.focus({preventScroll:true});
+    };
+    run().catch(async()=>{
+        await delay;
+        if(request!==revision)return;
+        if(water&&!lite){enterVisual(true);return;}
+        clearTimeout(slow);
+        pending=false;
+        showCover();
+        cover.style.opacity='';
+        failed='scene';
+        updateNotice();
+    });
+}
+
+function play() {
+    if(failed==='audio') {
+        failed='';
+        audio.load();
+    }
+    const active=source;
+    const playing=audio.play();
+    updateNotice();
+    updatePlay();
+    playing?.catch(error=>{
+        if(active!==source||error.name==='AbortError')return;
+        failed='audio';
+        buffering=false;
+        updatePlay();
+        updateNotice();
+    });
+}
+function choose(i) {
+    menu.close();
+    if(source===i && dispose) {
+        if(audio.paused)play();
+        return;
+    }
+    select(i);
+    failed='';
+    buffering=false;
+    source=index;
+    audio.src=tracks[index].audioFile;
+    play();
+    enterVisual();
+}
+function togglePlay(){
+    if(source===-1)choose(index);
+    else if(audio.paused)play();
+    else audio.pause();
+}
+function openMenu() {
+    menu.showModal();
+    get('choices').children[index].focus({preventScroll:true});
+}
+
+if(tracks.length) {
+    tracks.forEach((track,i)=>{
+        const button=document.createElement('button');
+        const num=document.createElement('span');
+        num.textContent=number(i+1);
+        button.append(num,track.title);
+        button.onclick=()=>choose(i);
+        get('choices').append(button);
+    });
+    select(index);
+    showCover();
+    wide.addEventListener('change',()=>{if(source<0)showCover();});
+    cover.onclick=togglePlay;
+    toggle.onclick=togglePlay;
+    get('prev').onclick=()=>choose((index+tracks.length-1)%tracks.length);
+    get('next').onclick=()=>choose((index+1)%tracks.length);
+    get('title').onclick=get('list').onclick=openMenu;
+    get('close').onclick=()=>menu.close();
+    menu.onclose=()=>screen.firstElementChild?.focus({preventScroll:true});
+    menu.onclick=e=>{if(e.target===menu)menu.close();};
+    audio.onended=()=>choose((index+1)%tracks.length);
+    audio.onplay=updatePlay;
+    audio.onpause=()=>{buffering=false;updatePlay();updateNotice();};
+    audio.onplaying=()=>{buffering=false;updatePlay();updateNotice();};
+    audio.onwaiting=()=>{buffering=!audio.paused;updateNotice();};
+    audio.onerror=()=>{failed='audio';buffering=false;updatePlay();updateNotice();};
+    audio.ontimeupdate=audio.ondurationchange=progress;
+    seek.oninput=()=>{if(Number.isFinite(audio.duration))audio.currentTime=audio.duration*seek.value/1000;};
+    retry.onclick=()=>{
+        if(failed==='audio')play();
+        else {failed='';enterVisual();}
+        updateNotice();
+    };
+    window.addEventListener('keydown',e=>{
+        if(menu.open||e.defaultPrevented||e.repeat||e.target.closest('input,button,a'))return;
+        if(e.code==='Space'){e.preventDefault();togglePlay();}
+        if(e.key==='Escape')openMenu();
+    });
+} else {
+    if(location.pathname.endsWith('.html'))location.replace('/veiled-game'+location.search);
+    notice.textContent=say('Релиз недоступен','Release unavailable');
+    notice.hidden=false;
+    cover.hidden=get('player').hidden=get('list').hidden=true;
+}
+
+get('back').onclick=e=>{
+    if(e.ctrlKey||e.shiftKey||e.metaKey||e.altKey||reduced.matches)return;
+    e.preventDefault();
+    stage.classList.add('leaving');
+    setTimeout(()=>location.assign('/veiled'),280);
+};
+window.addEventListener('pageshow',()=>stage.classList.remove('leaving'));
