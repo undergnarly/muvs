@@ -354,10 +354,13 @@ async function analyze(file) {
 function Uploader({ p, receive, previous = '', after }) {
   const [busy, setBusy] = useState(''),
     [error, setError] = useState(''),
-    [parent, setParent] = useState(previous);
+    [parent, setParent] = useState(previous),
+    [aligned, setAligned] = useState(false);
   const latest = Array.from(new Set(p.tracks.map((t) => t.series))).map((s) =>
     p.tracks.filter((t) => t.series === s).at(-1),
   );
+  const selected = latest.find((t) => t.id === parent);
+  const paired = !!(selected?.edition && selected.scene && selected.wav && p.plan);
   async function send(e) {
     e.preventDefault();
     const f = e.currentTarget,
@@ -382,7 +385,23 @@ function Uploader({ p, receive, previous = '', after }) {
         body.append('description', f.elements.description.value);
         body.append('duration', String(meta.duration));
         body.append('peaks', JSON.stringify(meta.peaks));
-        const next = await req(api + '/tracks', body);
+        if (aligned && paired) {
+          const master = f.elements.master.files[0];
+          if (
+            !master ||
+            !file.name.toLowerCase().endsWith('.mp3') ||
+            !master.name.toLowerCase().endsWith('.wav')
+          )
+            throw Error('Выбери MP3 и соответствующий WAV.');
+          if (file.size + master.size > 94 * 1024 ** 2) throw Error('На два файла доступно 94 МБ.');
+          if (Math.abs(selected.duration - meta.duration) > 0.08)
+            throw Error('Длина изменилась. Сними галочку для новой шкалы.');
+          if (file.name.replace(/\.mp3$/i, '') !== master.name.replace(/\.wav$/i, ''))
+            throw Error('Имена WAV и MP3 должны совпадать до расширения.');
+          body.append('master', master);
+          body.append('cues', f.elements.cues.value);
+        }
+        const next = await req(api + (aligned && paired ? '/aligned' : '/tracks'), body);
         receive(next);
         if (i === files.length - 1) after(next.tracks.at(-1).id);
       }
@@ -399,7 +418,14 @@ function Uploader({ p, receive, previous = '', after }) {
       <p>Новые файлы доступны только тебе. Открой нужную версию заказчику после проверки.</p>
       <label>
         Куда добавить
-        <select value={parent} onChange={(e) => setParent(e.target.value)}>
+        <select
+          aria-label="Куда добавить"
+          value={parent}
+          onChange={(e) => {
+            setParent(e.target.value);
+            setAligned(false);
+          }}
+        >
           <option value="">Отдельная запись</option>
           {latest.map((t) => (
             <option key={t.id} value={t.id}>
@@ -408,10 +434,45 @@ function Uploader({ p, receive, previous = '', after }) {
           ))}
         </select>
       </label>
+      {paired && (
+        <label className="wk-todo">
+          <input type="checkbox" checked={aligned} onChange={(e) => setAligned(e.target.checked)} />
+          Сохранить разметку и позиции фраз
+        </label>
+      )}
+      {aligned && paired && (
+        <p>
+          Только для той же длительности и тех же точек входа. Загрузи WAV и MP3 под одним именем. Прежняя
+          запись и её метки сохранятся.
+        </p>
+      )}
       <label>
-        MP3, WAV, FLAC, M4A или Ogg · до 94 МБ
-        <input name="audio" type="file" accept="audio/*" multiple={!parent} required />
+        {paired && aligned ? 'MP3 для плеера' : 'MP3, WAV, FLAC, M4A или Ogg · до 94 МБ'}
+        <input
+          name="audio"
+          type="file"
+          accept={paired && aligned ? '.mp3,audio/mpeg' : 'audio/*'}
+          multiple={!parent}
+          required
+        />
       </label>
+      {paired && aligned && (
+        <>
+          <label>
+            WAV · моно, 48 кГц, 24 бита
+            <input name="master" type="file" accept=".wav,audio/wav" required />
+          </label>
+          <label>
+            Заметки к репликам · только для студии
+            <textarea
+              name="cues"
+              maxLength={1800}
+              rows={2}
+              placeholder="По одной в строке, например «04-082 Уточнено произношение»"
+            />
+          </label>
+        </>
+      )}
       <label>
         Название
         <input name="title" maxLength={120} placeholder="Из имени файла или прошлой версии" />
@@ -453,6 +514,7 @@ function Admin({ p, mutate, receive, mode, setMode, active, select }) {
     if (!bySeries.has(t.series) || bySeries.get(t.series).number < t.number) bySeries.set(t.series, t);
   const latest = Array.from(bySeries.values());
   const edition = latest[0]?.edition;
+  const displayEdition = latest.some((t) => t.alignedTo) ? edition + '+' : edition;
   const ready =
     edition &&
     latest.every((t) => t.edition === edition) &&
@@ -462,7 +524,7 @@ function Admin({ p, mutate, receive, mode, setMode, active, select }) {
     if (
       !confirm(
         'Показать по клиентской ссылке «' +
-          edition +
+          displayEdition +
           '» (' +
           recordings(latest.length) +
           ')? Все прежние версии станут скрыты от клиента. Файлы и комментарии сохранятся в студии.',
@@ -470,7 +532,7 @@ function Admin({ p, mutate, receive, mode, setMode, active, select }) {
     )
       return;
     if (await mutate({ action: 'useEdition', edition, ids: latest.map((t) => t.id) }))
-      say('На клиентской странице выбрана версия ' + edition + '.');
+      say('На клиентской странице выбрана версия ' + displayEdition + '.');
   }
   return (
     <section className="wk-admin">
@@ -492,7 +554,7 @@ function Admin({ p, mutate, receive, mode, setMode, active, select }) {
         {p.plan && (
           <a className="wk-button" href={api + '/plan'}>
             <ListChecks />
-            Все дубли <ArrowUpRight />
+            {p.focus === '6-9' ? 'Дубли и архив' : 'Все дубли'} <ArrowUpRight />
           </a>
         )}
         <button onClick={() => toggle('tasks')} aria-expanded={mode === 'tasks'}>
@@ -600,6 +662,32 @@ function Admin({ p, mutate, receive, mode, setMode, active, select }) {
               {input && p.share && (
                 <input readOnly aria-label="Адрес" value={join(p)} onFocus={(e) => e.target.select()} />
               )}
+              {p.focusAvailable && (
+                <div className="wk-feedback-tools">
+                  <label className="wk-todo">
+                    <input
+                      type="checkbox"
+                      checked={p.focus === '6-9'}
+                      onChange={async (e) => {
+                        const focus = e.target.checked;
+                        if (
+                          !confirm(
+                            focus
+                              ? 'Оставить сцены 6–9 и две вставки? Сцены 1–5 уйдут в личный архив и закроются для клиента. Все файлы, метки и решения сохранятся.'
+                              : 'Вернуть ранние сцены в студию? Они останутся закрытыми для клиента.',
+                          )
+                        )
+                          return;
+                        if (await mutate({ action: 'focus', focus })) location.assign(href(p.slug));
+                      }}
+                    />
+                    В работе только сцены 6–9
+                  </label>
+                  <p>
+                    Четыре сцены и два отдельных трека для ведущего. Ранние записи остаются у тебя в архиве.
+                  </p>
+                </div>
+              )}
               <div className="wk-feedback-tools">
                 {notice && <p role="status">{notice}</p>}
                 <label className="wk-todo">
@@ -617,7 +705,7 @@ function Admin({ p, mutate, receive, mode, setMode, active, select }) {
                 {ready && (
                   <details>
                     <summary>
-                      Подготовить {edition} для клиента · {recordings(latest.length)}
+                      Подготовить {displayEdition} для клиента · {recordings(latest.length)}
                     </summary>
                     <p>
                       Проверь состав. Предыдущие версии останутся у тебя вместе с комментариями. Ссылка
@@ -631,7 +719,7 @@ function Admin({ p, mutate, receive, mode, setMode, active, select }) {
                       ))}
                     </ol>
                     <button className="wk-cta" type="button" onClick={releaseEdition}>
-                      Показать клиенту только {edition}
+                      Показать клиенту только {displayEdition}
                     </button>
                   </details>
                 )}
@@ -1191,7 +1279,7 @@ function Review({ p, receive, refresh, onError }) {
                 (t.edition || (!old.shared && old.number === 1 && t.wav && t.shared)),
             )
             .sort((a, b) => b.number - a.number)[0]?.id) ||
-        saved
+        (old ? saved : null)
       );
     }),
     [playing, setPlay] = useState(false),
@@ -1417,7 +1505,7 @@ function Review({ p, receive, refresh, onError }) {
       {(admin || p.reviewButtons) && track && (
         <a className="lp-launch" href={(admin ? href(slug) : '/work/' + slug) + '?listen=1'}>
           <div>
-            <strong>Слушать всё подряд</strong>
+            <strong>{p.focus === '6-9' ? 'Слушать сцены 6–9' : 'Слушать всё подряд'}</strong>
             <small>
               {recordings(series.length)} · {clock(Math.round(series.reduce((n, g) => n + g[0].duration, 0)))}{' '}
               ·{' '}
@@ -1596,7 +1684,8 @@ function Review({ p, receive, refresh, onError }) {
                       >
                         {batch.map((t) => (
                           <option key={t.id} value={t.id}>
-                            v{t.number} · {t.edition ? t.edition + ' · ' : t.wav ? 'PRE · ' : ''}
+                            v{t.number} ·{' '}
+                            {t.edition ? t.edition + (t.alignedTo ? '+' : '') + ' · ' : t.wav ? 'PRE · ' : ''}
                             {date(t.created)}
                           </option>
                         ))}

@@ -139,7 +139,7 @@ function registerFeedback({ api, review, good, str, time, limit, save }) {
 function useEdition(p, b, good) {
   good(typeof b.edition === 'string' && b.edition.length > 0 && Array.isArray(b.ids));
   const all = new Map();
-  for (const t of p.tracks)
+  for (const t of require('./work-scope').selection(p).tracks)
     if (!all.has(t.series) || all.get(t.series).number < t.number) all.set(t.series, t);
   const requested = new Set(b.ids);
   good(

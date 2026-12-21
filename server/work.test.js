@@ -5,6 +5,60 @@ const fs = require('node:fs'),
   path = require('node:path');
 const express = require('express');
 const work = require('./work');
+test('Activating a four-scene brief keeps the facilitator inserts, personal work and old review notes intact', () => {
+  const scope = require('./work-scope'),
+    { useEdition } = require('./work-feedback');
+  const good = (ok) => {
+    if (!ok) throw Error('invalid selection');
+  };
+  const order = ['01', '02', '03', '03b', '04', '05', '6', '7', '7b', '8', '9', 'letter'];
+  const p = {
+    slug: 'secret-ingredient',
+    plan: 'plan',
+    description: 'original',
+    tasks: Array.from({ length: 9 }, (_, i) => ({ id: i, done: i === 2 })),
+    tracks: [1, 2, 3].flatMap((number) =>
+      order.map((series) => ({
+        series,
+        number,
+        id: series + '-' + number,
+        shared: number === 2,
+        edition: number === 3 ? 'R01' : '',
+        scene: number === 3 ? series : undefined,
+      })),
+    ),
+    comments: [
+      { track: '01-2', text: 'Old' },
+      { track: '6-2', text: 'Current' },
+    ],
+    questions: [{ track: '01-3' }, { track: '9-3' }],
+    state: { j2: '1', 'r.01': 'A' },
+  };
+  scope.update(p, { focus: true }, good);
+  const v = scope.selection(p);
+  assert.equal(v.tracks.length, 18);
+  assert.equal(p.tracks.length, 36);
+  assert.equal(v.tasks.length, 7);
+  assert.equal(v.tasks[2].done, true);
+  assert.deepEqual(v.questions, [{ track: '9-3' }]);
+  assert.deepEqual(v.comments, [p.comments[1]]);
+  assert.deepEqual(
+    p.tracks.filter((t) => t.shared).map((t) => t.series),
+    order.slice(6),
+  );
+  assert.throws(() => useEdition(p, { edition: 'R01', ids: order.map((k) => k + '-3') }, good));
+  useEdition(p, { edition: 'R01', ids: order.slice(6).map((k) => k + '-3') }, good);
+  assert.deepEqual(
+    p.tracks.filter((t) => t.shared).map((t) => t.id),
+    order.slice(6).map((k) => k + '-3'),
+  );
+  scope.update(p, { focus: false }, good);
+  assert.equal(scope.selection(p).tracks.length, 36);
+  assert.equal(p.description, 'original');
+  assert.equal(p.comments.length, 2);
+  assert.equal(p.tracks.filter((t) => t.shared).length, 6);
+  assert.equal(p.state['r.01'], 'A');
+});
 test('Access separation, timeline feedback, private edits, project state and revoked links', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'muvs-work-'));
   const app = express();
@@ -271,4 +325,117 @@ test('Only a complete, current edition can be made visible as a group', () => {
     [false, true, true],
   );
   assert.equal(p.comments[0].text, 'saved');
+});
+
+test('An aligned private version keeps cue times while preserving every earlier comment and recording', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'muvs-aligned-'));
+  const app = express();
+  app.use(express.json());
+  app.use(
+    '/api/work',
+    work({
+      dataDir: root,
+      requireAdmin: (req, res, next) => (req.get('x-test-admin') === 'yes' ? next() : res.sendStatus(401)),
+    }),
+  );
+  const media = path.join(root, 'work/media'),
+    file = path.join(root, 'work/projects/project.json'),
+    plan = 'a'.repeat(32);
+  const data = {
+    rows: [{ k: '1', t: 0, b: 1, c: '01-001', note: 'old', alts: [] }],
+    sets: { 1: { wav: 'version1' } },
+    srcs: { 1: '/api/work/admin/project/resources/before' },
+    waves: {},
+    lens: { 1: 1 },
+  };
+  const html = '<script id="data" type="application/json">' + JSON.stringify(data) + '</script>';
+  fs.writeFileSync(path.join(media, plan), html);
+  const previous = {
+    scene: '1',
+    id: 'first-track',
+    series: '1',
+    number: 1,
+    wav: 'old',
+    edition: 'R01',
+    file: 'b'.repeat(32),
+    shared: true,
+    duration: 1,
+    title: 'Original',
+  };
+  const prev = {
+    slug: 'project',
+    rev: 2,
+    plan,
+    files: [{ id: 'old', file: 'c'.repeat(32) }],
+    listen: {
+      cursor: { track: previous.id, at: 0.2, when: 3 },
+      marks: [{ id: 'original', track: previous.id }],
+    },
+    tracks: [previous],
+    tasks: [],
+    questions: [{ id: 'q', track: previous.id, clip: '01-001', a: ['before', 0.1, 0.8, 'old'] }],
+    comments: [{ track: previous.id, text: 'Good' }],
+    state: { 'r.q': 'A' },
+  };
+  fs.writeFileSync(file, JSON.stringify(prev));
+  const srv = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => srv.once('listening', resolve));
+  t.after(() => {
+    srv.close();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  const base = 'http://127.0.0.1:' + srv.address().port + '/api/work/admin/project';
+  const headers = { 'x-test-admin': 'yes' };
+  const post = (at = 1, cues = '', admin = true, frames = 48000) => {
+    const wave = Buffer.alloc(44 + 3 * frames);
+    wave.write('RIFF');
+    wave.writeUInt32LE(wave.length - 8, 4);
+    wave.write('WAVEfmt ', 8);
+    wave.writeUInt32LE(16, 16);
+    wave.writeUInt16LE(1, 20);
+    wave.writeUInt16LE(1, 22);
+    wave.writeUInt32LE(48000, 24);
+    wave.writeUInt32LE(144000, 28);
+    wave.writeUInt16LE(3, 32);
+    wave.writeUInt16LE(24, 34);
+    wave.write('data', 36);
+    wave.writeUInt32LE(wave.length - 44, 40);
+    const f = new FormData();
+    f.append('previous', previous.id);
+    f.append('peaks', '[40,90,70]');
+    f.append('cues', cues);
+    f.append('duration', String(at));
+    f.append('title', 'New');
+    f.append('master', new Blob([wave]), 'New.wav');
+    f.append('file', new Blob(['ID3' + 'a'.repeat(120)]), 'New.mp3');
+    return fetch(base + '/aligned', { headers: admin ? headers : {}, method: 'POST', body: f });
+  };
+  assert.equal((await post(1, '', false)).status, 401);
+  assert.equal((await post(1, '', true, 48001)).status, 400);
+  assert.equal((await post(2)).status, 400);
+  assert.equal((await post(1, 'unknown note')).status, 400);
+  assert.equal((await post(1, '01-001 <text>')).status, 400);
+  assert.deepEqual(fs.readdirSync(media), [plan]);
+  const r = await post(1, '01-001 Хороший дубль');
+  assert.equal(r.status, 201);
+  const p = await r.json(),
+    next = p.tracks.at(-1);
+  assert.equal(next.number, 2);
+  assert.equal(next.shared, false);
+  assert.equal(next.alignedTo, previous.id);
+  assert.equal(p.comments[0].track, previous.id);
+  assert.equal(p.listen.cursor.track, next.id);
+  assert.equal(p.listen.marks[0].track, previous.id);
+  assert.equal(p.state['r.q'], 'A');
+  assert.equal(p.questions[0].tip, 'Хороший дубль');
+  assert.equal(p.questions[0].track, next.id);
+  assert.notEqual(p.questions[0].a[0], 'before');
+  const page = await (await fetch(base + '/plan', { headers })).text();
+  assert.ok(page.includes('Хороший дубль') && page.includes(next.wav));
+  assert.equal(fs.readFileSync(path.join(media, plan), 'utf8'), html);
+  const ex = await (await fetch(base + '/listen/export', { headers })).json();
+  assert.equal(ex.aligned[0].base, previous.id);
+  assert.equal(ex.aligned[0].wavDigest.length, 64);
+  assert.equal((await post()).status, 409);
+  assert.equal(fs.readdirSync(media).length, 4);
 });

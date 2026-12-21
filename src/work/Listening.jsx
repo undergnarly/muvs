@@ -89,7 +89,15 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
   const [seed] = useState(() => {
     const remote = p.listen?.cursor,
       local = read(store + 'position');
-    return (local?.when || 0) > (remote?.when || 0) ? local : remote;
+    const point = (local?.when || 0) > (remote?.when || 0) ? local : remote;
+    if (!point) return point;
+    let id = point.track;
+    for (let i = 0; i < p.tracks.length; i++) {
+      const next = p.tracks.find((x) => x.alignedTo === id);
+      if (!next) break;
+      id = next.id;
+    }
+    return { ...point, track: id };
   });
   const [idx, setIdx] = useState(() =>
       Math.max(
@@ -414,7 +422,7 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
     return () => window.removeEventListener('keydown', f);
   }, []);
   function replay(m) {
-    const k = tracks.findIndex((t) => t.id === m.track);
+    const k = tracks.findIndex((t) => t.id === m.track || t.alignedTo === m.track);
     if (k < 0) return;
     const j = m.prev?.track ? tracks.findIndex((t) => t.id === m.prev.track) : -1;
     if (j >= 0 && j + 1 === k) jump(j, m.prev.start);
@@ -509,7 +517,11 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
         <div className="lp-deck">
           <div className="lp-top">
             <div className="wk-row wk-between">
-              <span>{track.edition ? 'ПРОСЛУШИВАНИЕ · ' + track.edition : 'СКВОЗНОЕ ПРОСЛУШИВАНИЕ'}</span>
+              <span>
+                {track.edition
+                  ? 'ПРОСЛУШИВАНИЕ · ' + track.edition + (tracks.some((t) => t.alignedTo) ? '+' : '')
+                  : 'СКВОЗНОЕ ПРОСЛУШИВАНИЕ'}
+              </span>
               <span>
                 {format(
                   end && idx === tracks.length - 1 && at >= track.duration - 0.1

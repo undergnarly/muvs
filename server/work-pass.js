@@ -153,6 +153,17 @@ function register({ api, assets, get, edit, good, time, str }) {
       format: 'muvs-listen-1',
       slug: p.slug,
       revision: p.rev,
+      aligned: p.tracks
+        .filter((t) => t.alignedTo)
+        .map((t) => ({
+          id: t.id,
+          base: t.alignedTo,
+          scene: t.scene,
+          number: t.number,
+          seconds: t.duration,
+          wavDigest: t.wavDigest,
+          mp3Digest: t.mp3Digest,
+        })),
       created: new Date().toISOString(),
       finished: p.listen?.finished || null,
       cursor: p.listen?.cursor || null,

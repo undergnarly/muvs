@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { randomBytes } = require('node:crypto');
 const { registerFeedback, deviceFor, ownNotes, visibleComments, useEdition } = require('./work-feedback');
+const scope = require('./work-scope');
 const express = require('express');
 const multer = require('multer');
 const uid = () => randomBytes(16).toString('hex');
@@ -45,22 +46,25 @@ function publicView(p, device) {
     rev: p.rev,
   };
 }
-const entry = (p) => ({
-  slug: p.slug,
-  title: p.title,
-  description: p.description,
-  updated: p.updated,
-  rev: p.rev,
-  count: new Set(p.tracks.map((t) => t.series)).size,
-  open: visibleComments(p).filter((c) => !c.done).length,
-  tasks: p.tasks.length,
-  left: p.tasks.filter((t) => !t.done).length,
-  plan: !!p.plan,
-  shared: !!p.share,
-});
+const entry = (project) => {
+  const p = scope.selection(project);
+  return {
+    slug: p.slug,
+    title: p.title,
+    description: p.description,
+    updated: p.updated,
+    rev: p.rev,
+    count: new Set(p.tracks.map((t) => t.series)).size,
+    open: visibleComments(p).filter((c) => !c.done).length,
+    tasks: p.tasks.length,
+    left: p.tasks.filter((t) => !t.done).length,
+    plan: !!p.plan,
+    shared: !!p.share,
+  };
+};
 function adminView(p) {
-  const { files, quickOwners, ...rest } = p;
-  return { ...rest, comments: visibleComments(p), plan: !!p.plan };
+  const { files, quickOwners, focusBefore, ...rest } = scope.selection(p);
+  return { ...rest, comments: visibleComments(rest), plan: !!p.plan, focusAvailable: scope.available(p) };
 }
 function writeJSON(filename, value) {
   const tmp = filename + '.' + uid();
@@ -202,6 +206,7 @@ module.exports = function work({ dataDir, requireAdmin }) {
   registerFeedback({ api, review, good, str, time, limit, save });
   api.use('/admin', requireAdmin);
   require('./work-pass').register({ api, assets, get, edit, good, time, str });
+  require('./work-aligned').register({ api, assets, good, edit, str, adminView, validatePeaks });
   api.get('/admin', (req, res) => {
     const list = fs
       .readdirSync(projects)
@@ -245,6 +250,14 @@ module.exports = function work({ dataDir, requireAdmin }) {
   api.get('/admin/:slug/plan', (req, res) => {
     const p = get(req.params.slug);
     good(p.plan, 'Монтажный лист пока не создан.', 404);
+    if (scope.active(p)) {
+      const html = fs.readFileSync(path.join(assets, p.plan), 'utf8');
+      const notice =
+        '<aside style="position:relative;z-index:3;padding:16px;color:white;background:#182523;font:16px/1.5 system-ui"><strong>В работе только сцены 6–9.</strong> Это архив исходных дублей и старых планов. Сцены 1–5 и дополнительные маршруты в задание не входят. Для 07 нужна фраза после 07-028. В R01 это 01:37,6. <a style="color:#ddfc77" href="/admin/work/' +
+        p.slug +
+        '?listen=1">К текущим шести записям</a></aside>';
+      return res.type('html').send(html.replace(/<body\b[^>]*>/i, (tag) => tag + notice));
+    }
     return media(res, assets, p.plan, 'text/html; charset=utf-8');
   });
   api.get('/admin/:slug/state', (req, res) => {
@@ -292,6 +305,9 @@ module.exports = function work({ dataDir, requireAdmin }) {
           p.title = str(b.title);
           p.description = str(b.description, 800, true);
           break;
+        case 'focus':
+          scope.update(p, b, good);
+          break;
         case 'reviewButtons':
           good(typeof b.value === 'boolean');
           p.reviewButtons = b.value;
@@ -301,7 +317,7 @@ module.exports = function work({ dataDir, requireAdmin }) {
           break;
         case 'visibility':
           good(typeof b.value === 'boolean');
-          find(p.tracks).shared = b.value;
+          find(scope.selection(p).tracks).shared = b.value;
           break;
         case 'track': {
           const t = find(p.tracks);
@@ -366,7 +382,7 @@ module.exports = function work({ dataDir, requireAdmin }) {
       good(mime && file.size > 100, 'Поддерживаются MP3, WAV, FLAC, M4A и Ogg.');
       const b = req.body;
       const p = edit(req.params.slug, (p) => {
-        const parent = p.tracks.find((t) => t.id === b.previous);
+        const parent = scope.selection(p).tracks.find((t) => t.id === b.previous);
         good(!b.previous || parent, 'Выберите исходную версию.');
         const series = parent?.series || uid();
         const number = 1 + Math.max(0, ...p.tracks.filter((t) => t.series === series).map((t) => t.number));
