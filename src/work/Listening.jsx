@@ -4,13 +4,10 @@ import {
   Pause,
   ArrowLeft,
   ChevronDown,
-  Volume2,
   Scissors,
   Mic,
   AudioLines,
   Undo2,
-  SkipBack,
-  SkipForward,
   Download,
   Check,
   CheckCheck,
@@ -21,14 +18,12 @@ import {
 } from 'lucide-react';
 import './listening.css';
 const keys = [
-  ['small', '+0,3 с', 'Чуть дольше'],
-  ['more', '+0,8 с', 'Дольше'],
-  ['long', '+1,5 с', 'Длинная'],
-  ['less', '−0,35 с', 'Сократить'],
+  ['small', 'Пауза чуть', '+0,3 с'],
+  ['more', 'Пауза больше', '+0,8 с'],
+  ['less', 'Сократить паузу', '−0,35 с'],
   ['take', 'Другой дубль', 'Дикция', Mic],
   ['cut', 'Вырезать', 'Лишнее', Scissors],
-  ['noise', 'Шум', 'Щелчок', AudioLines],
-  ['level', 'Голос', 'Уровень', Volume2],
+  ['noise', 'Шум / голос', 'Звук', AudioLines],
 ];
 const pad = (n) => String(n).padStart(2, '0');
 const format = (n, ten = false) => {
@@ -106,7 +101,8 @@ export default function Listening({ p, api, back }) {
     [edit, editNote] = useState(''),
     [text, setText] = useState(''),
     [menu, setMenu] = useState(false),
-    [end, ended] = useState(false);
+    [end, ended] = useState(false),
+    [showNotes, setNotes] = useState(location.hash === '#lp-notes');
   const audio = useRef(null),
     intent = useRef({ idx, at }),
     navigation = useRef({ idx, prev: null }),
@@ -404,12 +400,21 @@ export default function Listening({ p, api, back }) {
           <i />
           {msg}
         </div>
-        <a className="wk-row" href="#lp-notes">
+        <a
+          className="wk-row"
+          href="#lp-notes"
+          onClick={() => {
+            setNotes(true);
+            requestAnimationFrame(() =>
+              document.getElementById('lp-notes')?.scrollIntoView({ block: 'start' }),
+            );
+          }}
+        >
           <Headphones />
-          {marks.length} меток
+          Метки · {marks.length}
         </a>
       </div>
-      <div className="lp-columns">
+      <div className="lp-columns" data-notes={showNotes}>
         <div className="lp-deck">
           <div className="lp-top">
             <div className="wk-row wk-between">
@@ -499,9 +504,6 @@ export default function Listening({ p, api, back }) {
               <span>{format(track.duration)}</span>
             </div>
             <div className="lp-transport">
-              <button aria-label="Предыдущая сцена" disabled={!idx} onClick={() => jump(idx - 1, 0, playing)}>
-                <SkipBack />
-              </button>
               <button aria-label="Назад на пять секунд" onClick={() => seek(timeNow() - 5)}>
                 −5
               </button>
@@ -515,57 +517,16 @@ export default function Listening({ p, api, back }) {
               <button aria-label="Вперёд на пять секунд" onClick={() => seek(timeNow() + 5)}>
                 +5
               </button>
-              <button
-                aria-label="Следующая сцена"
-                disabled={idx === tracks.length - 1}
-                onClick={() => jump(idx + 1, 0, playing)}
-              >
-                <SkipForward />
-              </button>
-              <select
-                aria-label="Скорость"
-                value={rate}
-                onChange={(e) => {
-                  const r = Number(e.target.value);
-                  write(store + 'rate', r);
-                  setRate(r);
-                  audio.current.playbackRate = r;
-                }}
-              >
-                {[0.75, 1, 1.1, 1.25, 1.5, 1.75, 2].map((x) => (
-                  <option key={x} value={x}>
-                    {x}×
-                  </option>
-                ))}
-              </select>
             </div>
             {error && <p role="alert">{error}</p>}
           </div>
           <section className="lp-buttons" aria-label="Быстрые метки">
-            <div className="lp-label">
-              <b>Пауза между репликами</b>
-              <span>Жми на входе фразы</span>
-            </div>
-            <div className="lp-pads">
-              {keys.slice(0, 4).map(([id, label, sub], i) => (
-                <button key={id} data-now={active === id} onClick={() => add(id)}>
+            <div className="lp-pads lp-six">
+              {keys.map(([id, label, sub, Icon], i) => (
+                <button key={id} data-kind={id} data-now={active === id} onClick={() => add(id)}>
                   <kbd>{i + 1}</kbd>
+                  {Icon ? React.createElement(Icon) : <span>{sub}</span>}
                   <b>{label}</b>
-                  <small>{sub}</small>
-                </button>
-              ))}
-            </div>
-            <div className="lp-label">
-              <b>Фрагмент</b>
-              <span>Последние 5 секунд</span>
-            </div>
-            <div className="lp-pads lp-fix">
-              {keys.slice(4).map(([id, label, sub, Icon], i) => (
-                <button key={id} data-now={active === id} onClick={() => add(id)}>
-                  <kbd>{i + 5}</kbd>
-                  {React.createElement(Icon)}
-                  <b>{label}</b>
-                  <small>{sub}</small>
                 </button>
               ))}
             </div>
@@ -605,47 +566,70 @@ export default function Listening({ p, api, back }) {
                 </button>
               )}
             </div>
-            <div className="lp-foot">
-              <button
-                className="wk-ghost"
-                onClick={() => {
-                  add('note');
-                  requestAnimationFrame(() =>
-                    document.getElementById('lp-notes')?.scrollIntoView({ block: 'start' }),
-                  );
-                }}
-              >
-                <MessageSquare />
-                Заметка
-              </button>
-              <button className="wk-ghost" onClick={() => jump(0, 0, false)}>
-                <RotateCcw />С начала
-              </button>
-              <button className="wk-ghost" onClick={finish} disabled={end}>
-                <CheckCheck />
-                {finished ? 'Готово' : 'Завершить'}
-              </button>
-            </div>
-            {finished && (
-              <p className="lp-help">
-                Проход отмечен как завершённый. Агент проверит метки при следующем запуске. Можно продолжать
-                слушать и добавлять правки.
-              </p>
-            )}
-            <p className="lp-help">
-              Сцены идут подряд. Сокращение убирает до 0,35 с тишины. Для «Вырезать» агент проверит границы на
-              слух. Повторные нажатия сохраняются отдельно.
-            </p>
-            <p className="lp-help lp-kbd">
-              1–8 · кнопки слева направо &nbsp; / &nbsp; Пробел · пуск и пауза &nbsp; / &nbsp; ⌫ · отмена
+            <p className="lp-caption">
+              {finished
+                ? 'Проход завершён. Метки для агента собраны.'
+                : 'Пауза — на входе реплики. Остальное — за последние 5 с.'}
             </p>
           </section>
         </div>
-        <aside className="lp-list" id="lp-notes">
+        <aside className="lp-list" id="lp-notes" hidden={!showNotes}>
+          <div className="wk-row wk-between">
+            <button
+              className="wk-ghost"
+              onClick={() => {
+                setNotes(false);
+                history.replaceState(null, '', location.pathname + location.search);
+                nav.current?.scrollIntoView({ block: 'start' });
+              }}
+            >
+              <ArrowLeft />К плееру
+            </button>
+            <div>
+              <select
+                aria-label="Скорость"
+                value={rate}
+                onChange={(e) => {
+                  const r = Number(e.target.value);
+                  write(store + 'rate', r);
+                  setRate(r);
+                  audio.current.playbackRate = r;
+                }}
+              >
+                {[0.75, 1, 1.1, 1.25, 1.5, 1.75, 2].map((x) => (
+                  <option key={x} value={x}>
+                    {x}×
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="lp-foot">
+            <button
+              className="wk-ghost"
+              onClick={() => {
+                add('note');
+                requestAnimationFrame(() =>
+                  document.getElementById('lp-notes')?.scrollIntoView({ block: 'start' }),
+                );
+              }}
+            >
+              <MessageSquare />
+              Заметка
+            </button>
+            <button className="wk-ghost" onClick={() => jump(0, 0, false)}>
+              <RotateCcw />С начала
+            </button>
+            <button className="wk-ghost" onClick={finish} disabled={end}>
+              <CheckCheck />
+              {finished ? 'Готово' : 'Завершить'}
+            </button>
+          </div>
+
           <div className="wk-row wk-between">
             <h2>Метки · {marks.length}</h2>
             {!dirty ? (
-              <a className="wk-link" download href={api + '/listen.json'} aria-label="Выгрузить метки">
+              <a className="wk-link" download href={api + '/listen/export'} aria-label="Выгрузить метки">
                 <Download /> JSON
               </a>
             ) : (

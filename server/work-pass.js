@@ -9,7 +9,7 @@ const edits = {
   less: ['Сократить паузу', -0.35],
   take: ['Дикция · найти дубль'],
   cut: ['Убрать лишнее'],
-  noise: ['Щелчок или шум'],
+  noise: ['Шум / голос'],
   level: ['Поправить голос'],
   note: ['Заметка'],
 };
@@ -130,7 +130,7 @@ function register({ api, assets, get, edit, good, time, str }) {
     });
     res.json(pack(result));
   });
-  api.get('/admin/:slug/listen.json', (req, res) => {
+  api.get('/admin/:slug/listen/export', (req, res) => {
     const p = get(req.params.slug);
     res.set('Content-Disposition', 'attachment; filename="muvs-' + p.slug + '-marks.json"');
     const answers = (p.questions || [])
