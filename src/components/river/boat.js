@@ -26,7 +26,8 @@ function pigment(uniforms) {
                 float mottle=texture2D(grain,p*vec2(.24,.67)+wash*.009).r;
                 vec3 c=ink*(.85*light+.27*(wash-.5)+.28*(grainy-.5))+.052;
                 c=mix(c,vec3(.63,.59,.57),.13*mottle+.033*wash);
-                c.r+=.06*strings*step(.42,ink.r);
+                float value=dot(c,vec3(.28,.57,.15));
+                c=vec3(value*(.96+.055*strings),value*.99,value);
                 gl_FragColor=vec4(c,boat);
             }
         `,

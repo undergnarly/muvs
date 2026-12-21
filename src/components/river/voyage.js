@@ -1,21 +1,23 @@
 import * as T from 'three';
 import atlasUrl from './sumi.webp';
-import levels from './koto-e103e04a35e1.bin?url';
+import jungleUrl from './jungle.webp';
+import { profile } from './sound';
+import { lagoon } from './lagoon';
 import { bend, clamp, dynamics, ease, mix, stages, steer } from './current';
 import { ricePaper, paintSheet } from './ink';
 import { valley } from './valley';
 import { sculpture } from './dissolve';
 import { skiff, flock } from './boat';
 
-export async function prepare(url) {
+export async function prepare(url, kind) {
+    const jungle=kind==='dub';
     const image=new Image();
-    image.src=atlasUrl;
-    const profile=url.includes('e103e04a35e1') ? fetch(levels).then(r=>r.ok?r.arrayBuffer():null).catch(()=>null) : null;
-    const [,data]=await Promise.all([image.decode(),profile]);
-    return { mount: (canvas,journey,transport)=>mount(canvas,journey,transport,image,new Uint8Array(data)) };
+    image.src=jungle?jungleUrl:atlasUrl;
+    const [,data]=await Promise.all([image.decode(),profile(url)]);
+    return { mount: (canvas,journey,transport)=>mount(canvas,journey,transport,image,data,jungle) };
 }
 
-function mount(canvas,journey,transport,image,data) {
+function mount(canvas,journey,transport,image,data,jungle) {
     const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false});
     const camera=new T.PerspectiveCamera(50,1,.1,350);
     const scene=new T.Scene();
@@ -23,13 +25,14 @@ function mount(canvas,journey,transport,image,data) {
     atlas.needsUpdate=true;
     const mirror=new T.WebGLRenderTarget(1,1);
     const u={
+        jungle:{value:Number(jungle)},hullScale:{value:1},
         sheetArt:{value:atlas},grain:{value:ricePaper()},mirror:{value:mirror.texture},
         eye:{value:new T.Vector3()},skiff:{value:new T.Vector2()},angle:{value:0},
     };
     for(const key of ['time','pixel','aspect','line','lens','bass','strings','day','land','boat','mirrorView'])u[key]={value:0};
     const sky=paintSheet(u,false), water=paintSheet(u,true);
     const birds=flock(u);
-    const river=valley(scene,u);
+    const river=jungle?lagoon(scene,u):valley(scene,u);
     const {group:hull,oar}=skiff(u);
     const dust=sculpture(scene,journey,u);
     const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -45,7 +48,7 @@ function mount(canvas,journey,transport,image,data) {
     });
     listen('pointermove',e=>{
         if(pointer?.id!==e.pointerId)return;
-        target=steer(target,(e.clientX-pointer.x)*2.65/Math.min(730,canvas.clientWidth));
+        target=steer(target,(e.clientX-pointer.x)*1.35/Math.min(900,canvas.clientWidth));
         pointer.x=e.clientX;
     });
     for(const event of ['lostpointercapture','pointerup','pointercancel'])listen(event,e=>{
@@ -92,7 +95,10 @@ function mount(canvas,journey,transport,image,data) {
         if(clock<3.9) clock+=dt;
         else if(playing && audioStep>0) clock+=audioStep>.36?dt:audioStep;
         const t=still?25:clock;
-        const stage=stages(t);
+        const stage=jungle ? {
+            sun:ease(.8,4,t), boat:ease(1.2,4.2,t), turn:1, approach:1,
+            mist:ease(.9,5.5,t), banks:ease(2.1,6.5,t), flowers:ease(3.2,8,t),
+        } : stages(t);
         const a=u.aspect.value, lens=u.lens.value;
         const pulse=still ? 0 : dynamics(data,audio,0);
         const notes=still ? 0 : dynamics(data,audio,1);
@@ -104,16 +110,22 @@ function mount(canvas,journey,transport,image,data) {
         u.day.value=stage.sun;
         u.time.value=t;
         const motion=stage.approach;
-        if(!still && playing && audioStep>0) travel+=Math.min(audioStep,.2)*motion*(1.24+.35*u.bass.value);
+        if(!still && playing && audioStep>0) travel+=Math.min(audioStep,.2)*motion*((jungle?.91:1.12)+.23*u.bass.value);
         const s=travel;
-        pan=approach(pan,target,still?9:3.4);
-        const steering=pan*mix(.72,2.75,motion);
+        pan=approach(pan,target,still?5:1.85);
+        const steering=pan*mix(.64,2.45,motion);
         const boatX=bend(s)+steering;
         const yaw=-1.44*(1-stage.turn) - stage.turn*Math.atan((bend(s+2)-bend(s-2))*.25)
-            - (target-pan)*.275 + .046*Math.sin(.43*t);
+            - (target-pan)*.115 + .046*Math.sin(.43*t);
         const waterline=mix(.52,.568,motion);
         const boatLine=mix(.326,.324,motion);
-        const d=mix(4.85*lens/Math.min(a*.19,.153),clamp(8.2*lens/a,13.6,20.5),motion);
+        const start=4.85*lens/Math.min(a*.159,.118);
+        const d=mix(start,clamp(8.2*lens/a,13.6,20.5),motion);
+        // Keep the apparent scale close to the opening silhouette while
+        // revealing the banks. Give the wake the same world-space scale.
+        const scale=d/start*mix(1,jungle?1.54:1.31,motion);
+        u.hullScale.value=scale;
+        hull.scale.setScalar(scale);
         const cm=1-.5*motion;
         camera.position.set(bend(s)+steering*cm-(1-motion)*.054*d*a/lens,
             (waterline-boatLine)*d/lens,d-s);
@@ -126,7 +138,7 @@ function mount(canvas,journey,transport,image,data) {
         u.skiff.value.set(boatX,-s);
         u.angle.value=yaw;
         hull.visible=stage.boat>.001;
-        hull.position.set(boatX,-.042+.011*Math.sin(t*1.73)+.009*u.bass.value,-s);
+        hull.position.set(boatX,scale*(-.042+.011*Math.sin(t*1.73)+.009*u.bass.value),-s);
         hull.rotation.set(.013*Math.cos(t*1.4),yaw,.027*Math.sin(t*1.2)+.04*(target-pan),'YXZ');
         oar.rotation.x=.37*Math.sin(t*1.82);
         oar.rotation.z=.088*Math.cos(t*1.82);

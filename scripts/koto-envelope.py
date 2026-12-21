@@ -1,4 +1,4 @@
-"""Bake the dynamics of the full Shanti Koto release for the ink scene."""
+"""Bake the dynamics of a full Veiled track for the ink scene."""
 from array import array
 import hashlib
 import math
@@ -11,8 +11,15 @@ FPS = 24
 RATE = 12000
 HOP = RATE // FPS
 source = Path(sys.argv[1])
-if not hashlib.sha256(source.read_bytes()).hexdigest().startswith('e103e04a35e1'):
-    raise ValueError('Expected the full 01-shanti-koto-e103e04a35e1.mp3')
+digest = hashlib.sha256(source.read_bytes()).hexdigest()[:12]
+names = {
+    'e103e04a35e1': 'koto',
+    '4aca9d573111': 'veiled',
+    '0ca589d1a9b2': 'oud',
+    '42f2c8ece092': 'dub',
+}
+if digest not in names:
+    raise ValueError('Expected a full Veiled master')
 
 
 def energy(low, high):
@@ -30,6 +37,6 @@ def energy(low, high):
 
 bass = energy(32, 117)
 strings = energy(530, 3600)
-result = Path(__file__).resolve().parents[1] / 'src/components/river/koto-e103e04a35e1.bin'
+result = Path(__file__).resolve().parents[1] / 'src/components/river' / f'{names[digest]}-{digest}.bin'
 result.write_bytes(bytes(value for frame in zip(bass, strings) for value in frame))
 print(len(bass), 'frames')

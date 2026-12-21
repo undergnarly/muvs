@@ -14,7 +14,7 @@ export function ricePaper() {
 // All paints are mixed in the atlas' display colour space.
 const paper = `
     uniform sampler2D grain;
-    uniform float time,aspect,day,land,bass,strings,line;
+    uniform float time,aspect,day,land,bass,strings,line,jungle;
     float n(vec2 p){return texture2D(grain,p/256.).r;}
     float wash(vec2 p){return .54*n(p)+.29*n(p*2.31)+.12*n(p*5.01)+.05*n(p*13.7);}
     float grainAt(vec2 p){
@@ -23,7 +23,7 @@ const paper = `
     vec3 sheet(vec2 uv) {
         float v=wash(uv*vec2(4.,6.));
         return vec3(.994,.969,.941) + vec3(.013,.025,.022)*(v-.5)
-            -land*vec3(.005,.056,.048)*smoothstep(.18,.91,uv.y);
+            -land*mix(vec3(.005,.045,.042),vec3(.054,.038,.036),jungle)*smoothstep(.18,.91,uv.y);
     }
     vec2 sun(){return vec2(.47-.21*land,.765-.056*land+.003*bass);}
 `;
@@ -54,7 +54,7 @@ const river = paper + `
     uniform sampler2D mirror;
     uniform vec3 eye;
     uniform vec2 skiff;
-    uniform float lens, boat, angle;
+    uniform float lens, boat, angle, hullScale;
     void main(){
         float y=line-st.y;
         if(y<=0.) discard;
@@ -62,7 +62,7 @@ const river = paper + `
         float z=eye.y*lens/max(.0001,y);
         vec2 point=eye.xz+vec2(offset.x*z/lens,-z);
         vec2 rel=point-skiff;
-        vec2 d=vec2(cos(angle)*rel.x-sin(angle)*rel.y,sin(angle)*rel.x+cos(angle)*rel.y);
+        vec2 d=vec2(cos(angle)*rel.x-sin(angle)*rel.y,sin(angle)*rel.x+cos(angle)*rel.y)/hullScale;
         vec2 q=point*vec2(.68,3.7);
         vec2 flow=vec2(.21*time,.41*time);
         float drift=n(q*.21+flow*.35);
@@ -83,6 +83,7 @@ const river = paper + `
         vec3 base=sheet(st);
         float cloud=wash(q*vec2(.18,.55)+.87*flow);
         vec3 lake=mix(vec3(.64,.666,.676),vec3(.991,.937,.894),clamp(.71+.49*wave+.4*(cloud-.5),0.,1.));
+        lake=mix(lake,lake*vec3(.865,.94,.925),jungle*(.68+.29*cloud));
         float shadow=exp(-dot(d*vec2(1.57,.51),d*vec2(1.57,.51)));
         float under=1.-smoothstep(.3,1.1,length(d*vec2(.69,.34)));
         float silver=1.-smoothstep(.008,.058,abs(st.x-sun().x+wave*.19));
@@ -116,6 +117,7 @@ const inkWash = paper + `
     uniform vec4 tile;
     uniform float density,kind,mirrorView,fade;
     varying vec2 v;
+    varying vec2 screen;
     void main(){
         vec2 pos=tile.xy + (v-.5)*tile.zw;
         vec3 paint=texture2D(sheetArt,pos).rgb;
@@ -123,10 +125,33 @@ const inkWash = paper + `
         float cover=smoothstep(.024,.49,dark);
         paint=clamp((paint-1.)/max(.19,cover)+1.,0.,1.);
         if(cover<.01) discard;
+        if (jungle>.5) {
+            // Narrow vertical strokes of spray break up the two white falls.
+            if (kind<.5) {
+                float stream=smoothstep(.026,.045,v.y)*(1.-smoothstep(.66,.71,v.y));
+                float falls=(1.-smoothstep(.009,.026,abs(abs(v.x-.544)-.025)))*stream;
+                float water=n(v*vec2(142.,16.)+vec2(0.,time*5.4));
+                float spray=(1.-smoothstep(.04,.24,length((v-vec2(.54,.16))*vec2(.8,1.8))));
+                cover=max(cover,falls*.56);
+                paint=mix(paint,vec3(.99),falls*(.42+.56*water)+.42*spray);
+                paint-=.14*falls*(1.-water);
+            }
+            paint*=vec3(.88,.97,.94);
+        }else if(kind!=2.) {
+            paint=mix(paint,vec3(dot(paint,vec3(.27,.6,.13))),.72);
+        }
+        // The nearest strokes must dissolve into the reach, including
+        // in the reflected pass, before they can obscure the little skiff.
+        if (kind!=2.) {
+            float nearWater=smoothstep(.06,.235,abs(line-screen.y));
+            float channel=1.-smoothstep(.07,.4,abs(screen.x-.5));
+            cover*=1.-nearWater*channel;
+        }
         float paperEdge=wash(pos*89.);
         float fog=wash(vec2(v.x*3.8-.055*time,v.y*31.3+.16*paperEdge));
         float bottom=smoothstep(.012,.25,v.y+(fog-.5)*.13);
-        if(kind<1.5) cover*=bottom;
+        if(kind<1.5 && (jungle<.5 || kind<.5)) cover*=bottom;
+        if(jungle>.5 && kind==1.) cover*=smoothstep(.064,.087,v.y);
         if(kind>2.5) cover*=smoothstep(.086,.113,v.y);
         float bleed=n(pos*1024.);
         paint += (.038*(bleed-.5)+.017*(paperEdge-.5));
@@ -145,7 +170,12 @@ export function washModel(uniforms, kind) {
             density:{value:1},fade:{value:1}},
         vertexShader:`
             varying vec2 v;
-            void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
+            varying vec2 screen;
+            void main(){
+                v=uv;
+                gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+                screen=.5+.5*gl_Position.xy/gl_Position.w;
+            }
         `,
         fragmentShader:inkWash,transparent:true,depthWrite:false,side:T.DoubleSide,
         forceSinglePass:true,
