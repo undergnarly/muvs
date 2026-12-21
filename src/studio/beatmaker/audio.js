@@ -1,4 +1,5 @@
 import {activeNotes,position,layerNotes} from './pattern';
+import {crossfade,referenceSource} from './mix';
 const url='/api/studio/beatmaker/samples/';
 function strike(ctx,output,buffer,velocity,time) {
   const source=ctx.createBufferSource(),gain=ctx.createGain();
@@ -73,6 +74,10 @@ export class Instrument {
     if(!this.ctx || this.ctx.state==='closed'){
       this.ctx=new AudioContext();
       this.output=master(this.ctx);
+      this.beatBus=this.ctx.createGain();
+      this.sourceBus=this.ctx.createGain();
+      this.beatBus.connect(this.output);
+      this.sourceBus.connect(this.output);
     }
     if(this.ctx.state!=='running')await this.ctx.resume();
     return this.ctx;
@@ -96,10 +101,28 @@ export class Instrument {
     await Promise.all([...Object.values(pattern.samples).map(id=>this.sample(id)),
       ...(pattern.layers||[]).map(l=>this.sample(l.id,'/api/studio/beatmaker/takes/'+takeId+'/layers/'+l.id))]);
   }
-  play(id,v=98,when=this.ctx.currentTime){
+  async reference(takeId){
+    await this.ready();
+    const id='source-'+takeId;
+    // Only cache the selected memo, which can be up to a minute long.
+    for(const key of this.buffers.keys())if(key.startsWith('source-')&&key!==id)this.buffers.delete(key);
+    return this.sample(id,'/api/studio/beatmaker/takes/'+takeId+'/audio');
+  }
+  setMix(percent,instant=false){
+    if(!this.ctx)return;
+    const levels=crossfade(percent);
+    const now=this.ctx.currentTime;
+    [this.beatBus,this.sourceBus].forEach((bus,i)=>{
+      if(instant){
+        bus.gain.cancelScheduledValues(now);
+        bus.gain.setValueAtTime(levels[i],now);
+      }else bus.gain.setTargetAtTime(levels[i],now,.007);
+    });
+  }
+  play(id,v=98,when=this.ctx.currentTime,output=this.output){
     const buffer=this.buffers.get(id);
     if(!buffer)return;
-    const voice=strike(this.ctx,this.output,buffer,v,when);
+    const voice=strike(this.ctx,output,buffer,v,when);
     this.voices.add(voice);
     voice.onended=()=>this.voices.delete(voice);
   }
@@ -117,8 +140,9 @@ export class Instrument {
     for(const clip of this.clips)if(clip.id===layer.id)
       clip.mix.gain.setTargetAtTime(layer.muted?0:layer.gain/100,this.ctx.currentTime,.008);
   }
-  start(read,onStep,firstBar,soloBar,lead=.055) {
+  start(read,onStep,firstBar,soloBar,{lead=.055,reference,mix=0}={}) {
     this.stop();
+    this.setMix(reference?mix:0,true);
     const ctx=this.ctx;
     const pattern=read();
     const stepTime=15/pattern.bpm;
@@ -139,8 +163,15 @@ export class Instrument {
         const clipLength=low+size-offset;
         const at=start+(nextClip-firstBar*16)*stepTime;
         for(const clip of this.clips)if(clip.end<=ctx.currentTime)this.clips.delete(clip);
+        if(reference){
+          const voice=referenceSource(ctx,this.sourceBus,reference,current,at,offset,clipLength);
+          if(voice){
+            this.voices.add(voice);
+            voice.onended=()=>this.voices.delete(voice);
+          }
+        }
         for(const layer of current.layers||[]){
-          const clip=layerSource(ctx,this.output,layer,this.buffers.get(layer.id),current.bpm,
+          const clip=layerSource(ctx,this.beatBus,layer,this.buffers.get(layer.id),current.bpm,
             at,offset*stepTime,clipLength*stepTime);
           clip.end=at+clipLength*stepTime;
           this.clips.add(clip);
@@ -151,7 +182,7 @@ export class Instrument {
         if(note.step<low||note.step>=low+size)continue;
         const local=Math.max(low,Math.min(low+size-.001,position(note,current)));
         const next=local+Math.ceil((from-local)/size)*size;
-        if(next<end)this.play(current.samples[note.lane],note.velocity,start+(next-firstBar*16)*stepTime);
+        if(next<end)this.play(current.samples[note.lane],note.velocity,start+(next-firstBar*16)*stepTime,this.beatBus);
       }
       scheduled=end;
     };

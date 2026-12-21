@@ -16,12 +16,13 @@ const defaults=()=>({bank:[],projects:[]});
 function Timeline({take,bar,step,jump,sourceTime,disabled}){
   const {peaks,pattern:p}=take;
   const total=p.bars*16;
-  const cursor=sourceTime!=null?(sourceTime-p.origin)*p.bpm/15:step;
+  const gridTempo=p.sourceBpm??p.bpm;
+  const cursor=sourceTime!=null?(sourceTime-p.origin)*gridTempo/15:step;
   const size=320;
   const scale=peaks?Math.max(1,...peaks):1;
   const path=span(size).map(i=>{
-    const slice=(p.origin+i*total/size*15/p.bpm)*100;
-    const end=slice+total/size*1500/p.bpm;
+    const slice=(p.origin+i*total/size*15/gridTempo)*100;
+    const end=slice+total/size*1500/gridTempo;
     const v=peaks?Math.max(0,...peaks.slice(Math.floor(slice),Math.ceil(end)))/scale:
       Math.max(0,...p.notes.filter(n=>!p.mute.includes(n.lane)).map(n=>
         Math.max(0,1-Math.abs(i/size*total-n.step)*1.8)*n.velocity/128));
@@ -32,6 +33,21 @@ function Timeline({take,bar,step,jump,sourceTime,disabled}){
     <svg viewBox="0 0 960 50" preserveAspectRatio="none" aria-hidden="true"><path d={path} stroke="currentColor" strokeWidth="1.9"/></svg>
     <div className="bm-bars">{span(p.bars).map(i=><button key={i} aria-pressed={bar===i} disabled={disabled} onClick={()=>jump(i)} aria-label={'Перейти к такту '+(i+1)}/>)}</div>
     {cursor!=null&&cursor>=0&&cursor<total&&<i style={{left:cursor/total*100+'%'}}/>}
+  </div>;
+}
+
+function Mix({value,move}){
+  const text='Бит '+(100-value)+'%, исходник '+value+'%';
+  return <div className="bm-mix" role="group" aria-label="Сравнение с исходником">
+    <button type="button" className="bm-center" onClick={()=>move(50)} title="Поровну" aria-label="Mix 50 на 50" aria-pressed={value===50}>
+      Mix <span>50/50</span>
+    </button>
+    <button type="button" className="bm-left" aria-pressed={value===0} onClick={()=>move(0)}>Бит <b>{100-value}%</b></button>
+    <div className="bm-fader">
+      <input type="range" aria-label="Mix" aria-valuetext={text} min="0" max="100" step="1" value={value}
+        onChange={e=>move(Number(e.target.value))} onDoubleClick={()=>move(50)}/>
+    </div>
+    <button type="button" className="bm-right" aria-pressed={value===100} onClick={()=>move(100)}><b>{value}%</b> Исходник</button>
   </div>;
 }
 
@@ -91,6 +107,7 @@ export default function Beatmaker({lock}) {
   const [retry,setRetry]=useState(null),[recording,setRecording]=useState('');
   const [past,history]=useState([]),[dirty,mark]=useState(false);
   const [step,setStep]=useState(null),[bar,setBar]=useState(0),[half,setHalf]=useState(0);
+  const [mix,setMix]=useState(0);
   const [single,setSingle]=useState(false),[sourceTime,source]=useState(null);
   const original=useRef(null),live=useRef(null),ticket=useRef(0),swaps=useRef({});
   const {bank,projects}=library;
@@ -121,6 +138,7 @@ export default function Beatmaker({lock}) {
   function open(data){
     halt();
     swaps.current={};
+    if(data.id!==take?.id)setMix(0);
     if(!data.id)setMode('beat');
     setTake(data);live.current=data.pattern;
     setBar(0);setHalf(0);mark(false);history([]);setRetry(null);fail('');
@@ -187,7 +205,8 @@ export default function Beatmaker({lock}) {
         }
         body.append('revision',revision);
         confirmSaved(await request(api+'/takes/'+take.id+'/layers','POST',body));
-        play(0,false);
+        setMix(0);
+        play(0,false,0);
       });
     }
     const name=file.name?.replace(/\.[^.]+$/,'').trim().slice(0,80)||'Бит '+new Date().toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
@@ -242,23 +261,34 @@ export default function Beatmaker({lock}) {
       if(!playing)instrument.play(id);
     }catch(e){fail(e.message);}
   }
-  function play(first=bar,solo=single){
+  function moveMix(percent){
+    setMix(percent);
+    if(playing)instrument.setMix(percent);
+    else if(sourceTime!=null){
+      const at=Math.floor((sourceTime-p.origin)*(p.sourceBpm??p.bpm)/240);
+      play(Math.max(0,Math.min(p.bars-1,at)),single,percent);
+    }
+  }
+  function play(first=bar,solo=single,balance=mix){
     halt();
     const token=ticket.current;
     run('Готовлю звук…',async()=>{
-      await instrument.prepare(live.current,take.id);
-      if(ticket.current===token)instrument.start(()=>live.current,setStep,first,solo);
+      const [reference]=await Promise.all([
+        take.id?instrument.reference(take.id):null,
+        instrument.prepare(live.current,take.id)
+      ]);
+      if(ticket.current===token)instrument.start(()=>live.current,setStep,first,solo,{reference,mix:balance});
     });
   }
   function jump(n){
     setBar(n);setHalf(0);
     if(playing)play(n);
-    if(sourceTime!=null)original.current.currentTime=Math.min(take.duration,p.origin+n*240/p.bpm);
+    if(sourceTime!=null)original.current.currentTime=Math.min(take.duration,p.origin+n*240/(p.sourceBpm??p.bpm));
   }
   function setTempo(bpm){
     if(!Number.isInteger(bpm)||bpm<55||bpm>200||bpm===p.bpm)return;
     halt();
-    change({...p,bpm});
+    change({...p,bpm,sourceBpm:p.sourceBpm??p.bpm});
   }
   function review(){
     const active=sourceTime!=null;
@@ -317,7 +347,7 @@ export default function Beatmaker({lock}) {
     <section className="bm-source" aria-label="Новая запись">
       <Recorder key={mode} {...{instrument,begin,recording,setRecording,processFile,fail,personal,layer,duration}}
         prepareLoop={()=>instrument.prepare(p,take.id)}
-        startLoop={()=>{setBar(0);setSingle(false);instrument.start(()=>live.current,setStep,0,false,.005);}} bpm={p.bpm} busy={!!busy} stopPlayback={halt}/>
+        startLoop={()=>{setBar(0);setSingle(false);instrument.start(()=>live.current,setStep,0,false,{lead:.005});}} bpm={p.bpm} busy={!!busy} stopPlayback={halt}/>
       <div className="bm-tempo">
         <button aria-label="Медленнее" disabled={blocked||p.bpm<=55} onClick={()=>setTempo(p.bpm-1)}>−</button>
         <label><input aria-label="Темп" type="number" min={55} max={200} key={p.bpm} defaultValue={p.bpm} disabled={blocked}
@@ -341,12 +371,12 @@ export default function Beatmaker({lock}) {
       <div className="bm-strip">
         <div className="bm-transport">
           <button className="bm-play" onClick={()=>playing?halt():play()}>
-            {playing?<Square fill="currentColor"/>:<Play fill="currentColor"/>}{playing?'Стоп':'Бит'}
+            {playing?<Square fill="currentColor"/>:<Play fill="currentColor"/>}{playing?'Стоп':take.id?'Пуск':'Бит'}
           </button>
           {take.id&&<><audio ref={original} src={url+'/audio'} preload="metadata"
             onTimeUpdate={e=>{if(!e.target.paused)source(e.target.currentTime);}}
             onPlay={()=>source(0)} onEnded={()=>source(null)}/>
-            <button onClick={review} aria-pressed={sourceTime!=null}>{sourceTime!=null?<Pause/>:<Headphones/>}Исходник</button></>}
+            <button onClick={review} aria-pressed={sourceTime!=null}>{sourceTime!=null?<Pause/>:<Headphones/>}Вся запись</button></>}
         </div>
         <Timeline {...{take,step,sourceTime,jump}} bar={current} disabled={blocked}/>
         <div className="bm-pages">
@@ -356,6 +386,7 @@ export default function Beatmaker({lock}) {
           <button aria-pressed={single} title="Зациклить один такт" aria-label="Зациклить один такт" onClick={toggleSingle}><Repeat1/></button>
         </div>
       </div>
+      {take.id&&<Mix value={mix} move={moveMix}/>}
       {!!p.layers?.length&&<Layers pattern={p} edit={editLayer} remove={removeLayer} url={url} disabled={blocked}/>}
       <div className="bm-ruler">
         <div className="bm-groove">

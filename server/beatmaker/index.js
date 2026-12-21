@@ -76,7 +76,8 @@ module.exports=({root,check,atomic,voiceType,header})=>{
       check(edit.sound==='voice'||(edit.sound==='notes'&&layer.notes.length));
       return {...layer,gain:edit.gain,shift:edit.shift,muted:edit.muted,sound:edit.sound};
     });
-    return {bpm:tempo(bpm),bars,origin,quantize,mute,notes:cleaned,layers,
+    return {bpm:tempo(bpm),sourceBpm:tempo(pattern.sourceBpm??old.sourceBpm??old.bpm),
+      bars,origin,quantize,mute,notes:cleaned,layers,
       samples:Object.fromEntries(lanes.map(l=>[l,samples[l]]))};
   }
   router.get('/',(req,res)=>{

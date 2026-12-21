@@ -230,3 +230,26 @@
 .bm-pitches span{position:absolute;min-width:2px;line-height:15px;text-indent:4px;overflow:hidden;white-space:nowrap;
  background:var(--lav);border-radius:3px;font-size:11px;color:#231e32;font-weight:600;border-right:1px solid #18191e}
 @media(max-width:660px){.bm-pitches{order:4}}
+.bm-mix{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--edge)}
+.bm-mix button{padding:0 6px;min-height:38px}
+.bm-mix .bm-center{background:#303139;min-height:32px;padding-inline:10px;gap:6px}
+.bm-center span{font-size:11px;color:var(--sub)}
+.bm-mix b{min-width:38px;font:500 12px var(--mono)}
+.bm-left b{color:var(--pop);text-align:right}
+.bm-right b,.bm-mix .bm-right[aria-pressed=true]{color:var(--lav);text-align:left}
+.bm-fader{position:relative;display:grid;align-items:center;height:44px}
+.bm-fader:before{content:"";position:absolute;inset:10px 11px;background:
+ linear-gradient(90deg,transparent calc(50% - 1px),#d2d4dc calc(50% - 1px),#d2d4dc calc(50% + 1px),transparent calc(50% + 1px)),
+ repeating-linear-gradient(90deg,#a5a6b27a 0 1px,transparent 1px 5%) center / 100% 13px no-repeat;pointer-events:none}
+.studio .bm-fader input[type=range]{appearance:none;width:100%;min-width:0;height:44px;position:relative;cursor:ew-resize;margin:0;background:linear-gradient(90deg,var(--pop),#bbbfc4,var(--lav)) center / 100% 4px no-repeat;touch-action:pan-y}
+.bm-fader input::-webkit-slider-thumb{appearance:none;width:22px;height:30px;border:2px solid #e7e7ee;border-radius:5px;background:linear-gradient(90deg,#42454d 41%,#fff 41% 59%,#42454d 59%);box-shadow:0 1px 4px #0008}
+.bm-fader input::-moz-range-thumb{width:18px;height:26px;border:2px solid #e7e7ee;border-radius:5px;background:linear-gradient(90deg,#42454d 41%,#fff 41% 59%,#42454d 59%);box-shadow:0 1px 4px #0008}
+@media(max-width:660px){
+ .bm-mix{grid-template-columns:1fr auto 1fr;gap:0;padding:4px 0}
+ .bm-mix .bm-left{grid-column:1;grid-row:1;justify-self:start}
+ .bm-mix .bm-right{grid-column:3;grid-row:1;justify-self:end}
+ .bm-mix .bm-center{grid-column:2;grid-row:1;padding:0 8px}
+ .bm-fader{grid-column:1/-1;grid-row:2}
+ .bm-mix button{padding:0;gap:4px;font-size:12px}
+ .bm-mix b{font-size:11px;min-width:0}
+}

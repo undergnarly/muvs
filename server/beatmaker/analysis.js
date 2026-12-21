@@ -116,7 +116,7 @@ function arrange(hits,bpm,origin=hits[0]?.time||0) {
     const raw=(time-origin)*bpm/15, step=Math.max(0,Math.round(raw));
     return {lane,step,velocity,offset:Math.round((raw-step)*1000)/1000,confidence};
   });
-  return {origin,bpm,notes,bars:1+Math.floor((notes.at(-1)?.step||0)/16)};
+  return {origin,bpm,sourceBpm:bpm,notes,bars:1+Math.floor((notes.at(-1)?.step||0)/16)};
 }
 function match(hits,bank) {
   const samples={};

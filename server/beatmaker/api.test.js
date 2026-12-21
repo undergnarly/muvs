@@ -69,10 +69,14 @@ test('private sample bank, upload and edit roundtrip protect original audio and 
   assert.deepEqual(Buffer.from(await audio.arrayBuffer()),wav);
   assert.equal((await put(id,{...take,pattern:{...pattern,samples:{}}})).status,400);
   assert.equal((await put(id,{...take,pattern:{...pattern,bpm:-1}})).status,400);
-  const changed={...take,pattern:{...pattern,mute:['hat'],notes:[]}};
+  const changed={...take,pattern:{...pattern,bpm:145,mute:['hat'],notes:[]}};
   assert.equal((await put(id,changed)).status,200);
   assert.equal((await put(id,take)).status,409);
   assert.deepEqual((await api('/takes/'+id).then(r=>r.json())).pattern.mute,['hat']);
+  const adjusted=await api('/takes/'+id).then(r=>r.json());
+  assert.equal(adjusted.pattern.sourceBpm,120);
+  assert.equal(adjusted.pattern.bpm,145);
+  assert.equal((await api('/takes/'+id+'/grid?bpm=130').then(r=>r.json())).sourceBpm,130);
   assert.equal((await api('/takes/'+id+'/grid?bpm=120').then(r=>r.json())).notes.length,8);
   assert.equal((await api('').then(r=>r.json())).projects[0].revision,2);
   const layerForm=new FormData();
