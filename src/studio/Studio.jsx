@@ -1,5 +1,5 @@
 import React, {useEffect,useRef,useState} from 'react';
-import {AudioLines, Bookmark, CalendarDays, ChevronRight, CirclePlus, Clapperboard, Download, Headphones, Layers, ListChecks, ListFilter, ListMusic, LockKeyhole, LogOut, MessageSquare, Music2, Pause, Play, Plus, RefreshCw, Search, X} from 'lucide-react';
+import {AudioLines, Bookmark, CalendarDays, ChevronRight, CirclePlus, Clapperboard, Download, Drum, Headphones, Layers, ListChecks, ListFilter, ListMusic, LockKeyhole, LogOut, MessageSquare, Music2, Pause, Play, Plus, RefreshCw, Search, X} from 'lucide-react';
 import {request,pad,clock,primary,openNotes,statuses} from './studio';
 import Deck from './Deck';
 import Night from './Night';
@@ -12,7 +12,8 @@ const Mastering=React.lazy(()=>import('./mastering/Mastering.jsx'));
 const Planner=React.lazy(()=>import('./planning/Planner.jsx'));
 const PadTake=React.lazy(()=>import('./PadTake.jsx'));
 const DJMixes=React.lazy(()=>import('./dj/DJMixes.jsx'));
-const pages=[['','Релизы',Headphones],['dj','DJ-миксы',ListMusic],['mastering','Мастеринг',AudioLines],['padtake','Pad Take',Layers],['content','Контент',Clapperboard],['calendar','Календарь',CalendarDays]];
+const Beatmaker=React.lazy(()=>import('./beatmaker/Beatmaker.jsx'));
+const pages=[['','Релизы',Headphones],['beatmaker','Beatmaker',Drum],['dj','DJ-миксы',ListMusic],['mastering','Мастеринг',AudioLines],['padtake','Pad Take',Layers],['content','Контент',Clapperboard],['calendar','Календарь',CalendarDays]];
 const section=location.pathname.replace(/\/$/,'').toLowerCase().split('/')[3]||'';
 const initial=new URLSearchParams(location.search);
 const planning=section==='content'||section==='calendar';
@@ -227,7 +228,7 @@ export default function Studio() {
         </header>
         <span className="s-announcement" role="status">{unread.length?'Непрочитанных версий · '+unread.length:''}</span>
         {fresh&&<button className="s-refresh" onClick={reload}><RefreshCw/> Есть изменения на другом устройстве. Обновить</button>}
-        <section className="s-cycles" aria-label="Выбор релиза" ref={cycles}>
+        {section!=='beatmaker'&&<section className="s-cycles" aria-label="Выбор релиза" ref={cycles}>
             {section&&<button className="s-create s-all" disabled={switchLocked} aria-pressed={scope==='all'} onClick={()=>changeCollection('all')}><Layers/>Все релизы</button>}
             {db.collections.map(c=>{
                 const songs=db.tracks.filter(t=>t.collection===c.id),active=collection?.id===c.id;
@@ -236,9 +237,10 @@ export default function Studio() {
                     <strong>{c.name}</strong><span>{dateLabel(c.start)} — {dateLabel(c.end)} {c.end.slice(0,4)}<b/> {songs.length} тр.</span></button>;
             })}
             <button className="s-create" disabled={switchLocked} onClick={()=>setCreate('section')}><CirclePlus/>Раздел</button>
-        </section>
+        </section>}
         {section?<React.Suspense fallback={<p className="s-empty">Загружаю раздел…</p>}>
-            {section==='dj'?<DJMixes key={scope} db={db} collection={collection} lock={lock}/>:
+            {section==='beatmaker'?<Beatmaker lock={lock}/>:
+                section==='dj'?<DJMixes key={scope} db={db} collection={collection} lock={lock}/>:
                 section==='padtake'?<PadTake key={scope} db={db} collection={collection} lock={lock}/>:
                 section==='mastering'?<Mastering key={scope} db={db} collection={collection} lock={lock}/>:
                 <Planner key={scope} db={db} collection={collection} section={section} lock={lock}/>}

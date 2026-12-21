@@ -1,0 +1,75 @@
+export const lanes = [
+  ['kick','Kick',36,'#ff937b'],
+  ['snare','Snare',38,'#c1afff'],
+  ['hat','Hi-hat',42,'#7cdadd'],
+  ['open','Open hat',46,'#8db9ff'],
+  ['clap','Clap',39,'#f2a7cf'],
+  ['rim','Rim',37,'#f6c770'],
+  ['perc','Perc',75,'#b1de83'],
+];
+
+export function demo(bank) {
+  const samples=Object.fromEntries(lanes.map(([lane])=>[lane,bank.find(s=>s.lane===lane)?.id]));
+  const notes=[];
+  const add=(lane,steps,velocity)=>steps.forEach((step,i)=>notes.push({
+    lane,step,offset:step%2 ? .17 : 0,velocity:velocity-(i%2?12:0),
+  }));
+  add('kick',[0,7,10,16,22,26],115);
+  add('snare',[4,12,20,28],108);
+  add('hat',[2,5,6,9,11,13,15,18,19,21,22,25,29,31],89);
+  add('open',[8,14,24,30],78);
+  add('clap',[12,28],71);
+  add('rim',[3,23,27],75);
+  add('perc',[1,17,25],63);
+  return {name:'Garage · Демо',pattern:{notes,samples,bpm:132,quantize:15,bars:2,mute:[],origin:0}};
+}
+
+export const position = (note,p) => Math.max(0,note.step+note.offset*(1-p.quantize/100));
+export const activeNotes = p => p.notes.filter(n=>!p.mute.includes(n.lane));
+
+function variable(value){
+  const bytes=[value&127];
+  while((value>>=7)>0)bytes.unshift((value&127)|128);
+  return bytes;
+}
+function chunk(name,data){
+  const n=data.length;
+  return [...Array.from(name,c=>c.charCodeAt(0)),n>>>24,n>>>16&255,n>>>8&255,n&255,...data];
+}
+// Standard MIDI file type 1. 480 PPQN, percussion on channel 10, identical loop ends.
+export function midi(pattern){
+  const tracks=[];
+  const length=pattern.bars*16*120;
+  const period=Math.round(60000000/pattern.bpm);
+  tracks.push(chunk('MTrk',[0,255,81,3,period>>16,period>>8&255,period&255,
+    0,255,88,4,4,2,24,8,...variable(length),255,47,0]));
+  const audible=activeNotes(pattern);
+  for(const [lane,label,key] of lanes){
+    const notes=audible.filter(n=>n.lane===lane);
+    if(!notes.length)continue;
+    const name=Array.from(label,c=>c.charCodeAt(0));
+    const data=[0,255,3,name.length,...name];
+    const starts=new Map();
+    for(const n of notes){
+      const tick=Math.round(120*position(n,pattern));
+      starts.set(tick,Math.max(starts.get(tick)||0,n.velocity));
+    }
+    const hits=[...starts].sort(([a],[b])=>a-b);
+    let cursor=0;
+    hits.forEach(([tick,v],i)=>{
+      const end=Math.min(tick+48,hits[i+1]?.[0]??length);
+      data.push(...variable(tick-cursor),153,key,v,...variable(end-tick),137,key,0);
+      cursor=end;
+    });
+    tracks.push(chunk('MTrk',[...data,...variable(length-cursor),255,47,0]));
+  }
+  return new Uint8Array([...chunk('MThd',[0,1,0,tracks.length,1,224]),...tracks.flat()]);
+}
+
+export function download(name,blob){
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(blob);
+  link.download=name;
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+}

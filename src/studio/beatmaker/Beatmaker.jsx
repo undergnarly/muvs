@@ -1,0 +1,309 @@
+import {useEffect,useRef,useState} from 'react';
+import {ChevronLeft,ChevronRight,Download,FileAudio,Headphones,Pause,Play,Repeat1,Save,Square,Undo2,Volume2,VolumeX} from 'lucide-react';
+import {request,clock} from '../studio';
+import {Instrument} from './audio';
+import {lanes,demo,download,midi} from './pattern';
+import Recorder from './Recorder';
+import './beatmaker.css';
+
+const api='/beatmaker';
+const span=n=>Array.from({length:n},(_,i)=>i);
+const two=n=>String(n).padStart(2,'0');
+const defaults=()=>({bank:[],projects:[]});
+
+function Timeline({take,bar,step,jump,sourceTime,disabled}){
+  const {peaks,pattern:p}=take;
+  const total=p.bars*16;
+  const cursor=sourceTime!=null?(sourceTime-p.origin)*p.bpm/15:step;
+  const size=320;
+  const scale=peaks?Math.max(1,...peaks):1;
+  const path=span(size).map(i=>{
+    const slice=(p.origin+i*total/size*15/p.bpm)*100;
+    const end=slice+total/size*1500/p.bpm;
+    const v=peaks?Math.max(0,...peaks.slice(Math.floor(slice),Math.ceil(end)))/scale:
+      Math.max(0,...p.notes.filter(n=>!p.mute.includes(n.lane)).map(n=>
+        Math.max(0,1-Math.abs(i/size*total-n.step)*1.8)*n.velocity/128));
+    const h=1+Math.sqrt(v)*23;
+    return 'M'+(i*3+1)+' '+(25-h)+'v'+(h*2);
+  }).join('');
+  return <div className="bm-timeline">
+    <svg viewBox="0 0 960 50" preserveAspectRatio="none" aria-hidden="true"><path d={path} stroke="currentColor" strokeWidth="1.9"/></svg>
+    <div className="bm-bars">{span(p.bars).map(i=><button key={i} aria-pressed={bar===i} disabled={disabled} onClick={()=>jump(i)} aria-label={'Перейти к такту '+(i+1)}/>)}</div>
+    {cursor!=null&&cursor>=0&&cursor<total&&<i style={{left:cursor/total*100+'%'}}/>}
+  </div>;
+}
+
+function Row({item,p,bank,step,start,half,change,swap,audition}){
+  const [lane,label,,color]=item;
+  const choices=bank.filter(s=>s.lane===lane);
+  const sample=p.samples[lane], muted=p.mute.includes(lane);
+  function cycle(shift){
+    const index=choices.findIndex(s=>s.id===sample);
+    swap(lane,choices[(index+shift+choices.length)%choices.length].id);
+  }
+  function toggle(n){
+    const rest=p.notes.filter(h=>h.lane!==lane||h.step!==n);
+    if(rest.length===p.notes.length){
+      rest.push({lane,step:n,offset:0,velocity:100});
+      if(!muted)audition(sample);
+    }
+    change({...p,notes:rest});
+  }
+  return <div className={'bm-row'+(muted?' muted':'')} style={{'--voice':color}}>
+    <div className="bm-lane">
+      <button className="bm-audition" onClick={()=>audition(sample)} aria-label={'Послушать '+label}>
+        <i/>{label}
+      </button>
+      <div className="bm-bank">
+        <button onClick={()=>cycle(-1)} aria-label={'Предыдущий сэмпл '+label}><ChevronLeft/></button>
+        <select aria-label={'Сэмпл '+label} value={sample} onChange={e=>swap(lane,e.target.value)}>
+          {choices.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
+        </select>
+        <button onClick={()=>cycle(1)} aria-label={'Следующий сэмпл '+label}><ChevronRight/></button>
+      </div>
+      <button className="bm-muted" aria-label={'Заглушить '+label} aria-pressed={muted} onClick={()=>change({...p,mute:muted?p.mute.filter(l=>l!==lane):[...p.mute,lane]})}>
+        {muted?<VolumeX/>:<Volume2/>}
+      </button>
+    </div>
+    <div className={'bm-steps half-'+half}>
+      {span(16).map(i=>{
+        const n=start+i;
+        const hit=p.notes.find(h=>h.lane===lane&&h.step===n);
+        const uncertain=hit?.confidence!=null&&hit.confidence<60;
+        return <button key={i} aria-pressed={!!hit} aria-label={label+' · шаг '+(i+1)}
+          title={uncertain?'Неточное распознавание':label+' · '+(i+1)} onClick={()=>toggle(n)}
+          className={(step===n?'here ':'')+(uncertain?'check':'')}
+          style={{'--loud':hit?.velocity/127||0}}/>;
+      })}
+    </div>
+  </div>;
+}
+
+export default function Beatmaker({lock}) {
+  const [instrument]=useState(()=>new Instrument());
+  const [library,setLibrary]=useState(defaults),[take,setTake]=useState(null);
+  const [busy,setBusy]=useState('Загружаю звуки…'),[error,fail]=useState('');
+  const [retry,setRetry]=useState(null),[recording,setRecording]=useState('');
+  const [past,history]=useState([]),[dirty,mark]=useState(false);
+  const [step,setStep]=useState(null),[bar,setBar]=useState(0),[half,setHalf]=useState(0);
+  const [single,setSingle]=useState(false),[sourceTime,source]=useState(null);
+  const original=useRef(null),live=useRef(null),ticket=useRef(0),swaps=useRef({});
+  const {bank,projects}=library;
+  const playing=step!=null;
+  const blocked=!!recording||!!busy;
+  const p=take?.pattern;
+  const current=playing?Math.floor(step/16):bar;
+  const side=playing?Math.floor(step%16/8):half;
+  const warn=(dirty&&!!take?.id)||!!recording||!!retry;
+  useEffect(()=>{
+    lock(blocked);
+    return ()=>lock(false);
+  },[lock,blocked]);
+  useEffect(()=>{
+    if(!warn)return;
+    function before(e){e.preventDefault();e.returnValue=true;}
+    window.addEventListener('beforeunload',before);
+    return ()=>window.removeEventListener('beforeunload',before);
+  },[warn]);
+
+  function halt(){
+    ticket.current++;
+    instrument.stop();
+    original.current?.pause();
+    source(null);setStep(null);
+  }
+  function open(data){
+    halt();
+    swaps.current={};
+    setTake(data);live.current=data.pattern;
+    setBar(0);setHalf(0);mark(false);history([]);setRetry(null);fail('');
+  }
+  async function load(){
+    const token=++ticket.current;
+    try{
+      const db=await request(api);
+      if(!db.bank.length)throw Error('Банк ударных ещё не подключён.');
+      const data=db.projects.length?await request(api+'/takes/'+db.projects[0].id):demo(db.bank);
+      if(token===ticket.current){setLibrary(db);setBusy('');open(data);}
+    }catch(e){if(ticket.current===token){fail(e.message);setBusy('');}}
+  }
+  useEffect(()=>{
+    load();
+    const guard=ticket;
+    return ()=>{guard.current++;instrument.close();};
+    // Only load the most recent sketch on entry.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[instrument]);
+
+  function begin(){
+    if(((dirty&&take.id)||retry)&&!window.confirm('Оставить текущий черновик без сохранения?'))return false;
+    halt();fail('');return true;
+  }
+  async function run(label,fn){
+    setBusy(label);fail('');
+    try{await fn();}catch(e){fail(e.message);}
+    finally{setBusy('');}
+  }
+  function confirmSaved(data){
+    setLibrary(db=>({...db,projects:[{id:data.id,name:data.name,bpm:data.pattern.bpm,
+      updated:data.updated},...db.projects.filter(t=>t.id!==data.id)]}));
+    open(data);
+  }
+  async function processFile(file,click){
+    if(file.size>24*1024*1024)return fail('Файл больше 24 МБ. Выбери отрывок до минуты.');
+    const name=file.name?.replace(/\.[^.]+$/,'').trim().slice(0,80)||'Бит '+new Date().toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+    const body=new FormData();
+    body.append('name',name);body.append('bpm',click?p.bpm:0);
+    body.append('click',click?'1':'0');body.append('audio',file,'take');
+    setRetry({file,click});
+    await run('Разбираю удары и подбираю сэмплы…',async()=>{
+      confirmSaved(await request(api+'/takes','POST',body));
+    });
+  }
+  function change(next,remember=true){
+    const previous=live.current;
+    if(remember)history(prev=>[...prev.slice(-31),previous]);
+    live.current=next;
+    setTake(t=>({...t,pattern:next}));mark(true);
+  }
+  async function audition(id){
+    try{
+      await instrument.ready();
+      await instrument.sample(id);
+      instrument.play(id);
+    }catch(e){fail(e.message);}
+  }
+  async function swap(lane,id){
+    swaps.current[lane]=id;
+    try{
+      await instrument.ready();
+      await instrument.sample(id);
+      if(swaps.current[lane]!==id)return;
+      const next=live.current;
+      change({...next,samples:{...next.samples,[lane]:id}});
+      if(!playing)instrument.play(id);
+    }catch(e){fail(e.message);}
+  }
+  function play(first=bar,solo=single){
+    halt();
+    const token=ticket.current;
+    run('Готовлю звук…',async()=>{
+      await instrument.prepare(live.current);
+      if(ticket.current===token)instrument.start(()=>live.current,setStep,first,solo);
+    });
+  }
+  function jump(n){
+    setBar(n);setHalf(0);
+    if(playing)play(n);
+    if(sourceTime!=null)original.current.currentTime=Math.min(take.duration,p.origin+n*240/p.bpm);
+  }
+  function setTempo(bpm){
+    if(!Number.isInteger(bpm)||bpm<55||bpm>200||bpm===p.bpm)return;
+    halt();
+    change({...p,bpm});
+  }
+  function review(){
+    const active=sourceTime!=null;
+    halt();
+    if(active)return;
+    original.current.currentTime=0;
+    original.current.play().catch(()=>fail('Не удалось включить исходник.'));
+  }
+  function select(id){
+    if(!begin())return;
+    run('Открываю…',async()=>open(id?await request(api+'/takes/'+id):demo(bank)));
+  }
+  function save(){
+    halt();
+    run('Сохраняю…',async()=>confirmSaved(await request(api+'/takes/'+take.id,'PUT',{
+      name:take.name,pattern:p,revision:take.revision
+    })));
+  }
+  function grid(){
+    if(!window.confirm('Расставить удары из исходника заново при '+p.bpm+' BPM? Правки сетки можно отменить.'))return;
+    halt();
+    run('Пересчитываю сетку…',async()=>{
+      const grid=await request(api+'/takes/'+take.id+'/grid?bpm='+p.bpm);
+      change({...p,...grid});setBar(0);setHalf(0);
+    });
+  }
+  if(!take)return <main className="bm bm-wait">{busy||<><p role="alert">{error}</p><button onClick={load}>Повторить</button></>}</main>;
+  const url='/api/studio/beatmaker/takes/'+take.id;
+  const toggleSingle=()=>{setSingle(!single);setBar(current);if(playing)play(current,!single);};
+  return <main className="bm">
+    <header className="bm-head">
+      <h1>Beatmaker</h1>
+      <select aria-label="Мои биты" value={take.id||''} onChange={e=>select(e.target.value)} disabled={blocked}>
+        <option value="">Garage · Демо</option>
+        {projects.map(s=><option value={s.id} key={s.id}>{s.name} · {s.bpm} BPM</option>)}
+      </select>
+      <div className="bm-files">
+        <button disabled={blocked} onClick={()=>download(take.name+'.mid',new Blob([midi(p)],{type:'audio/midi'}))}><Download/>MIDI</button>
+        <button disabled={blocked} onClick={()=>run('Собираю WAV…',async()=>download(take.name+'.wav',await instrument.render(p)))}><FileAudio/>WAV</button>
+      </div>
+    </header>
+    <section className="bm-source" aria-label="Новая запись">
+      <Recorder {...{instrument,begin,recording,setRecording,processFile,fail}} bpm={p.bpm} busy={!!busy} stopPlayback={halt}/>
+      <div className="bm-tempo">
+        <button aria-label="Медленнее" disabled={blocked||p.bpm<=55} onClick={()=>setTempo(p.bpm-1)}>−</button>
+        <label><input aria-label="Темп" type="number" min={55} max={200} key={p.bpm} defaultValue={p.bpm} disabled={blocked}
+          onKeyDown={e=>{if(e.key==='Enter')e.target.blur();}} onBlur={e=>{
+            const value=Number(e.target.value);
+            if(value>=55&&value<=200)setTempo(Math.round(value));
+            else e.target.value=p.bpm;
+          }}/>BPM</label>
+        <button aria-label="Быстрее" disabled={blocked||p.bpm>=200} onClick={()=>setTempo(p.bpm+1)}>+</button>
+      </div>
+      <div className="bm-limit">До 1 минуты · 24 МБ<br/>M4A, MP3, WAV, OGG, WebM</div>
+    </section>
+    {busy&&<div className="bm-message" role="status">{busy}</div>}
+    {error&&<div className="bm-message failure" role="alert">{error}
+      {retry&&<><button onClick={()=>processFile(retry.file,retry.click)}>Повторить</button>
+        <button onClick={()=>download(retry.file.name||('Запись.'+(retry.file.type.includes('mp4')?'m4a':'webm')),retry.file)}>Скачать запись</button>
+        <button onClick={()=>{setRetry(null);fail('');}}>Закрыть</button></>}
+    </div>}
+    <fieldset disabled={blocked} className="bm-machine">
+      <div className="bm-strip">
+        <div className="bm-transport">
+          <button className="bm-play" onClick={()=>playing?halt():play()}>
+            {playing?<Square fill="currentColor"/>:<Play fill="currentColor"/>}{playing?'Стоп':'Бит'}
+          </button>
+          {take.id&&<><audio ref={original} src={url+'/audio'} preload="metadata"
+            onTimeUpdate={e=>{if(!e.target.paused)source(e.target.currentTime);}}
+            onPlay={()=>source(0)} onEnded={()=>source(null)}/>
+            <button onClick={review} aria-pressed={sourceTime!=null}>{sourceTime!=null?<Pause/>:<Headphones/>}Исходник</button></>}
+        </div>
+        <Timeline {...{take,step,sourceTime,jump}} bar={current} disabled={blocked}/>
+        <div className="bm-pages">
+          <button aria-label="Предыдущий такт" onClick={()=>jump((current+p.bars-1)%p.bars)}><ChevronLeft/></button>
+          <span>Такт {two(current+1)} <small>/ {two(p.bars)}</small></span>
+          <button aria-label="Следующий такт" onClick={()=>jump((current+1)%p.bars)}><ChevronRight/></button>
+          <button aria-pressed={single} title="Зациклить один такт" aria-label="Зациклить один такт" onClick={toggleSingle}><Repeat1/></button>
+        </div>
+      </div>
+      <div className="bm-ruler">
+        <div className="bm-groove">
+          <label>Сетка <input aria-label="Привязка к сетке" type="range" min={0} max={100} value={p.quantize}
+            onChange={e=>change({...p,quantize:+e.target.value},false)}/><b>{p.quantize}%</b></label>
+          <div>{[0,1].map(n=><button key={n} disabled={playing} onClick={()=>setHalf(n)} aria-pressed={side===n}>{n?'9–16':'1–8'}</button>)}</div>
+        </div>
+        <div className={'bm-steps half-'+side}>{span(16).map(i=><span key={i} className={step%16===i&&playing?'here':''}>{i%4===0?i/4+1:'·'}</span>)}</div>
+      </div>
+      {lanes.map(item=><Row key={item[0]} start={current*16} half={side} {...{p,bank,step,item,change,swap,audition}}/>)}
+      <div className="bm-bottom">
+        <button disabled={!past.length} onClick={()=>{
+          halt();change(past.at(-1),false);history(past.slice(0,-1));setBar(0);setHalf(0);
+        }}><Undo2/>Отменить</button>
+        <p>{p.notes.length} ударов{take.id?' · '+clock(take.duration):' · Демо'}
+          {p.notes.some(n=>n.confidence<60)&&<span> · Точка на шаге — проверь звук</span>}</p>
+        {take.id?<button onClick={grid}>Пересчитать по BPM</button>:<button onClick={()=>open(demo(bank))}>Сбросить демо</button>}
+      </div>
+    </fieldset>
+    {take.id&&<div className="bm-project">
+      <input aria-label="Название бита" disabled={blocked} value={take.name} maxLength={80} onChange={e=>{setTake({...take,name:e.target.value});mark(true);}}/>
+      <button disabled={blocked||!dirty||!take.name.trim()} className="s-lime" onClick={save}><Save/>{dirty?'Сохранить':'Сохранено'}</button>
+      <a href={url+'/original'} download><Download/>Исходник</a>
+    </div>}
+    <p className="bm-guide">Нажми на клетку, чтобы добавить или убрать удар. Стрелки у названия сэмпла меняют звук на ходу. Сетка на 0% сохраняет твой ритм.</p>
+  </main>;
+}

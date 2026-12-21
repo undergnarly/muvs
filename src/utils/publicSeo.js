@@ -17,7 +17,7 @@ const RESERVED = new Set(['music', 'mixes', 'code', 'about', 'radio', 'news', 'c
 const LEGACY = Object.freeze({ 'home-old': '/', 'music-old': '/music', 'mixes-old': '/mixes', 'code-old': '/code',
     'about-old': '/about', 'news-old': '/news', 'cv-old': '/cv', 'lecture-old': '/lecture', 'lecture-text-old': '/lecture-text' });
 const PRIVATE_PATHS = new Set(['/dubplates', '/login', '/projects', '/projects/meditation', '/admin',
-    '/admin/studio', '/admin/studio/mastering', '/admin/studio/content', '/admin/studio/calendar', '/admin/studio/padtake', '/admin/studio/dj',
+    '/admin/studio', '/admin/studio/mastering', '/admin/studio/content', '/admin/studio/calendar', '/admin/studio/padtake', '/admin/studio/dj', '/admin/studio/beatmaker',
     '/admin/news', '/admin/music', '/admin/dubplates', '/admin/mixes', '/admin/projects', '/admin/about', '/admin/messages', '/admin/settings']);
 
 const string = value => typeof value === 'string' || typeof value === 'number' ? String(value) : '';
