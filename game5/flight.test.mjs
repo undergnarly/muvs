@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { routeClock } from './music.js';
 import { advance, beat, cellAt, obstaclesFor, distanceAt, shore, envelope, gatesFor, move, newRun, position, section } from './flight.js';
 
 const { tracks } = JSON.parse(fs.readFileSync(new URL('../public/game3/course.json', import.meta.url)));
@@ -143,4 +144,65 @@ test('the player has to line up the narrow slot to earn the extra points', () =>
     assert.equal(miss.crashes, 1);
     assert.equal(miss.score, 250);
     assert.equal(miss.hits, 0);
+});
+
+test('lane obstacles stand on quarter notes, with two cave slots and clear exits', () => {
+    for (let seed = 0; seed < 100; seed++) {
+        for (const difficulty of [0,1,2]) {
+            const gates = gatesFor(tracks, difficulty, seed);
+            assert.equal(gates.filter(g => g.kind === 'slot').length, 2);
+            const hazards = obstaclesFor(gates, difficulty, seed);
+            for (const h of hazards) {
+                assert.ok(Math.abs(h.time / beat - Math.round(h.time / beat)) < 1e-6);
+                assert.ok(!h.cells.includes(gates.find(g => g.time > h.time).cell));
+                if (h.kind === 'trees') {
+                    assert.ok([2,3].includes(h.columns.length));
+                    assert.ok(h.columns.every(c => c.y <= 0));
+                }
+            }
+            assert.ok(hazards.some(h => h.kind === 'trees'));
+            assert.ok(hazards.some(h => h.kind === 'boulder'));
+        }
+    }
+});
+
+test('boost doubles only positive scores at the exact gate crossings, including late frames', () => {
+    const run = newRun();
+    const gates = [1, 2, 3].map(time => ({ x: 0, y: 0, time }));
+    gates[1].kind = 'slot';
+    gates[2].kind = 'ice';
+    gates[2].x = 1;
+    advance(run, gates, 4, [], time => time > 1);
+    assert.equal(run.score, 100 + 600 - 200);
+});
+
+test('route speed doubles on the original music clock and switches drops on time', () => {
+    for (const held of [false, true]) {
+        const clock = routeClock(4, 10);
+        const starts = [];
+        const span = section / (held ? 2 : 1);
+        clock.plan(300, held, (i, when) => starts.push(when));
+        assert.equal(starts.length, 4);
+        starts.forEach((time, i) => assert.ok(Math.abs(time - 10 - i * span) < .00001));
+        const mid = clock.read(10 + span + 5);
+        assert.equal(mid.index, 1);
+        assert.ok(Math.abs(mid.music - section - 5) < 1e-6);
+        assert.ok(Math.abs(mid.time - section - (held ? 10 : 5)) < 1e-6);
+        assert.equal(clock.boostedAt(8 * beat), held);
+        assert.ok(clock.read(10 + span * 4 + .01).ended);
+    }
+});
+
+test('odd boost intervals and delayed audio never skip a chapter', () => {
+    const clock = routeClock(2, 0);
+    clock.plan(0, false, () => true);
+    clock.plan(64 * beat + .1, true, i => !i);
+    assert.ok(!clock.boostedAt(beat) && clock.boostedAt(2 * beat));
+    assert.ok(!clock.boostedAt(128 * beat));
+    clock.plan(100, true, () => false);
+    assert.ok(clock.read(100).waiting);
+    clock.restartAt(101);
+    clock.plan(101, false, () => true);
+    assert.equal(clock.read(101).time, section);
+    assert.equal(clock.read(101).index, 1);
 });

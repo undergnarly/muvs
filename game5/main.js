@@ -1,15 +1,15 @@
-import { eventNames } from './passes.js';
+import { createTransport } from './music.js';
 import { createView } from './view.js';
 import { skies } from './terrain.js';
-import { advance, newRun, move, gatesFor, obstaclesFor, clamp, section, beat, landingTime, smooth } from './flight.js';
+import { advance, prepareProfile, newRun, move, gatesFor, obstaclesFor, clamp, section, beat, landingTime, smooth } from './flight.js';
 
 const $ = id => document.getElementById(id);
 const ru = navigator.language.startsWith('ru');
 const say = (en, russian) => ru ? russian : en;
 document.documentElement.lang = ru ? 'ru' : 'en';
-const pads = [], progress = [...$('progress').children];
+const progress = [...$('progress').children];
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const tip = say('Swipe to steer. Fly through the rings.', 'Меняй курс свайпом. Пролетай сквозь кольца.');
+const tip = say('Swipe to steer · Hold for 2× speed and points', 'Свайп для поворота · Удерживай для ×2');
 const begin = say('Start flight', 'Начать полёт');
 const retry = say('Try again', 'Попробовать снова');
 const loading = say('Loading audio…', 'Загружаю звук…');
@@ -26,9 +26,9 @@ $('reset').textContent = say('Back to start', 'К началу');
 $('pause').ariaLabel = say('Pause', 'Пауза');
 $('prev').ariaLabel = say('Previous track', 'Предыдущий трек');
 $('next').ariaLabel = say('Next track', 'Следующий трек');
-$('pad').ariaLabel = say('Flight position', 'Позиция в полёте');
 
-let all, tracks, gates, draw, audio, createTransport, output;
+
+let all, tracks, gates, draw, audio, output;
 let run = newRun(), mode = 'boot', first = 0, chapter = 0, elapsed = 0;
 let muted = false, resumeAfter = false, active, lastFrame, frame, lastChapter = -1;
 let queued = -1, difficulty = 1, dangers = [];
@@ -42,10 +42,7 @@ modes.forEach((button, index) => {
         modes.forEach((el, i) => { el.ariaPressed = String(i === index); });
     };
 });
-const padLabels = ru
-    ? ['Вверх влево', 'Вверх', 'Вверх вправо', 'Влево', 'Центр', 'Вправо', 'Вниз влево', 'Вниз', 'Вниз вправо']
-    : ['Upper left', 'Up', 'Upper right', 'Left', 'Centre', 'Right', 'Lower left', 'Down', 'Lower right'];
-
+let shift = false;
 function setMode(value) {
     mode = value;
     $('app').dataset.mode = value;
@@ -58,6 +55,7 @@ function setMode(value) {
     action.disabled = value === 'busy' || value === 'boot';
     $('prev').disabled = $('next').disabled = value !== 'ready';
     active = null;
+    shift = false;
     updateFrame();
 }
 function menu(value, label, message, title = idleTitle) {
@@ -195,42 +193,36 @@ function hud() {
         lastChapter = chapter;
     }
     progress.forEach((el, i) => el.style.setProperty('--pct', clamp(run.time / section - i, 0, 1) * 100 + '%'));
-    const next = gates[run.next];
-    const target = next?.cell;
-    const hazard = dangers[run.obstacle];
-    const warn = hazard && hazard.time < next?.time && hazard.time - run.time < 2.9;
     const now = run.time + first * section;
     const landing = now >= landingTime;
     $('app').classList.toggle('landing', landing);
     const since = run.time - chapter * section;
     $('horizon').style.opacity = (.78 - .34 * smooth(1, 6, since)) * (1 - smooth(landingTime - beat, landingTime + beat, now));
     if (!reduced) $('horizon').style.setProperty('--float', -run.x * 2.1 + 'vw');
-    pads.forEach((pad, i) => {
-        pad.classList.toggle('wanted', i === target);
-        pad.classList.toggle('blocked', Boolean(warn && hazard.cells.includes(i)));
-        pad.disabled = landing;
-        if (pad.ariaPressed !== String(i === run.target)) pad.ariaPressed = String(i === run.target);
-    });
+    $('boost').hidden = !run.boost;
     $('score').textContent = run.score;
     $('chain').textContent = run.streak > 1 ? run.streak + say(' in a row', ' подряд') : '';
     const v = run.verdict;
     $('app').classList.toggle('collision', Boolean(v?.crash && run.time - v.time < .33));
     $('verdict').textContent = v && run.time - v.time < .62
         ? (v.hit ? '+' + v.value : v.crash ? (v.value || say('Hit', 'Удар')) : say('Miss', 'Мимо')) : '';
-    const threat = warn && hazard.cells.includes(run.target);
-    const cue = next?.kind && next.time - run.time < 3.25 ? eventNames[next.kind][ru ? 1 : 0] : '';
-    $('pad').classList.toggle('special', Boolean(cue));
-    $('hint').textContent = threat ? (hazard.kind === 'rock' ? say('Dodge the rock', 'Облети скалу') : say('Dodge the birds', 'Облети птиц'))
-        : cue || (run.time < 6 ? say('Swipe or tap the marked dot', 'Свайп или тап по точке в кольце') : '');
+}
+
+function tick() {
+    const held = shift || (active && performance.now() - active.since > 140);
+    const state = audio.position(held);
+    chapter = state.index;
+    run.music = state.music;
+    run.boost = state.boost;
+    advance(run, gates, state.time, dangers, audio.boostedAt);
+    return state;
 }
 
 function render(now) {
     frame = 0;
     const flying = mode === 'fly';
     if (flying) {
-        const state = audio.position();
-        chapter = state.index;
-        advance(run, gates, state.time, dangers);
+        const state = tick();
         hud();
         if (state.ended) { finish(); return; }
         if (state.waiting) { void waitForAudio(); return; }
@@ -249,44 +241,48 @@ function steer(cell) {
     // Settle old input before changing target so a last-millisecond tap
     // doesn't get applied to the entire preceding frame.
     if (run.time + first * section >= landingTime) return;
-    advance(run, gates, audio.position().time, dangers);
+    tick();
     run.target = cell;
     hud();
 }
-for (const [cell, label] of padLabels.entries()) {
-    const button = document.createElement('button');
-    button.ariaLabel = label;
-    button.dataset.cell = cell;
-    button.onclick = () => steer(cell);
-    $('pad').append(button);
-    pads.push(button);
-}
 $('app').addEventListener('pointerdown', e => {
     if (mode !== 'fly' || !e.isPrimary || e.button !== 0 || e.target.closest('header')) return;
-    const pad = e.target.closest('#pad');
-    active = { id: e.pointerId, x: e.clientX, y: e.clientY, origin: run.target, pad };
-    if (pad && e.target.dataset.cell != null) steer(Number(e.target.dataset.cell));
+    active = { id: e.pointerId, x: e.clientX, y: e.clientY, since: performance.now(), moved: false };
     $('app').setPointerCapture(e.pointerId);
 });
 $('app').addEventListener('pointermove', e => {
     if (!active || active.id !== e.pointerId) return;
-    if (active.pad) {
-        const rect = active.pad.getBoundingClientRect();
-        const column = clamp(Math.floor((e.clientX - rect.left) / rect.width * 3), 0, 2);
-        const row = clamp(Math.floor((e.clientY - rect.top) / rect.height * 3), 0, 2);
-        return steer(column + row * 3);
+    const dx = e.clientX - active.x, dy = active.y - e.clientY;
+    const distance = Math.max(Math.abs(dx), Math.abs(dy));
+    // A flick is one move. Once held, keep re-anchoring the thumb to
+    // allow repeated and diagonal swipes without releasing the throttle.
+    const hold = performance.now() - active.since > 140;
+    if (active.moved && !hold) {
+        active.x = e.clientX;
+        active.y = e.clientY;
+        return;
     }
-    const distance = Math.max(Math.abs(e.clientX - active.x), Math.abs(e.clientY - active.y));
-    const offset = d => Math.abs(d) < Math.max(19, distance * .45) ? 0 : Math.sign(d);
-    const cell = move(active.origin, offset(e.clientX - active.x), offset(active.y - e.clientY));
-    if (cell !== run.target) steer(cell);
+    if (distance < (active.moved ? 40 : 21)) return;
+    const axis = d => Math.abs(d) < distance * .44 ? 0 : Math.sign(d);
+    steer(move(run.target, axis(dx), axis(dy)));
+    active.moved = true;
+    active.x = e.clientX;
+    active.y = e.clientY;
 });
-$('app').addEventListener('lostpointercapture', () => { active = null; });
+for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    $('app').addEventListener(event, e => {
+        if (active?.id === e.pointerId) active = null;
+    });
+}
+window.addEventListener('blur', () => { active = null; shift = false; });
+document.addEventListener('keyup', e => { if (e.key === 'Shift') shift = false; });
 const keys = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
     w: [0, 1], s: [0, -1], a: [-1, 0], d: [1, 0] };
 document.addEventListener('keydown', e => {
     if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
-    if (mode === 'fly' && keys[e.key]) steer(move(run.target, ...keys[e.key]));
+    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (mode === 'fly' && key === 'Shift') shift = true;
+    else if (mode === 'fly' && keys[key]) steer(move(run.target, ...keys[key]));
     else if (mode === 'fly' && /^[1-9]$/.test(e.key)) steer(Number(e.key) - 1);
     else if (e.key === 'Escape' && mode === 'fly') pause();
     else if (e.code === 'Space' && !e.target.closest('button,a')) mode === 'fly' ? pause() : action.click();
@@ -306,15 +302,11 @@ $('sky').addEventListener('webglcontextrestored', updateFrame);
 
 async function boot() {
     try {
-        const url = new URL('/game3/audio.js?v=2', location.origin).href;
-        const [player, response] = await Promise.all([
-            import(/* @vite-ignore */ url), fetch('/game3/course.json?v=1'),
-        ]);
-        if (!player.supportsAudio || !response.ok) throw new Error('Audio unavailable');
-        createTransport = player.createTransport;
-        const course = await response.json();
+        const response = await fetch('/game3/course.json?v=1');
+        if (!(window.AudioContext || window.webkitAudioContext) || !response.ok) throw new Error('Audio unavailable');
+        all = (await response.json()).tracks;
+        prepareProfile(all);
         draw = createView($('sky'), reduced);
-        all = course.tracks;
         choose(0);
     } catch (error) {
         console.error(error);

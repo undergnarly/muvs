@@ -44,17 +44,15 @@
             </div>
             <div id="summary" hidden></div>
             <button id="action" disabled><svg viewBox="0 0 24 24"><path d="M5 3v18l16-9Z"/></svg><span>Loading</span></button>
-            <p id="message" role="status">Swipe to steer. Fly through the rings.</p>
+            <p id="message" role="status">Swipe to steer · Hold for 2× speed and points</p>
             <button id="reset" hidden>Back to start</button>
         </section>
         <section id="flight" hidden>
             <div id="progress"><i></i><i></i><i></i><i></i></div>
-            <div class="info"><strong id="score">0</strong><span id="chain"></span></div>
+            <div class="info"><strong id="score">0</strong><b id="boost" hidden>×2</b><span id="chain"></span></div>
             <div id="horizon" aria-hidden="true"></div>
             <div id="verdict"></div>
             <div class="cockpit">
-                <p id="hint"></p>
-                <div id="pad" role="group" aria-label="Flight position"></div>
                 <div class="now"><span id="number"></span><strong id="track"></strong></div>
             </div>
         </section>

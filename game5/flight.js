@@ -37,8 +37,32 @@ export function seeded(seed) {
 }
 
 const courseX = s => (16 * Math.sin(s * .008) + 8 * Math.sin(s * .013 + .85)) * clamp((s - 120) / 270, 0, 1);
-const courseY = s => -s * .195 + 6 * Math.sin(.011 * s) + 2 * Math.sin(.024 * s + .7);
-export const sand = courseY(shore);
+// Bake each pair of bars into the downhill profile. The route and its props
+// share this curve, so no live kick ever pulls the ground out from under them.
+const phrase = beat * speed * 8;
+const drops = new Float32Array(64);
+export function prepareProfile(tracks) {
+    for (let i = 0; i < drops.length; i++) {
+        let weight = 0;
+        for (let j = 0; j < 8; j++) weight += envelope(tracks, (8 * i + j) * beat, 'bass') / 8;
+        drops[i] = .7 + weight * (i % 2 ? 1.75 : 3.8);
+    }
+}
+export const riverStart = stretch * 3;
+export const riverMix = s => smooth(riverStart - 145, riverStart, s);
+export const clearance = s => mix(5.65, 4.65, riverMix(s));
+export const heightStep = s => mix(3.38, 2.84, riverMix(s));
+export const riverAxis = s => Math.sin(.033 * s) * 1.24 + .63 * Math.cos(.058 * s)
+    - 22 * smooth(shore - 135, shore - 12, s);
+export const riverWidth = s => 10.8 + 1.16 * Math.sin(.049 * s) + .72 * Math.cos(.088 * s)
+    + 4 * smooth(shore - 128, shore + 12, s);
+function courseY(s) {
+    const phase = s / phrase;
+    const depth = drops[Math.floor(phase)] || 0;
+    const dive = depth * (.5 - .5 * Math.cos(phase * Math.PI * 2));
+    return -s * .195 + 3 * Math.sin(.011 * s) + dive * (1 - .76 * riverMix(s));
+}
+export const sand = -.195 * shore + 3 * Math.sin(.011 * shore);
 export const coast = s => smooth(shore - 320, shore - 58, s);
 export const center = s => mix(courseX(s), courseX(shore), coast(s));
 export const level = s => mix(courseY(s), sand + 1.13 + .18 * Math.max(0, shore - s), coast(s));
@@ -61,7 +85,7 @@ export function gatesFor(tracks, difficulty = 1, seed = 0) {
         let cell = 4;
         const visited = new Set();
         const last = audio.slug === 'javanese-dub' ? 110 : 124;
-        const perChapter = [3, 4, 5][difficulty];
+        const perChapter = audio.slug === 'oud-2810' ? 2 : [2, 3, 4][difficulty];
         const start = course.length;
         for (let b = 8; b <= last; b += (chapter === 0 && b <= 24 ? 8 : 8 - 2 * difficulty)) {
             const n = b * 4;
@@ -79,7 +103,7 @@ export function gatesFor(tracks, difficulty = 1, seed = 0) {
                 cell = candidates.sort((a, b) => b.rank - a.rank)[0].key;
             }
             visited.add(cell);
-            course.push({ time: chapter * section + b * beat, cell, ...position(cell) });
+            course.push({ time: chapter * section + b * beat, cell, slug: audio.slug, ...position(cell) });
         }
         // Replace a regular gate at an existing reachable position. Prefer a
         // change of altitude for diving passages and a turn for the slots.
@@ -118,17 +142,30 @@ export function obstaclesFor(gates, difficulty, seed) {
         if (g.kind || prev.kind || i < due || g.time - prev.time > 8.5 * beat) continue;
         due = i + [3, 2, 1][difficulty] + (random() < .25 ? 1 : 0);
         const time = (g.time + prev.time) / 2;
-        const sameColumn = prev.x === g.x;
-        const isRock = !sameColumn && (prev.y === g.y || list.length === 0 || random() < .65);
-        if (isRock || (sameColumn && prev.y < g.y && random() < .55)) {
-            const top = sameColumn ? prev.y : Math.max(prev.y, random() < .42 ? 1 : 0);
-            const cells = [];
-            for (let y = -1; y <= top; y++) cells.push(cellAt(prev.x, y));
-            list.push({ kind: 'rock', time, x: prev.x, y: top, cells });
+        const forest = g.slug === 'veiled', water = g.slug === 'javanese-dub';
+        const columns = [];
+        const cells = [];
+        function block(x, y) {
+            if (x === g.x) y = Math.min(y, g.y - 1);
+            if (y < -1) return;
+            columns.push({ x, y });
+            for (let row = -1; row <= y; row++) cells.push(cellAt(x, row));
+        }
+        if (forest || water) {
+            const count = forest ? (random() < .56 ? 3 : 2) : (random() < .42 ? 2 : 1);
+            const order = [-1, 0, 1].filter(x => x !== prev.x);
+            if (random() < .5) order.reverse();
+            for (const x of [prev.x, ...order]) {
+                if (columns.length >= count) break;
+                block(x, x === prev.x ? Math.min(0, prev.y) : random() < (forest ? .53 : .16) ? 0 : -1);
+            }
+            list.push({ kind: forest ? 'trees' : 'boulder', time, columns, cells });
+        } else if (g.slug === 'shanti-koto' && (prev.x === g.x && prev.y > g.y || random() < .32)) {
+            list.push({ kind: 'birds', time, cells: [prev.cell] });
         } else {
-            const cells = [prev.cell];
-            if (difficulty && prev.y !== g.y) cells.push(cellAt(prev.x === 0 ? (random() < .5 ? 1 : -1) : 0, prev.y));
-            list.push({ kind: 'birds', time, x: prev.x, y: prev.y, cells });
+            block(prev.x, prev.y);
+            if (!columns.length) block(prev.x ? 0 : (random() < .5 ? -1 : 1), 0);
+            list.push({ kind: 'rock', time, columns, cells });
         }
     }
     return list;
@@ -139,7 +176,7 @@ export function newRun() {
 }
 
 // Integrate the input up to the exact crossing time even when a frame is late.
-export function advance(run, gates, time, hazards = []) {
+export function advance(run, gates, time, hazards = [], boostedAt = () => false) {
     const p = position(run.target);
     function integrate(until) {
         const f = 1 - Math.exp(-Math.max(0, until - run.time) * 10);
@@ -152,8 +189,8 @@ export function advance(run, gates, time, hazards = []) {
         if (danger && danger.time < (gates[run.next]?.time ?? Infinity)) {
             integrate(danger.time);
             run.obstacle++;
-            const crash = danger.kind === 'rock'
-                ? Math.abs(run.x - danger.x) < .56 && run.y < danger.y + .46
+            const crash = danger.columns
+                ? danger.columns.some(c => Math.abs(run.x - c.x) < .56 && run.y < c.y + .46)
                 : danger.cells.some(cell => {
                     const { x, y } = position(cell);
                     return Math.hypot(run.x - x, run.y - y) < .54;
@@ -173,7 +210,7 @@ export function advance(run, gates, time, hazards = []) {
         run.streak = hit ? run.streak + 1 : 0;
         run.best = Math.max(run.best, run.streak);
         const bonus = g.kind ? 200 : 0;
-        const value = hit ? 100 * Math.min(5, 1 + Math.floor(run.streak / 4)) + bonus : -Math.min(bonus, run.score);
+        const value = hit ? (100 * Math.min(5, 1 + Math.floor(run.streak / 4)) + bonus) * (boostedAt(g.time) ? 2 : 1) : -Math.min(bonus, run.score);
         if (!hit && g.kind) run.crashes++;
         run.score += value;
         if (hit) run.hits++;
