@@ -33,6 +33,7 @@ import {
   X,
 } from 'lucide-react';
 import './work.css';
+import Listening from './Listening';
 
 const pathParts = location.pathname.split('/').filter(Boolean);
 const admin = pathParts[0] === 'admin';
@@ -1347,6 +1348,21 @@ function Review({ p, receive, refresh, onError }) {
           {p.description && <p>{p.description}</p>}
         </div>
       </section>
+      {admin && track && (
+        <a className="lp-launch" href={href(slug) + '?listen=1'}>
+          <div>
+            <strong>Слушать всё подряд</strong>
+            <small>
+              {series.length} записей · {clock(series.reduce((n, g) => n + g[0].duration, 0))} ·{' '}
+              {p.listen?.marks?.filter((m) => !m.cancelled).length || 0} меток для агента
+            </small>
+          </div>
+          <span className="wk-cta wk-button">
+            <Play />
+            {p.listen?.cursor ? 'Продолжить' : 'Начать'}
+          </span>
+        </a>
+      )}
       {admin && (
         <Admin
           p={p}
@@ -1949,7 +1965,11 @@ export default function Work() {
             </div>
           )}
           {slug ? (
-            <Review p={data} receive={receive} refresh={load} onError={onError} />
+            admin && new URLSearchParams(location.search).get('listen') === '1' && data.tracks?.length ? (
+              <Listening p={data} api={api} back={href(slug)} />
+            ) : (
+              <Review p={data} receive={receive} refresh={load} onError={onError} />
+            )
           ) : (
             <ProjectList list={data} />
           )}

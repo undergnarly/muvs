@@ -193,6 +193,7 @@ module.exports = function work({ dataDir, requireAdmin }) {
     res.json(publicView(save(p)));
   });
   api.use('/admin', requireAdmin);
+  require('./work-pass').register({ api, assets, get, edit, good, time, str });
   api.get('/admin', (req, res) => {
     const list = fs
       .readdirSync(projects)

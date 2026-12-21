@@ -60,7 +60,34 @@ test('Access separation, timeline feedback, private edits, project state and rev
   assert.equal((await (await ask()).json()).tracks.length, 0);
   assert.equal((await ask('/audio/' + track)).status, 404);
   await a({ action: 'visibility', id: track, value: true });
+
+  const mark = { op: 'add', id: 'listening-1', track, at: 8.238, kind: 'noise' };
+  const log = (ops) => admin('/test/listen', 'POST', { ops });
+  const download = async () => await (await admin('/test/listen.json')).json();
+  assert.equal((await hit('/admin/test/listen.json', 'GET', null, { cookie })).status, 401);
+  assert.equal((await hit('/admin/test/listen', 'POST', { ops: [mark] }, { cookie })).status, 401);
+  assert.equal((await log([mark, mark])).status, 200);
+  assert.equal((await log([{ ...mark, id: 'listening-2', at: 101 }])).status, 400);
+  assert.equal((await log([{ ...mark, id: 'listening-2', kind: 'bad' }])).status, 400);
+  let doc = await download();
+  assert.equal(doc.marks.length, 1);
+  assert.equal(doc.marks[0].start, 3.238);
+  assert.equal(doc.marks[0].anchor, 7.488);
+  assert.equal(doc.share, undefined);
+  await log([
+    { op: 'note', id: mark.id, value: 'detail' },
+    { op: 'cancel', id: mark.id },
+  ]);
+  assert.equal((await download()).marks.length, 0);
+  await log([
+    { op: 'restore', id: mark.id },
+    { op: 'finish', track, at: 94.6 },
+  ]);
+  doc = await download();
+  assert.ok(doc.finished);
+  assert.equal(doc.marks[0].note, 'detail');
   const opened = await (await ask()).json();
+  assert.equal(opened.listen, undefined);
   assert.equal(opened.tracks.length, 1);
   assert.equal(opened.tracks[0].file, undefined);
   for (const x of ['share', 'files', 'state', 'plan', 'tasks', 'questions', 'cleanImport'])
@@ -93,4 +120,23 @@ test('Access separation, timeline feedback, private edits, project state and rev
   assert.equal((await ask()).status, 403);
   assert.equal((await ask('/audio/' + track)).status, 403);
   assert.equal((await hit(shared + '/open', 'POST', { key })).status, 403);
+});
+
+test('Gap keys follow the phrase just heard. Cut and noise stay as review windows', () => {
+  const { identify } = require('./work-pass');
+  const r = [
+    { t: 0.3, b: 2.6, c: 'first' },
+    { t: 3.2, b: 4.9, c: 'second' },
+    { t: 5.2, b: 7.7, c: 'third' },
+  ];
+  for (const [kind, delta] of Object.entries({ small: 0.3, more: 0.8, long: 1.5, less: -0.35 })) {
+    const m = identify(r, 5.96, kind);
+    assert.equal(m.before, 'second');
+    assert.equal(m.after, 'third');
+    assert.equal(m.delta, delta);
+    assert.equal(m.gap, 0.3);
+  }
+  assert.equal(identify(r, 1.4, 'small').review, true);
+  assert.equal(identify(r, 4.22, 'cut').clip, 'second');
+  assert.equal(identify(r, 4.22, 'noise').delta, undefined);
 });

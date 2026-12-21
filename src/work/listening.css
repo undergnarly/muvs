@@ -1,0 +1,592 @@
+.wk .lp-shell {
+  width: min(1160px, 94%);
+  margin: auto;
+  scroll-margin-top: 5px;
+  --apricot: #f5b77f;
+}
+.lp-head,
+.lp-time,
+.lp-tiny,
+.lp-foot,
+.lp-label,
+.lp-last,
+.lp-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.lp-head {
+  min-height: 60px;
+  font-size: 14px;
+}
+.lp-head a {
+  font-weight: 600;
+}
+.lp-status {
+  gap: 7px;
+  color: var(--accent);
+  font-size: 13px;
+}
+.lp-status i {
+  width: 7px;
+  height: 7px;
+  background: currentColor;
+  border-radius: 50%;
+}
+.lp-status[data-warn='true'] {
+  color: var(--apricot);
+}
+.lp-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(305px, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.lp-deck {
+  min-width: 0;
+  position: sticky;
+  top: 12px;
+}
+.lp-top,
+.lp-buttons,
+.lp-list {
+  border-radius: 20px;
+  border: 1px solid var(--b);
+  padding: 19px;
+  background: var(--p);
+}
+.lp-top {
+  position: relative;
+  background: linear-gradient(130deg, #272d29, #1b1e20 75%);
+  padding-bottom: 15px;
+}
+.lp-top > .wk-row {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+}
+.lp-progress {
+  display: flex;
+  gap: 3px;
+  margin: 2px 0 6px;
+}
+.wk .lp-progress button {
+  display: block;
+  border: none;
+  position: relative;
+  min-height: 25px;
+  background: none;
+  border-radius: 0;
+  min-width: 5px;
+  flex-basis: 0;
+  padding: 0;
+}
+.lp-progress button:before,
+.lp-progress button i {
+  display: block;
+  position: absolute;
+  height: 5px;
+  top: 10px;
+  left: 0;
+  border-radius: 6px;
+}
+.lp-progress button:before {
+  content: '';
+  right: 0;
+  background: #464b4f;
+}
+.lp-progress button i {
+  background: var(--accent);
+}
+.wk button.lp-title {
+  padding: 0;
+  justify-content: space-between;
+  width: 100%;
+  border: 0;
+  text-align: left;
+  background: transparent;
+  min-height: 35px;
+}
+.wk .lp-title h1 {
+  font-size: clamp(23px, 2.25vw, 30px);
+  font-weight: 680;
+  line-height: 1.13;
+  letter-spacing: -0.025em;
+}
+.lp-tiny,
+.lp-time {
+  color: var(--soft);
+  font-size: 13px;
+  margin-top: 6px;
+  line-height: 1.35;
+  gap: 7px;
+}
+.lp-tiny span:first-child {
+  flex-shrink: 0;
+}
+.lp-tiny span + span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lp-menu {
+  position: absolute;
+  inset: 95px 14px auto;
+  max-height: min(400px, 55vh);
+  overflow: auto;
+  background: #17191a;
+  padding: 6px;
+  border: 1px solid var(--b);
+  border-radius: 15px;
+  box-shadow: 0 18px 60px #0008;
+  z-index: 6;
+}
+.wk .lp-menu button {
+  width: 100%;
+  justify-content: space-between;
+  background: transparent;
+  border-color: transparent;
+  text-align: left;
+}
+.wk .lp-menu button[aria-current='true'] {
+  color: var(--accent);
+  background: #2c3326;
+}
+.lp-wave {
+  height: 76px;
+  position: relative;
+  margin-top: 13px;
+}
+.wk .lp-wave svg {
+  width: 100%;
+  height: 100%;
+}
+.wk .lp-wave input[type='range'] {
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+  margin: 0;
+  touch-action: pan-y;
+}
+.lp-wave i {
+  position: absolute;
+  top: 0;
+  width: 2px;
+  height: 100%;
+  background: var(--accent);
+  pointer-events: none;
+}
+.lp-wave .lp-pin {
+  background: #f1ad75;
+  height: 80%;
+}
+.lp-pin:before {
+  content: '';
+  position: absolute;
+  background: inherit;
+  width: 7px;
+  height: 7px;
+  border-radius: 100%;
+  left: -2px;
+}
+.lp-time b {
+  color: var(--accent);
+  font-size: 14px;
+}
+.lp-transport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: -7px;
+}
+.wk .lp-transport button {
+  width: 46px;
+  height: 46px;
+  border: none;
+  border-radius: 50%;
+  font-size: 16px;
+  padding: 0;
+}
+.wk .lp-transport button.wk-cta {
+  width: 58px;
+  height: 58px;
+}
+.wk .lp-transport button.wk-cta svg {
+  width: 22px;
+  height: 22px;
+}
+.wk .lp-transport select {
+  width: 82px;
+  padding: 7px;
+  background: #282b2e;
+  font-size: 14px;
+}
+.lp-buttons {
+  margin-top: 12px;
+}
+.lp-label {
+  color: var(--soft);
+  font-size: 13px;
+  margin: 0 0 9px;
+  gap: 5px;
+}
+.lp-label b {
+  color: var(--ink);
+  font-size: 15px;
+  letter-spacing: -0.01em;
+}
+.lp-pads {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 17px;
+}
+.wk .lp-pads button {
+  flex-direction: column;
+  min-height: 83px;
+  gap: 5px;
+  padding: 10px 4px;
+  position: relative;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  background: #2d3431;
+  border-color: #3e4944;
+  color: #d2f99a;
+  border-radius: 14px;
+}
+.wk .lp-pads button b {
+  font-size: 21px;
+  letter-spacing: -0.02em;
+  font-weight: 650;
+}
+.wk .lp-pads button:last-child {
+  background: #2c3239;
+  color: #b6d7ff;
+  border-color: #394655;
+}
+.wk .lp-fix button,
+.wk .lp-fix button:last-child {
+  min-height: 100px;
+  gap: 3px;
+  background: #292c2f;
+  border-color: #3f4245;
+  color: var(--ink);
+}
+.wk .lp-fix button b {
+  font-size: 16px;
+}
+.wk .lp-fix button svg {
+  color: var(--apricot);
+  width: 21px;
+  height: 21px;
+  margin: 3px 0;
+}
+.wk .lp-pads button:active,
+.wk .lp-pads button[data-now='true'] {
+  background: var(--accent);
+  color: #1c1f1e;
+  box-shadow: 0 0 0 1px var(--accent);
+  transform: scale(0.98);
+}
+.wk .lp-pads button[data-now='true'] :is(svg, small, kbd) {
+  color: inherit;
+}
+.lp-pads kbd {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  color: var(--soft);
+  font: 11px monospace;
+}
+.lp-last {
+  padding: 8px 12px;
+  min-height: 63px;
+  border-radius: 12px;
+  background: #18191b;
+  gap: 9px;
+}
+.lp-last > div {
+  min-width: 0;
+}
+.wk .lp-last b,
+.wk .lp-last small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.wk .lp-last b {
+  color: var(--accent);
+}
+.wk .lp-last button {
+  padding: 6px 9px;
+  flex-shrink: 0;
+  font-size: 13px;
+}
+.lp-foot {
+  margin-top: 6px;
+  gap: 4px;
+}
+.wk .lp-foot button {
+  padding: 5px;
+  font-size: 13px;
+  gap: 5px;
+}
+.wk p.lp-help {
+  font-size: 13px;
+  line-height: 1.46;
+  margin-top: 8px;
+  color: var(--soft);
+}
+.lp-list {
+  min-width: 0;
+  scroll-margin-top: 10px;
+}
+.lp-list > p {
+  margin-top: 14px;
+}
+.wk .lp-list h2 {
+  font-size: 21px;
+}
+.lp-row {
+  padding: 15px 0 9px;
+  margin-top: 12px;
+  border-top: 1px solid var(--b);
+}
+.lp-info {
+  color: var(--soft);
+  font-size: 13px;
+  margin: 7px 0;
+}
+.lp-row b {
+  font-size: 14px;
+  line-height: 1.2;
+}
+.wk .lp-row p {
+  font-size: 14px;
+  color: var(--ink);
+}
+.wk .lp-row form textarea {
+  margin: 8px 0;
+  min-height: 75px;
+}
+.wk .lp-list .lp-note {
+  padding: 5px 0;
+  text-align: left;
+  background: none;
+  border: none;
+  color: #c5ccd0;
+  font-size: 13px;
+}
+.wk .lp-list .lp-replay {
+  font-size: 13px;
+  color: var(--accent);
+  padding: 7px;
+}
+.wk .lp-launch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  gap: 12px;
+  background: #272e24;
+  border: 1px solid #425239;
+  border-radius: 18px;
+  padding: 15px 18px;
+  color: var(--accent);
+  margin: 12px 0;
+}
+.wk .lp-launch strong {
+  display: block;
+  font-size: 18px;
+  line-height: 1.3;
+}
+.wk .lp-launch small {
+  display: block;
+  margin-top: 3px;
+  color: #c1c9bb;
+}
+.wk .lp-launch .wk-cta {
+  flex-shrink: 0;
+}
+@media (max-width: 930px), (max-height: 760px) {
+  .lp-deck {
+    position: static;
+  }
+}
+@media (max-width: 930px) {
+  .lp-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .wk .lp-shell {
+    width: min(96%, 670px);
+  }
+  .lp-head {
+    min-height: 42px;
+    padding: 0 6px;
+    font-size: 13px;
+  }
+  .lp-status {
+    font-size: 12px;
+  }
+  .lp-top,
+  .lp-buttons,
+  .lp-list {
+    padding: 13px 14px;
+    border-radius: 17px;
+  }
+  .lp-top {
+    padding-bottom: 10px;
+  }
+  .lp-top > .wk-row {
+    font-size: 10.5px;
+    letter-spacing: 0.035em;
+  }
+  .lp-progress {
+    margin: 0;
+  }
+  .wk .lp-title h1 {
+    font-size: 22px;
+  }
+  .lp-wave {
+    height: 52px;
+    margin-top: 9px;
+  }
+  .lp-tiny,
+  .lp-time {
+    font-size: 12px;
+    margin-top: 2px;
+  }
+  .lp-transport {
+    margin: 2px 0 0;
+    gap: 5px;
+    justify-content: space-between;
+  }
+  .wk .lp-transport button {
+    min-height: 40px;
+    height: 40px;
+    width: 40px;
+    font-size: 14px;
+  }
+  .wk .lp-transport button.wk-cta {
+    width: 49px;
+    height: 49px;
+  }
+  .wk .lp-transport select {
+    width: 68px;
+    min-height: 41px;
+    font-size: 13px;
+    padding: 6px 3px;
+  }
+  .lp-buttons {
+    margin-top: 8px;
+  }
+  .lp-pads {
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+  .wk .lp-pads button {
+    min-height: 70px;
+    padding: 7px 2px;
+    gap: 4px;
+    border-radius: 11px;
+  }
+  .wk .lp-pads button b {
+    font-size: 18px;
+  }
+  .wk .lp-pads button small {
+    font-size: 11px;
+    line-height: 1.1;
+  }
+  .wk .lp-fix button {
+    min-height: 80px;
+    gap: 2px;
+  }
+  .wk .lp-fix button b {
+    font-size: 13px;
+    max-width: 72px;
+  }
+  .wk .lp-fix button small,
+  .lp-pads kbd,
+  .wk .lp-kbd {
+    display: none;
+  }
+  .lp-label {
+    margin-bottom: 7px;
+    font-size: 11px;
+  }
+  .lp-label b {
+    font-size: 14px;
+  }
+  .wk .lp-last {
+    min-height: 55px;
+    padding: 6px 9px;
+  }
+  .wk .lp-last small {
+    font-size: 11px;
+  }
+  .wk .lp-foot button {
+    font-size: 12px;
+    padding: 3px;
+  }
+  .wk .lp-foot svg {
+    width: 15px;
+    height: 15px;
+  }
+  .wk .lp-help {
+    font-size: 12px;
+  }
+  .wk .lp-launch {
+    padding: 12px;
+    gap: 8px;
+  }
+  .wk .lp-launch strong {
+    font-size: 16px;
+  }
+  .wk .lp-launch small {
+    font-size: 12px;
+  }
+  .wk .lp-launch .wk-cta {
+    padding: 7px 10px;
+  }
+}
+@media (max-width: 365px) {
+  .lp-top,
+  .lp-buttons {
+    padding: 10px 8px;
+  }
+  .lp-label b {
+    font-size: 12px;
+  }
+  .wk .lp-pads button b {
+    font-size: 15px;
+  }
+  .wk .lp-fix button b {
+    font-size: 12px;
+  }
+  .wk .lp-pads button small {
+    font-size: 10px;
+  }
+  .wk .lp-transport button {
+    width: 35px;
+    min-height: 35px;
+    height: 35px;
+  }
+  .wk .lp-transport button.wk-cta {
+    width: 43px;
+    height: 43px;
+  }
+  .wk .lp-foot button svg {
+    display: none;
+  }
+}
