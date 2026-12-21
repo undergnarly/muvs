@@ -3,7 +3,8 @@ import hills from './sumi.webp';
 import walkUrl from './approach.webp';
 import { ranking } from './ranking';
 import { clamp, ease, random } from './current';
-import { beat, drop, encounter, finale, lensTarget, levelFor } from './rhythm';
+import { beat, drop, encounter, finale, lensTarget, levelFor, promotes } from './rhythm';
+import { impactFrame } from './impact';
 import { brush, canvasScene, cut, figure, ivory, layer, red, slash, soot, stamp } from './paper';
 
 // Keep the planted foot level even in the crouch and overhead keyframes.
@@ -104,7 +105,7 @@ function stage({canvas,sprites,back,sun,ru,transport,walk}) {
         g.scale(scale,scale);
         g.translate(-cx,-floor);
     }
-    let tier=0, promoted=-Infinity, learned=false;
+    let learned=false;
     function strike(side) {
         const hit=game.strike(transport.audioTime(),side);
         return hit && game.action.pair;
@@ -116,11 +117,10 @@ function stage({canvas,sprites,back,sun,ru,transport,walk}) {
         game.advance(t);
         hud.update(t);
         const cx=w/2, cue=game.next, remaining=cue?cue.tick*beat-t:Infinity;
-        const action=game.action, age=action?t-action.at:Infinity;
-        if(tier!==levelFor(game.hits)){
-            tier=levelFor(game.hits);
-            promoted=t;
-        }
+        const action=game.action, elapsed=action?t-action.at:Infinity;
+        const tier=levelFor(game.hits);
+        const impact=action?.promoted?impactFrame(elapsed,still):null;
+        const focus=impact?impact.weight*ease(0,.2,finale-t):0, age=impact?.age??elapsed;
         if(action?.hit && action.follow)learned=true;
         const tick=Math.floor(t*8);
         const pulse=still?0:Math.exp(-7*(t/beat%1));
@@ -128,8 +128,12 @@ function stage({canvas,sprites,back,sun,ru,transport,walk}) {
         const outro=t>=finale;
         const target=lensTarget(game.combo);
         lens=intro||still?1:lens+(target-lens)*(1-Math.exp(-dt*(target<lens?4.8:10)));
-        const zoom=still?1:(.19+.81*ease(0,drop,t))*lens*(1-.56*ease(finale,finale+1.6,t));
-        const distance=zoom-1;
+        const base=still?1:(.19+.81*ease(0,drop,t))*lens*(1-.56*ease(finale,finale+1.6,t));
+        // Keep the horizon distant while the camera closes on the contact.
+        // Peak at 3× the opening fight framing. Stacking another 3× on
+        // the streak lens would crop the opponent on portrait screens.
+        const zoom=base+(3-base)*focus;
+        const distance=base-1+.47*focus;
         g.save();
         camera(g,cx,1+.22*distance);
         g.drawImage(ridge,-.15*w,0,1.3*w,h);
@@ -147,6 +151,11 @@ function stage({canvas,sprites,back,sun,ru,transport,walk}) {
             brush(g,x,y,x+2+i%6,y+Math.sin(t+i)*3,1+notes,i%4?soot:red,.31);
         }
         g.save();
+        if(focus){
+            const contact=action.side*size*(.54+.54*age);
+            const lift=Math.max(0,.134*h+size*zoom-floor);
+            g.translate(-contact*zoom*focus,lift);
+        }
         camera(g,cx,zoom);
         const span=cx*(1+1.6*(1-ease(0,drop,t)));
         g.drawImage(ground,cx-span,floor-size*.3,span*2,size*.6);
@@ -157,8 +166,8 @@ function stage({canvas,sprites,back,sun,ru,transport,walk}) {
             return;
         }
         const mark=cue && remaining<=cue.lead;
-        const recovery=cue?.level>=2 ? .18 : .32;
-        const side=age<recovery?action.side:cue?.side??1;
+        const recovery=!impact && cue?.level>=2 ? .18 : .32;
+        const side=(age<recovery || focus>0)?action.side:cue?.side??1;
         if(mark) {
             const x=cx+cue.side*reach;
             const close=remaining<=cue.window;
@@ -176,7 +185,7 @@ function stage({canvas,sprites,back,sun,ru,transport,walk}) {
         for(let i=Math.min(game.notes.length-1,game.index+6);i>=game.index;i--){
             const n=game.notes[i], left=n.tick*beat-t;
             if(left>n.lead)continue;
-            if(n.pair)incomingPair=n;
+            if(n.pair && !promotes(game.hits+i-game.index))incomingPair=n;
             const u=clamp(left/n.lead);
             const x=cx+n.side*(reach+(w*.53/zoom-reach)*u);
             const frame=left<.018?13:left<Math.min(.29,n.lead*.21)?12:8+(tick+i)%4;
@@ -225,6 +234,10 @@ function stage({canvas,sprites,back,sun,ru,transport,walk}) {
         }
 
         g.restore();
+        // On landscape screens the enlarged ledge crosses the combo line.
+        // Fade the caption out and bring it back with the wider framing.
+        const caption=w>h?1-ease(.12,.64,focus):1;
+        g.globalAlpha=caption;
         const y=floor+Math.min(h*.108,83);
         g.textAlign='center';
         g.fillStyle=soot;
@@ -239,8 +252,8 @@ function stage({canvas,sprites,back,sun,ru,transport,walk}) {
             g.font='500 14px Urbanist, sans-serif';
             g.fillText(ru?'Бей в такт со стороны врага':'Tap the enemy’s side on the beat',cx,y,Math.min(.9*w,360));
         }
-        const boost=t-promoted;
-        const perfect=age<.49 && action.perfect && game.combo;
+        const boost=impact?elapsed-(still?0:beat):Infinity;
+        const perfect=!impact && age<.49 && action.perfect && game.combo;
         const showPair=!learned && incomingPair;
         const showBoost=boost>=0 && boost<1.4;
         if(showPair || showBoost || perfect) {
@@ -251,7 +264,7 @@ function stage({canvas,sprites,back,sun,ru,transport,walk}) {
                 text=ru?'Двойной удар · свайп по стрелке':'Double strike · swipe along the arrow';
             }else if(showBoost){
                 text=(ru?'Темп ↑  ':'Pace ↑  ')+(tier+1)+' / 6';
-                g.globalAlpha=1-ease(1.05,1.4,boost);
+                g.globalAlpha*=1-ease(1.05,1.4,boost);
             }else{
                 text=ru?'В бит':'On beat';
                 g.globalAlpha=1-ease(.28,.49,age);

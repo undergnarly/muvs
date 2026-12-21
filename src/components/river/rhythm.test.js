@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {impactFrame} from './impact.js';
 import { beat, score, encounter, windowSec, drop, finale, lead, lensTarget, charts, levelFor, validRun } from './rhythm.js';
 
 test('Oud phrases follow the 140 BPM master and open up in the breakdown', () => {
@@ -207,4 +208,18 @@ test('zoom follows the uninterrupted streak while its record survives misses and
     g.advance(0);
     assert.equal(g.best.length,15);
     assert.deepEqual(g.best[0],[score[0].tick*beat,score[0].side]);
+});
+
+test('contact motion halves for two beats, with a quick push and smooth return',()=>{
+    assert.equal(impactFrame(0).weight,0);
+    for(const at of [.05,.13,beat,beat*1.7,beat*2]){
+        assert.equal(impactFrame(at).age,at/2);
+        assert.equal(impactFrame(at,true).weight,0);
+    }
+    assert.ok(impactFrame(.05).weight>.7);
+    assert.equal(impactFrame(.13).weight,1);
+    assert.equal(impactFrame(beat).weight,1);
+    assert.ok(Math.abs(impactFrame(1.5*beat).weight-.5)<.001);
+    assert.equal(impactFrame(2*beat).weight,0);
+    assert.ok(Math.abs(impactFrame(3*beat).age-2*beat)<.001);
 });
