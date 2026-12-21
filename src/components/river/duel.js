@@ -1,7 +1,8 @@
 import cast from './duel.webp';
 import hills from './sumi.webp';
+import walkUrl from './approach.webp';
 import { clamp, ease, random } from './current';
-import { beat, encounter, lead, score, windowSec } from './rhythm';
+import { beat, drop, encounter, finale, lead, lensTarget, score, windowSec } from './rhythm';
 import { brush, canvasScene, cut, figure, ivory, layer, red, slash, soot, stamp } from './paper';
 
 // Keep the planted foot level even in the crouch and overhead keyframes.
@@ -44,18 +45,23 @@ function drops(g,x,y,side,size,age) {
     }
     g.restore();
 }
-function stage({canvas,sprites,back,sun,ru,transport}) {
+function stage({canvas,sprites,back,sun,ru,transport,walk}) {
     const game=encounter(transport.audioTime());
     const mountain=cut(back,Math.ceil(back.width/2),0,Math.floor(back.width/2),Math.floor(back.height/2));
-    let size,floor,reach;
+    // Keep the soles planted across the four different walking poses.
+    const stride=cut(walk,0,0,752,752);
+    const steps=[192,561,196,563].map((x,i)=>[
+        i%2*376,(i>>1)*376,376,376,x,i<2?338:714,321
+    ]);
+    let size,floor,reach,ridge,ground,lens=1;
     function resize(w,h) {
         size=Math.min(w*.211,h*.195,161);
         floor=h*(w>h?.65:.608);
         reach=size*.85;
-        const g=layer(w*2,h*2);
-        g.scale(2,2);
-        g.fillStyle=ivory;
-        g.fillRect(0,0,w,h);
+        const resolution=Math.min(1.75,Math.sqrt(1400000/(w*h)));
+        const g=layer(Math.ceil(w*1.3*resolution),Math.ceil(h*resolution));
+        g.scale(resolution,resolution);
+        g.translate(w*.15,0);
         const rand=random(60);
         for(let i=0;i<8;i++){
             const width=Math.max(.28*h,.38*w);
@@ -66,22 +72,58 @@ function stage({canvas,sprites,back,sun,ru,transport}) {
         mist.addColorStop(0,'#fcf8f100');
         mist.addColorStop(.94,ivory);
         g.fillStyle=mist;
-        g.fillRect(0,0,w,h);
-        ledge(g,w,floor,size);
-        return g.canvas;
+        g.fillRect(-.15*w,0,w*1.3,h);
+        ridge=g.canvas;
+        const fg=layer(w*resolution,Math.ceil(size*.6*resolution));
+        fg.scale(resolution,resolution);
+        ledge(fg,w,.3*size,size);
+        ground=fg.canvas;
+    }
+    function approach(g,cx,t,zoom,span) {
+        const step=Math.min(t/beat,60);
+        const x=cx-size*.8*(1-step/60)/zoom;
+        // The camera tracks the walk. Grass and flecks underfoot slide past
+        // at roughly one outstretched leg length per quarter note.
+        const rand=random(125);
+        for(let i=0;i<75;i++) {
+            const d=i*.288-step*.287-5;
+            const length=.02+rand()*.127;
+            const px=cx+d*size;
+            const alpha=(1-ease(57,60,step))*(1-ease(.87,1,Math.abs(d)*size/(span*.94)));
+            if(!alpha)continue;
+            brush(g,px,floor,px+size*.049,floor-size*length,1.4,soot,alpha*.67);
+            brush(g,px,floor,px-size*.044,floor-size*length*.64,1.2,soot,alpha*.54);
+        }
+        const lift=.018*Math.sin(step*Math.PI/2)**2;
+        figure(g,stride,steps[Math.floor(step+.5)%4],x,floor-lift*size,size,1);
+    }
+    function camera(g,cx,scale) {
+        g.translate(cx,floor);
+        g.scale(scale,scale);
+        g.translate(-cx,-floor);
     }
     function strike(side) {
         game.strike(transport.audioTime(),side);
     }
-    function draw({g,w,h,t,elapsed,bass,notes,still}) {
+    function draw({g,w,h,t,dt,bass,notes,still}) {
         game.advance(t);
         const cx=w/2, cue=game.next, remaining=cue?cue.tick*beat-t:Infinity;
         const action=game.action, age=action?t-action.at:Infinity;
         const tick=Math.floor(t*8);
         const pulse=still?0:Math.exp(-7*(t/beat%1));
-        const radius=Math.min(.13*w,.105*h)*(1+.036*bass+.014*pulse);
+        const intro=t<drop;
+        const outro=t>=finale;
+        const target=lensTarget(game.combo);
+        lens=intro||still?1:lens+(target-lens)*(1-Math.exp(-dt*(target<lens?4.8:10)));
+        const zoom=still?1:(.19+.81*ease(0,drop,t))*lens*(1-.56*ease(finale,finale+1.6,t));
+        const distance=zoom-1;
+        g.save();
+        camera(g,cx,1+.22*distance);
+        g.drawImage(ridge,-.15*w,0,1.3*w,h);
+        g.restore();
+        const radius=Math.min(.13*w,.105*h)*(1+.036*bass+.014*pulse)*(1+.09*distance);
         g.globalCompositeOperation='multiply';
-        stamp(g,sun,cx,h*.276,radius*2,radius*2,.94);
+        stamp(g,sun,cx,h*(.276-.021*distance),radius*2,radius*2,.94);
         g.globalCompositeOperation='source-over';
 
         // Sumi dust drifts horizontally. Animation cels hold for 125 ms
@@ -91,7 +133,17 @@ function stage({canvas,sprites,back,sun,ru,transport}) {
             const y=h*(.35+.16*Math.sin(i*31.42+i*1.1+t*.28));
             brush(g,x,y,x+2+i%6,y+Math.sin(t+i)*3,1+notes,i%4?soot:red,.31);
         }
-        const mark=cue && remaining<lead;
+        g.save();
+        camera(g,cx,zoom);
+        const span=cx*(1+1.6*(1-ease(0,drop,t)));
+        g.drawImage(ground,cx-span,floor-size*.3,span*2,size*.6);
+        if(intro||outro) {
+            if(!still && t<60*beat)approach(g,cx,t,zoom,span);
+            else figure(g,sprites,poses[0],cx,floor,size,1);
+            g.restore();
+            return;
+        }
+        const mark=cue && remaining<=lead;
         const side=age<.34?action.side:cue?.side??1;
         if(mark) {
             const x=cx+cue.side*reach;
@@ -110,7 +162,7 @@ function stage({canvas,sprites,back,sun,ru,transport}) {
             const n=score[i], left=n.tick*beat-t;
             if(left>lead)continue;
             const u=clamp(left/lead);
-            const x=cx+n.side*(reach+(w*.53-reach)*u);
+            const x=cx+n.side*(reach+(w*.53/zoom-reach)*u);
             const frame=left<.018?13:left<.29?12:8+(tick+i)%4;
             g.save();
             g.globalAlpha=(1-ease(.8,1,u))*(i===game.index?1:.67);
@@ -140,7 +192,8 @@ function stage({canvas,sprites,back,sun,ru,transport}) {
             brush(g,cx-size*.3,floor-size*.28,cx+size*.34,floor-size*.8,3,red,1-age/.32);
         }
 
-        const y=floor+Math.min(h*.113,83);
+        g.restore();
+        const y=floor+Math.min(h*.108,83);
         g.textAlign='center';
         g.fillStyle=soot;
         if(!cue && game.hits+game.missed) {
@@ -156,12 +209,21 @@ function stage({canvas,sprites,back,sun,ru,transport}) {
                 g.fillStyle=red;
                 g.fillText(ru?'В бит':'On beat',cx,y+19);
             }
-        }else if(elapsed<9 || (game.hits===0 && elapsed<21)){
+        }else if(t-drop<9 || (game.hits===0 && t-drop<21)){
             g.font='500 14px Urbanist, sans-serif';
             g.fillText(ru?'Бей в такт со стороны врага':'Tap the enemy’s side on the beat',cx,y,Math.min(.9*w,360));
         }
-        canvas.dataset.hits=String(game.hits);
+        if(canvas.dataset.hits!==String(game.hits))canvas.dataset.hits=String(game.hits);
+        if(canvas.dataset.combo!==String(game.combo))canvas.dataset.combo=String(game.combo);
     }
     return {resize,strike,draw};
 }
-export const prepare=url=>canvasScene(url,cast,hills,stage);
+export async function prepare(url) {
+    const walk=new Image();
+    walk.src=walkUrl;
+    const [scene]=await Promise.all([
+        canvasScene(url,cast,hills,options=>stage({...options,walk})),
+        walk.decode(),
+    ]);
+    return scene;
+}

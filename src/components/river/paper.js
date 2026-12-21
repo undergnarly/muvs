@@ -14,7 +14,7 @@ function load(url) {
     return image.decode().then(()=>image);
 }
 
-// The two character sheets share a pure white gutter. Lift the paper
+// The character sheets share a pure white gutter. Lift the paper
 // once on load so that a blade can pass over a tree or another fighter.
 function characterSheet(image) {
     const w=image.width,h=image.height;
@@ -178,7 +178,7 @@ export async function canvasScene(url,cast,art,make) {
             g.globalAlpha=1;
             g.fillStyle=ivory;
             g.fillRect(0,0,w,h);
-            g.drawImage(base,0,0,w,h);
+            if(base)g.drawImage(base,0,0,w,h);
             g.save();
             scene.draw({g,w,h,t,dt,elapsed,bass,notes,still});
             g.restore();
@@ -192,6 +192,7 @@ export async function canvasScene(url,cast,art,make) {
         frame=requestAnimationFrame(paint);
         return ()=>{
             cancelAnimationFrame(frame);
+            scene.dispose?.();
             controller.abort();
         };
     }};
