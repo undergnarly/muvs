@@ -11,7 +11,7 @@
 .studio .s-status a.s-master-track{font-size:12px}
 .studio .s-unified nav a:hover{color:var(--pop)}
 @media(max-width:1460px){.studio .s-header.s-unified nav{gap:14px;margin-left:6px}.studio .s-header.s-unified nav a{gap:6px}}
-@media(max-width:1320px){.studio .s-header.s-unified nav svg{display:none}}
+@media(max-width:1430px){.studio .s-header.s-unified nav svg{display:none}}
 @media(max-width:1200px){.s-unified .s-row .s-desktop{display:none}.studio .s-unified>.s-row{gap:7px}.s-unified .s-brand span{display:none}}
 @media(max-width:1020px){.studio .s-header.s-unified nav svg{display:none}.studio .s-unified nav{margin:auto}}
 @media(max-width:810px){

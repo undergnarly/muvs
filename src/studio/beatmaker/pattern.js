@@ -39,6 +39,19 @@ function chunk(name,data){
   return [...Array.from(name,c=>c.charCodeAt(0)),n>>>24,n>>>16&255,n>>>8&255,n&255,...data];
 }
 // Standard MIDI file type 1. 480 PPQN, percussion on channel 10, identical loop ends.
+export function layerNotes(layer,bpm) {
+  const factor=layer.bpm/bpm/1000;
+  return layer.notes.map(n=>{
+    const start=(n.ms+layer.shift)*factor;
+    let key=n.key;
+    if(layer.kind==='bass'){
+      while(key>52)key-=12;
+      while(key<29)key+=12;
+    }
+    return {key,start,end:start+n.duration*factor};
+  });
+}
+
 export function midi(pattern){
   const tracks=[];
   const length=pattern.bars*16*120;
@@ -60,10 +73,26 @@ export function midi(pattern){
     let cursor=0;
     hits.forEach(([tick,v],i)=>{
       const end=Math.min(tick+48,hits[i+1]?.[0]??length);
-      data.push(...variable(tick-cursor),153,key,v,...variable(end-tick),137,key,0);
+      const bass=lane==='bass';
+      const pitch=bass?(pattern.samples.bass==='sub'?31:36):key;
+      data.push(...variable(tick-cursor),bass?144:153,pitch,v,...variable(end-tick),bass?128:137,pitch,0);
       cursor=end;
     });
     tracks.push(chunk('MTrk',[...data,...variable(length-cursor),255,47,0]));
+  }
+  let channel=1;
+  for(const layer of pattern.layers||[]){
+    if(layer.muted||!layer.notes.length)continue;
+    const data=[0,255,3,layer.kind.length,...Array.from(layer.kind,c=>c.charCodeAt(0)),0,192+channel,layer.kind==='bass'?38:81];
+    let cursor=0;
+    for(const n of layerNotes(layer,pattern.bpm)){
+      const tick=Math.max(cursor,Math.round(n.start*pattern.bpm*8)),end=Math.min(length,Math.round(n.end*pattern.bpm*8));
+      if(end<=tick)continue;
+      data.push(...variable(tick-cursor),144+channel,n.key,92,...variable(end-tick),128+channel,n.key,0);
+      cursor=end;
+    }
+    tracks.push(chunk('MTrk',[...data,...variable(length-cursor),255,47,0]));
+    channel++;
   }
   return new Uint8Array([...chunk('MThd',[0,1,0,tracks.length,1,224]),...tracks.flat()]);
 }

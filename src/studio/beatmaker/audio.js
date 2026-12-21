@@ -1,4 +1,4 @@
-import {activeNotes,position} from './pattern';
+import {activeNotes,position,layerNotes} from './pattern';
 const url='/api/studio/beatmaker/samples/';
 function strike(ctx,output,buffer,velocity,time) {
   const source=ctx.createBufferSource(),gain=ctx.createGain();
@@ -28,8 +28,45 @@ export function click(ctx,time,strong) {
   return signal;
 }
 
+// Start a full phrase or an isolated bar. All layers share the drum clock.
+function layerSource(ctx,output,layer,buffer,bpm,at,offset,length){
+  const mix=ctx.createGain();
+  mix.gain.value=layer.muted?0:layer.gain/100;
+  mix.connect(output);
+  const sources=[];
+  if(layer.sound==='voice'){
+    const rate=bpm/layer.bpm, skip=offset*rate-layer.shift/1000;
+    const begin=Math.max(0,-skip/rate);
+    if(begin<length&&skip<buffer.duration){
+      const node=ctx.createBufferSource();
+      node.buffer=buffer;
+      node.playbackRate.value=rate;
+      node.connect(mix);
+      node.start(at+begin,Math.max(0,skip));
+      node.stop(at+length);
+      sources.push(node);
+    }
+  }else{
+    for(const n of layerNotes(layer,bpm)){
+      const begin=at+Math.max(0,n.start-offset);
+      const end=at+Math.min(length,n.end-offset);
+      if(end-begin<.012)continue;
+      const node=ctx.createOscillator(),amp=ctx.createGain();
+      node.type=layer.kind==='bass'?'triangle':'sine';
+      node.frequency.value=440*2**((n.key-69)/12);
+      amp.gain.setValueAtTime(0,begin);
+      amp.gain.linearRampToValueAtTime(.36,begin+.005);
+      amp.gain.setValueAtTime(.36,end-.006);
+      amp.gain.linearRampToValueAtTime(0,end);
+      node.connect(amp).connect(mix);
+      node.start(begin);node.stop(end);sources.push(node);
+    }
+  }
+  return {id:layer.id,mix,sources};
+}
 export class Instrument {
   buffers=new Map();
+  clips=new Set();
   loads=new Map();
   voices=new Set();
   async ready(){
@@ -40,11 +77,11 @@ export class Instrument {
     if(this.ctx.state!=='running')await this.ctx.resume();
     return this.ctx;
   }
-  async sample(id){
+  async sample(id,path=url+id){
     if(this.buffers.has(id))return this.buffers.get(id);
     if(!this.loads.has(id)){
       this.loads.set(id,(async()=>{
-        const res=await fetch(url+id,{cache:'no-store'});
+        const res=await fetch(path,{cache:'no-store'});
         if(res.status===401)window.dispatchEvent(new Event('studio-expired'));
         if(!res.ok)throw Error('Сэмпл недоступен. Повтори загрузку.');
         const buffer=await this.ctx.decodeAudioData(await res.arrayBuffer());
@@ -54,9 +91,10 @@ export class Instrument {
     }
     return this.loads.get(id);
   }
-  async prepare(pattern){
+  async prepare(pattern,takeId){
     await this.ready();
-    await Promise.all(Object.values(pattern.samples).map(id=>this.sample(id)));
+    await Promise.all([...Object.values(pattern.samples).map(id=>this.sample(id)),
+      ...(pattern.layers||[]).map(l=>this.sample(l.id,'/api/studio/beatmaker/takes/'+takeId+'/layers/'+l.id))]);
   }
   play(id,v=98,when=this.ctx.currentTime){
     const buffer=this.buffers.get(id);
@@ -70,25 +108,45 @@ export class Instrument {
     cancelAnimationFrame(this.animation);
     this.voices.forEach(v=>v.stop());
     this.voices.clear();
+    for(const clip of this.clips)for(const node of clip.sources)node.stop();
+    this.clips.clear();
   }
   // Schedule by the audio clock. Read the pattern on each pass, so the next
   // unscheduled hit uses the latest sample, mute, velocity and timing.
-  start(read,onStep,firstBar,soloBar) {
+  updateMix(layer){
+    for(const clip of this.clips)if(clip.id===layer.id)
+      clip.mix.gain.setTargetAtTime(layer.muted?0:layer.gain/100,this.ctx.currentTime,.008);
+  }
+  start(read,onStep,firstBar,soloBar,lead=.055) {
     this.stop();
     const ctx=this.ctx;
     const pattern=read();
     const stepTime=15/pattern.bpm;
-    const start=ctx.currentTime+.055;
+    const start=ctx.currentTime+lead;
     const low=soloBar?firstBar*16:0;
     const size=soloBar?16:pattern.bars*16;
     const absolute=t=>firstBar*16+(t-start)/stepTime;
     const loop=t=>low+((t-low)%size+size)%size;
     let scheduled=firstBar*16;
+    let nextClip=scheduled;
     const schedule=()=>{
       const current=read();
       const end=absolute(ctx.currentTime+.095);
       const from=Math.max(scheduled,absolute(ctx.currentTime-.02));
       if(end<=from)return;
+      if(nextClip<end){
+        const offset=loop(nextClip);
+        const clipLength=low+size-offset;
+        const at=start+(nextClip-firstBar*16)*stepTime;
+        for(const clip of this.clips)if(clip.end<=ctx.currentTime)this.clips.delete(clip);
+        for(const layer of current.layers||[]){
+          const clip=layerSource(ctx,this.output,layer,this.buffers.get(layer.id),current.bpm,
+            at,offset*stepTime,clipLength*stepTime);
+          clip.end=at+clipLength*stepTime;
+          this.clips.add(clip);
+        }
+        nextClip+=clipLength;
+      }
       for(const note of activeNotes(current)){
         if(note.step<low||note.step>=low+size)continue;
         const local=Math.max(low,Math.min(low+size-.001,position(note,current)));
@@ -106,14 +164,15 @@ export class Instrument {
     frame();
   }
   close(){this.stop();this.ctx?.close();}
-  async render(pattern){
-    await this.prepare(pattern);
+  async render(pattern,takeId){
+    await this.prepare(pattern,takeId);
     const rate=44100,unit=15/pattern.bpm,seconds=pattern.bars*16*unit;
     const ctx=new OfflineAudioContext(2,Math.round(rate*seconds),rate);
     const output=master(ctx);
     for(const note of activeNotes(pattern)){
       strike(ctx,output,this.buffers.get(pattern.samples[note.lane]),note.velocity,position(note,pattern)*unit);
     }
+    for(const layer of pattern.layers||[])layerSource(ctx,output,layer,this.buffers.get(layer.id),pattern.bpm,0,0,seconds);
     const audio=await ctx.startRendering();
     const view=new DataView(new ArrayBuffer(44+audio.length*4));
     const label=(at,str)=>[...str].forEach((c,i)=>view.setUint8(at+i,c.charCodeAt(0)));

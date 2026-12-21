@@ -17,6 +17,11 @@ function classify({features,...hit}) {
 }
 const {identify}=require('./personal');
 const {pcm,bpm,bank,click,profiles}=workerData;
+if(workerData.kind){
+  const notes=workerData.kind==='voice'?[]:require('./melody')(pcm);
+  const level=pcm.reduce((v,x)=>Math.max(Math.abs(x),v),0);
+  parentPort.postMessage({notes,level});
+}else{
 const hits=detect(pcm).map(h=>{
   const personal=identify(h,profiles);
   return personal?{...h,...personal,personal:true}:classify(h);
@@ -30,4 +35,5 @@ for(let i=0;i<pcm.length;i+=160) {
 }
 const origin=click?0:hits[0]?.time||0;
 const detected=hits.map(({time,lane,velocity,confidence,personal})=>({time,lane,velocity,confidence,personal}));
-parentPort.postMessage({peaks,detected,pattern:{...arrange(detected,bpm,origin),samples,mute:[],quantize:0}});
+parentPort.postMessage({peaks,detected,pattern:{...arrange(detected,bpm,origin),samples,mute:[],quantize:0,layers:[]}});
+}

@@ -52,7 +52,7 @@ module.exports=({root,check,atomic,voiceType,header})=>{
     check(Number.isInteger(v)&&((v>=55&&v<=200)||(auto&&v===0)),'Темп от 55 до 200 BPM');
     return v;
   }
-  function validate(pattern){
+  function validate(pattern,old){
     const {bpm,notes,bars,quantize,samples,mute,origin}=pattern||{};
     const list=bank(),lanes=[...new Set(list.map(s=>s.lane))];
     check(Number.isInteger(bars)&&bars>=1&&bars<=64);
@@ -69,7 +69,14 @@ module.exports=({root,check,atomic,voiceType,header})=>{
       check(confidence==null||(Number.isInteger(confidence)&&confidence>=0&&confidence<=100));
       return {lane,step,velocity,offset,confidence};
     });
-    return {bpm:tempo(bpm),bars,origin,quantize,mute,notes:cleaned,
+    const layers=(old.layers||[]).map(layer=>{
+      const edit=pattern.layers?.find(l=>l.id===layer.id);
+      check(edit&&Number.isInteger(edit.shift)&&Math.abs(edit.shift)<=500&&typeof edit.muted==='boolean');
+      check(Number.isInteger(edit.gain)&&edit.gain>=0&&edit.gain<=150);
+      check(edit.sound==='voice'||(edit.sound==='notes'&&layer.notes.length));
+      return {...layer,gain:edit.gain,shift:edit.shift,muted:edit.muted,sound:edit.sound};
+    });
+    return {bpm:tempo(bpm),bars,origin,quantize,mute,notes:cleaned,layers,
       samples:Object.fromEntries(lanes.map(l=>[l,samples[l]]))};
   }
   router.get('/',(req,res)=>{
@@ -127,7 +134,14 @@ module.exports=({root,check,atomic,voiceType,header})=>{
       const pcm=await decode(file,type);
       const seconds=pcm.length/16000;
       const wav=preview(pcm);
+      const bars=Number(req.body.bars||0);
+      check([0,1,2,4,8].includes(bars));
       const result=await analyze({pcm,bpm,bank:samples,profiles:voices(),click:bpm>0&&req.body.click==='1'});
+      if(bars&&bpm&&req.body.click==='1'){
+        result.pattern.bars=bars;
+        result.pattern.notes=result.pattern.notes.filter(n=>n.step<16*bars);
+        check(result.pattern.notes.length,'Ударов в выбранном лупе не нашлось',422);
+      }
       check(result.detected.length,'Не слышно ударов. Попробуй записать ближе к микрофону.',422);
       const id=randomUUID();
       const take={id,name:title,type,duration:seconds,revision:1,updated:Date.now(),...result};
@@ -145,6 +159,65 @@ module.exports=({root,check,atomic,voiceType,header})=>{
       if(busy)active--;
       if(file)fs.rmSync(file,{force:true});
     }
+  });
+  router.post('/takes/:id/layers',upload,async(req,res)=>{
+    const file=req.file?.path;
+    let busy=false;
+    try{
+      const {kind}=req.body;
+      check(file&&['bass','synth','voice'].includes(kind));
+      const start=read(req.params.id);
+      check(Number(req.body.revision)===start.revision,'Открой последнюю версию бита',409);
+      check((start.pattern.layers?.length||0)<8,'В одном бите можно записать до 8 слоёв',409);
+      check(active<2,'Идёт разбор. Повтори чуть позже.',429);
+      active++;busy=true;
+      const type=voiceType(await header(file));
+      const pcm=await decode(file,type,62);
+      const wave=preview(pcm);
+      const result=await analyze({pcm,kind});
+      check(result.level>.002,'Слишком тихо. Попробуй ещё раз.',422);
+      const take=read(req.params.id);
+      check(take.revision===start.revision,'Бит изменился во время записи. Открой последнюю версию.',409);
+      const id=randomUUID();
+      const layer={id,type,kind,bpm:take.pattern.bpm,notes:result.notes,sound:'voice',gain:95,muted:false,shift:0};
+      take.pattern.layers=[...(take.pattern.layers||[]),layer];
+      take.revision++;
+      take.updated=Date.now();
+      const audio=path.join(takes,id+'.original'),via=path.join(takes,id+'.wav');
+      try{
+        fs.renameSync(file,audio);
+        fs.writeFileSync(via,wave,{mode:0o600,flag:'wx'});
+        atomic(fileFor(take.id),take);
+      }catch(err){
+        fs.rmSync(audio,{force:true});fs.rmSync(via,{force:true});throw err;
+      }
+      res.status(201).json(take);
+    }finally{
+      if(busy)active--;
+      if(file)fs.rmSync(file,{force:true});
+    }
+  });
+  router.get('/takes/:id/layers/:layer',(req,res)=>{
+    const take=read(req.params.id);
+    const layer=take.pattern.layers?.find(l=>l.id===req.params.layer);
+    check(layer,'Слой не найден',404);
+    if(req.query.raw==='1'){
+      const ext={'audio/wav':'wav','audio/mpeg':'mp3','audio/webm':'webm','audio/mp4':'m4a','audio/ogg':'ogg'}[layer.type];
+      return res.download(path.join(takes,layer.id+'.original'),layer.kind+'-'+layer.id+'.'+ext,{cacheControl:false});
+    }
+    res.type('audio/wav').sendFile(path.join(takes,layer.id+'.wav'),{cacheControl:false});
+  });
+  router.delete('/takes/:id/layers/:layer',(req,res)=>{
+    const take=read(req.params.id);
+    check(take.revision===req.body?.revision,'Открой последнюю версию бита',409);
+    const layers=take.pattern.layers||[];
+    const layer=layers.find(l=>l.id===req.params.layer);
+    check(layer,'Слой не найден',404);
+    take.pattern.layers=layers.filter(l=>l!==layer);
+    take.revision++;take.updated=Date.now();
+    atomic(fileFor(take.id),take);
+    for(const suffix of ['.original','.wav'])fs.rmSync(path.join(takes,layer.id+suffix),{force:true});
+    res.json(take);
   });
   router.get('/takes/:id',(req,res)=>res.json(read(req.params.id)));
   router.get('/takes/:id/audio',(req,res)=>{
@@ -164,7 +237,7 @@ module.exports=({root,check,atomic,voiceType,header})=>{
   router.put('/takes/:id',(req,res)=>{
     const old=read(req.params.id);
     check(req.body?.revision===old.revision,'Есть более новая версия. Открой запись заново.',409);
-    const take={...old,name:name(req.body.name),revision:old.revision+1,updated:Date.now(),pattern:validate(req.body.pattern)};
+    const take={...old,name:name(req.body.name),revision:old.revision+1,updated:Date.now(),pattern:validate(req.body.pattern,old.pattern)};
     atomic(fileFor(old.id),take);
     res.json(take);
   });

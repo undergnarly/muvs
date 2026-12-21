@@ -75,5 +75,18 @@ test('private sample bank, upload and edit roundtrip protect original audio and 
   assert.deepEqual((await api('/takes/'+id).then(r=>r.json())).pattern.mute,['hat']);
   assert.equal((await api('/takes/'+id+'/grid?bpm=120').then(r=>r.json())).notes.length,8);
   assert.equal((await api('').then(r=>r.json())).projects[0].revision,2);
+  const layerForm=new FormData();
+  layerForm.append('kind','bass');layerForm.append('revision','2');
+  layerForm.append('audio',new Blob([wav]),'bass.wav');
+  const added=await api('/takes/'+id+'/layers',{method:'POST',body:layerForm}).then(r=>r.json());
+  const layer=added.pattern.layers[0];
+  const layerPath='/takes/'+id+'/layers/'+layer.id;
+  assert.equal((await fetch(url+layerPath)).status,401);
+  assert.deepEqual(Buffer.from(await api(layerPath+'?raw=1').then(r=>r.arrayBuffer())),wav);
+  layer.shift=-65;layer.gain=80;
+  const saved=await put(id,added).then(r=>r.json());
+  assert.equal(saved.pattern.layers[0].shift,-65);
+  assert.equal((await api(layerPath,{method:'DELETE',headers:{'content-type':'application/json'},body:JSON.stringify({revision:4})})).status,200);
+  assert.equal((await api(layerPath)).status,404);
   assert.equal(fs.readdirSync(path.join(dataDir,'studio','beatmaker','incoming')).length,0);
 });

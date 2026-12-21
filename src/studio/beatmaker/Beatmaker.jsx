@@ -4,6 +4,7 @@ import {request,clock} from '../studio';
 import {Instrument} from './audio';
 import {lanes,exercises,demo,download,midi} from './pattern';
 import Recorder from './Recorder';
+import {Layers,LayerSetup} from './Layers';
 import Profile from './Profile';
 import './beatmaker.css';
 
@@ -83,7 +84,8 @@ function Row({item,p,bank,step,start,half,change,swap,audition}){
 export default function Beatmaker({lock}) {
   const [instrument]=useState(()=>new Instrument());
   const [mode,setMode]=useState('beat'),[index,setIndex]=useState(0);
-  const personal=mode==='profile';
+  const personal=mode==='profile',layer=mode==='layer';
+  const [kind,setKind]=useState('bass');
   const [library,setLibrary]=useState(defaults),[take,setTake]=useState(null);
   const [busy,setBusy]=useState('Загружаю звуки…'),[error,fail]=useState('');
   const [retry,setRetry]=useState(null),[recording,setRecording]=useState('');
@@ -95,6 +97,7 @@ export default function Beatmaker({lock}) {
   const playing=step!=null;
   const blocked=!!recording||!!busy;
   const p=take?.pattern;
+  const duration=p?p.bars*240/p.bpm:0;
   const current=playing?Math.floor(step/16):bar;
   const side=playing?Math.floor(step%16/8):half;
   const warn=(dirty&&!!take?.id)||!!recording||!!retry;
@@ -118,6 +121,7 @@ export default function Beatmaker({lock}) {
   function open(data){
     halt();
     swaps.current={};
+    if(!data.id)setMode('beat');
     setTake(data);live.current=data.pattern;
     setBar(0);setHalf(0);mark(false);history([]);setRetry(null);fail('');
   }
@@ -139,7 +143,11 @@ export default function Beatmaker({lock}) {
   },[instrument]);
 
   function begin(){
-    if((((mode==='beat'&&dirty&&take.id))||retry)&&!window.confirm('Оставить текущий черновик без сохранения?'))return false;
+    if(layer&&(!take.name.trim()||duration>60||p.layers?.length>=8)){
+      fail('Нужен бит с названием, до минуты и менее восьми слоёв.');
+      return false;
+    }
+    if(((mode==='beat'&&dirty&&take.id)||retry)&&!window.confirm('Оставить текущий черновик без сохранения?'))return false;
     halt();fail('');return true;
   }
   async function run(label,fn){
@@ -152,7 +160,7 @@ export default function Beatmaker({lock}) {
       updated:data.updated},...db.projects.filter(t=>t.id!==data.id)]}));
     open(data);
   }
-  async function processFile(file,click){
+  async function processFile(file,click,bars=0){
     if(personal){
       const lane=exercises[index][0];
       if(library.profile[lane]&&!window.confirm('Заменить прежний пример?'))return;
@@ -166,11 +174,27 @@ export default function Beatmaker({lock}) {
       });
     }
     if(file.size>24*1024*1024)return fail('Файл больше 24 МБ. Выбери отрывок до минуты.');
+    if(layer){
+      if(!take.name.trim())return fail('Дай биту название перед записью слоя.');
+      const body=new FormData();
+      body.append('kind',kind);body.append('audio',file,'layer');
+      setRetry({file,click});
+      return run('Добавляю слой…',async()=>{
+        let revision=take.revision;
+        if(dirty){
+          const saved=await request(api+'/takes/'+take.id,'PUT',{name:take.name,revision,pattern:p});
+          setTake(saved);mark(false);revision=saved.revision;
+        }
+        body.append('revision',revision);
+        confirmSaved(await request(api+'/takes/'+take.id+'/layers','POST',body));
+        play(0,false);
+      });
+    }
     const name=file.name?.replace(/\.[^.]+$/,'').trim().slice(0,80)||'Бит '+new Date().toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
     const body=new FormData();
     body.append('name',name);body.append('bpm',click?p.bpm:0);
-    body.append('click',click?'1':'0');body.append('audio',file,'take');
-    setRetry({file,click});
+    body.append('click',click?'1':'0');body.append('bars',bars);body.append('audio',file,'take');
+    setRetry({file,click,bars});
     await run('Разбираю удары и подбираю сэмплы…',async()=>{
       confirmSaved(await request(api+'/takes','POST',body));
     });
@@ -181,6 +205,18 @@ export default function Beatmaker({lock}) {
       const profile=await request(api+'/profile/'+lane,'DELETE',{id});
       setLibrary(db=>({...db,profile}));
     });
+  }
+  function editLayer(item,patch){
+    const result={...item,...patch};
+    change({...p,layers:p.layers.map(l=>l===item?result:l)},false);
+    instrument.updateMix(result);
+    if(playing&&('sound' in patch||'shift' in patch))play(current);
+  }
+  function removeLayer(item){
+    if(dirty)return fail('Сначала сохрани изменения бита.');
+    if(!window.confirm('Удалить этот слой и его исходник?'))return;
+    halt();
+    run('Удаляю…',async()=>confirmSaved(await request(api+'/takes/'+take.id+'/layers/'+item.id,'DELETE',{revision:take.revision})));
   }
   function change(next,remember=true){
     const previous=live.current;
@@ -210,7 +246,7 @@ export default function Beatmaker({lock}) {
     halt();
     const token=ticket.current;
     run('Готовлю звук…',async()=>{
-      await instrument.prepare(live.current);
+      await instrument.prepare(live.current,take.id);
       if(ticket.current===token)instrument.start(()=>live.current,setStep,first,solo);
     });
   }
@@ -232,6 +268,7 @@ export default function Beatmaker({lock}) {
     original.current.play().catch(()=>fail('Не удалось включить исходник.'));
   }
   function select(id){
+    if(mode!=='beat'&&dirty&&take.id&&!window.confirm('Перейти без сохранения правок?'))return;
     if(!begin())return;
     run('Открываю…',async()=>open(id?await request(api+'/takes/'+id):demo(bank)));
   }
@@ -259,20 +296,28 @@ export default function Beatmaker({lock}) {
         <option value="">Garage · Демо</option>
         {projects.map(s=><option value={s.id} key={s.id}>{s.name} · {s.bpm} BPM</option>)}
       </select>
-      <div className="bm-files">
+      <div className="bm-files" hidden={personal}>
         <button disabled={blocked} onClick={()=>download(take.name+'.mid',new Blob([midi(p)],{type:'audio/midi'}))}><Download/>MIDI</button>
-        <button disabled={blocked} onClick={()=>run('Собираю WAV…',async()=>download(take.name+'.wav',await instrument.render(p)))}><FileAudio/>WAV</button>
+        <button disabled={blocked} onClick={()=>run('Собираю WAV…',async()=>download(take.name+'.wav',await instrument.render(p,take.id)))}><FileAudio/>WAV</button>
       </div>
     </header>
     <div className="bm-modes bm-pills">
-      {[['beat','Новый бит'],['profile','Мои звуки']].map(([key,label])=>
-        <button key={key} aria-pressed={mode===key} disabled={blocked} onClick={()=>{halt();setMode(key);fail('');}}>
+      {[['beat','Новый бит'],['layer','+ Слой'],['profile','Мои звуки']].map(([key,label])=>
+        <button key={key} aria-pressed={mode===key} disabled={blocked||!!retry} onClick={()=>{
+          if(key==='layer'&&!take.id){fail('Сначала запиши или загрузи свой бит.');return;}
+          if(key==='layer'&&p.layers?.length>=8){fail('Уже 8 слоёв. Удали ненужный слой.');return;}
+          if(key==='layer'&&duration>60){fail('Для наложений нужен луп до одной минуты.');return;}
+          halt();setMode(key);fail('');
+        }}>
           {label}{key==='profile'&&<small>{Object.keys(library.profile).length}/{exercises.length}</small>}
         </button>)}
     </div>
     {personal&&<Profile {...{index,setIndex,remove,blocked}} profile={library.profile}/>}
+    {layer&&<LayerSetup {...{kind,setKind,duration}} bars={p.bars} disabled={blocked}/>}
     <section className="bm-source" aria-label="Новая запись">
-      <Recorder key={mode} {...{instrument,begin,recording,setRecording,processFile,fail,personal}} bpm={p.bpm} busy={!!busy} stopPlayback={halt}/>
+      <Recorder key={mode} {...{instrument,begin,recording,setRecording,processFile,fail,personal,layer,duration}}
+        prepareLoop={()=>instrument.prepare(p,take.id)}
+        startLoop={()=>{setBar(0);setSingle(false);instrument.start(()=>live.current,setStep,0,false,.005);}} bpm={p.bpm} busy={!!busy} stopPlayback={halt}/>
       <div className="bm-tempo">
         <button aria-label="Медленнее" disabled={blocked||p.bpm<=55} onClick={()=>setTempo(p.bpm-1)}>−</button>
         <label><input aria-label="Темп" type="number" min={55} max={200} key={p.bpm} defaultValue={p.bpm} disabled={blocked}
@@ -287,7 +332,7 @@ export default function Beatmaker({lock}) {
     </section>
     {busy&&<div className="bm-message" role="status">{busy}</div>}
     {error&&<div className="bm-message failure" role="alert">{error}
-      {retry&&<><button onClick={()=>processFile(retry.file,retry.click)}>Повторить</button>
+      {retry&&<><button onClick={()=>processFile(retry.file,retry.click,retry.bars)}>Повторить</button>
         <button onClick={()=>download(retry.file.name||('Запись.'+(retry.file.type.includes('mp4')?'m4a':'webm')),retry.file)}>Скачать запись</button>
         <button onClick={()=>{setRetry(null);fail('');}}>Закрыть</button></>}
     </div>}
@@ -311,6 +356,7 @@ export default function Beatmaker({lock}) {
           <button aria-pressed={single} title="Зациклить один такт" aria-label="Зациклить один такт" onClick={toggleSingle}><Repeat1/></button>
         </div>
       </div>
+      {!!p.layers?.length&&<Layers pattern={p} edit={editLayer} remove={removeLayer} url={url} disabled={blocked}/>}
       <div className="bm-ruler">
         <div className="bm-groove">
           <label>Сетка <input aria-label="Привязка к сетке" type="range" min={0} max={100} value={p.quantize}
@@ -324,7 +370,7 @@ export default function Beatmaker({lock}) {
         <button disabled={!past.length} onClick={()=>{
           halt();change(past.at(-1),false);history(past.slice(0,-1));setBar(0);setHalf(0);
         }}><Undo2/>Отменить</button>
-        <p>{p.notes.length} ударов{take.id?' · '+clock(take.duration):' · Демо'}
+        <p>{p.notes.length} ударов{take.detected?.some(h=>h.personal)&&' · Свои звуки'}{take.id?' · '+clock(take.duration):' · Демо'}
           {p.notes.some(n=>n.confidence<60)&&<span> · Точка на шаге — проверь звук</span>}</p>
         {take.id?<button onClick={grid}>Пересчитать по BPM</button>:<button onClick={()=>open(demo(bank))}>Сбросить демо</button>}
       </div>
