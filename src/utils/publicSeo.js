@@ -12,7 +12,7 @@ const CORE_NAVIGATION = Object.freeze([
     { title: 'Radio', url: '/radio' },
 ]);
 const RESERVED = new Set(['music', 'mixes', 'code', 'about', 'radio', 'news', 'cv', 'lecture', 'lecture-text',
-    'admin', 'login', 'projects', 'dubplates', 'work', 'reels', 'test', 'api', 'assets', 'uploads', 'images', 'videos', 'fonts',
+    'admin', 'login', 'projects', 'dubplates', 'work', 'reels', 'test', 'veiled-game', 'api', 'assets', 'uploads', 'images', 'videos', 'fonts',
     'home-old', 'music-old', 'mixes-old', 'code-old', 'about-old', 'news-old', 'cv-old', 'lecture-old', 'lecture-text-old']);
 const LEGACY = Object.freeze({ 'home-old': '/', 'music-old': '/music', 'mixes-old': '/mixes', 'code-old': '/code',
     'about-old': '/about', 'news-old': '/news', 'cv-old': '/cv', 'lecture-old': '/lecture', 'lecture-text-old': '/lecture-text' });
@@ -119,9 +119,11 @@ export function buildPublicSeo({ pathname = '/', search = '', data = {}, languag
     const socialUrls = Object.values(object(settings.socialLinks)).map(safePublicUrl).filter(Boolean);
     const website = { '@type': 'WebSite', '@id': absolute('/#website'), name: brand, url: absolute('/') };
     const creator = { '@type': 'Person', '@id': absolute('/#creator'), name: brand, url: absolute('/about'), ...(socialUrls.length ? { sameAs: [...new Set(socialUrls)] } : {}) };
-    const selectedRelease = path === '/music' ? releases[0] : releases.find(item => `/${releaseSlug(item)}` === path);
+    const releasePath = path === '/veiled-game' ? '/veiled' : path;
+    const selectedRelease = path === '/music' ? releases[0] : releases.find(item => `/${releaseSlug(item)}` === releasePath);
     if (selectedRelease) {
         const release = selectedRelease;
+        if (path === '/veiled-game') Object.assign(result, { indexable: false, robots: PRIVATE_ROBOTS });
         const releaseTitle = publicPlainText(release.title, 140) || (ru ? 'Релиз без названия' : 'Untitled release');
         const artist = publicPlainText(release.artists, 120) || brand;
         const description = publicPlainText(localizedField(release, 'description', language) || localizedField(release, 'fullDescription', language), 1600);

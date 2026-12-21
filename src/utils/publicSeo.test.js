@@ -154,3 +154,18 @@ test('radio is reserved from release slugs and its three declared eras are uniqu
     assert.equal(buildPublicSeo({ pathname: '/radio/missing', data }).status, 404);
     assert.ok(!urls.some(url => /dubplates|admin|login/.test(url)));
 });
+
+test('Veiled journey uses the published EP but remains outside the sitemap', () => {
+    const data = catalog();
+    const preview = buildPublicSeo({ pathname: '/veiled-game/', data });
+    const release = buildPublicSeo({ pathname: '/veiled', data });
+    assert.equal(preview.status, 200);
+    assert.equal(preview.indexable, false);
+    assert.match(preview.robots, /noindex/);
+    assert.deepEqual(preview.items, release.items);
+    assert.equal(preview.canonical, release.canonical);
+    assert.equal(release.indexable, true);
+    assert.doesNotMatch(renderPublicSitemap(data), /veiled-game/);
+    data.releases[0].active = false;
+    assert.equal(buildPublicSeo({ pathname: '/veiled-game', data }).status, 404);
+});

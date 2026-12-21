@@ -16,3 +16,10 @@ test('3D selection keeps actual public canonicals in sync without a canvas remou
     assert.equal(scenePublicPath({ ...base, phase: 'travel' }), null);
     assert.equal(scenePublicPath({ ...base, hub: false, section: 'music', item: { title: 'CV' } }), null);
 });
+
+test('only the Veiled preview keeps the listening URL across native scene changes', () => {
+    const base = { hub: true, phase: 'section', section: 'music', search: '?ref=ep', journey: true };
+    assert.equal(scenePublicPath({ ...base, item: { slug: 'veiled' } }), '/veiled-game?ref=ep');
+    assert.equal(scenePublicPath({ ...base, item: { slug: 'other' } }), '/other?ref=ep');
+    assert.equal(scenePublicPath({ ...base, phase: 'menu' }), '/?ref=ep');
+});

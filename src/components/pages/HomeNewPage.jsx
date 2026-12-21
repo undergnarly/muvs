@@ -544,7 +544,7 @@ const usePhoneTextFit = (fits, enabled = true) => {
     });
 };
 
-const Billboard = ({ release, x, billboard, hideCover = false, hideArtist = false, loadFull = true, motionEnabled = false, isMotionSettled, shadowSettings, radioShadowProfiles, radioShadowTarget, fitPhoneText = false }) => {
+const Billboard = ({ release, journey, x, billboard, hideCover = false, hideArtist = false, loadFull = true, motionEnabled = false, isMotionSettled, shadowSettings, radioShadowProfiles, radioShadowTarget, fitPhoneText = false }) => {
     const language = useSiteLanguage();
     const title = localizedField(release, 'title', language) || (language === 'ru' ? 'Без названия' : 'Untitled');
     const artist = localizedField(release, 'artists', language) || '';
@@ -611,7 +611,17 @@ const Billboard = ({ release, x, billboard, hideCover = false, hideArtist = fals
                     <SpriteShadow posterTexture={tex} alphaMap={video?.alphaMap} width={width} height={height}
                         position={[0, billboard.coverY, 0]} settings={shadow.settings} offsetX={shadow.offsetX} limits={shadow.limits} />
                     <mesh ref={meshRef} position={[0, billboard.coverY, 0]}
-                        onAfterRender={() => { if (tex) markMenuArtworkRendered(); }}>
+                        onClick={journey ? event => {
+                            if (event.delta <= 8) journey.enter?.();
+                        } : undefined}
+                        onAfterRender={(renderer, scene, camera) => {
+                            if (tex) markMenuArtworkRendered();
+                            if (journey && meshRef.current) {
+                                journey.mesh = meshRef.current;
+                                journey.camera = camera;
+                                journey.texture = tex;
+                            }
+                        }}>
                         <planeGeometry args={[width, height]} />
                         <ArtworkMaterial posterTexture={tex} video={video} />
                     </mesh>
@@ -1450,7 +1460,7 @@ const PortfolioItems = ({ items }) => (
     </>
 );
 
-const Scene = ({ releases, activeItemIndex = 0, activeItemOnly = false, sectionApproached = true, cfgRef, progressRef, releaseOffsetRef, floorTextZ, photoZ, billboard, stack, support, codeCaption, showCodeCaption, fullDescriptionOnly, simple, portfolio, richText, tvMix, tvPlaying, tv, tvComingSoon, dollyRestZRef, dollyPlayZ, dollyEnabled, hideBillboard = false, hideBillboardArtist = false, hub = null, artworkMotion = false, floorView = false, visualEffectsRef, shadowSettings, radioShadowProfiles, radioSection = false, onOpenGalleryVideo, ru }) => {
+const Scene = ({ releases, journey, activeItemIndex = 0, activeItemOnly = false, sectionApproached = true, cfgRef, progressRef, releaseOffsetRef, floorTextZ, photoZ, billboard, stack, support, codeCaption, showCodeCaption, fullDescriptionOnly, simple, portfolio, richText, tvMix, tvPlaying, tv, tvComingSoon, dollyRestZRef, dollyPlayZ, dollyEnabled, hideBillboard = false, hideBillboardArtist = false, hub = null, artworkMotion = false, floorView = false, visualEffectsRef, shadowSettings, radioShadowProfiles, radioSection = false, onOpenGalleryVideo, ru }) => {
     const visibleReleaseEntries = releases
         .map((release, index) => ({ release, index }))
         .filter(({ index }) => !activeItemOnly || index === activeItemIndex);
@@ -1460,6 +1470,7 @@ const Scene = ({ releases, activeItemIndex = 0, activeItemOnly = false, sectionA
             {visibleReleaseEntries.map(({ release, index }) => (
                 !hideBillboard && (
                         <Billboard
+                            journey={journey}
                             key={release.id ?? index}
                             release={release}
                             x={index * RELEASE_SPACING}
@@ -2360,6 +2371,8 @@ export const Scene3DShell = ({
     const ru = language === 'ru';
     const navigate = useNavigate();
     const filmLocation = useLocation();
+    const riverEdition = /^\/veiled-game\/?$/i.test(filmLocation.pathname);
+    const [immersed, setImmersed] = useState(false);
     const visualEffects = useMemo(() => normalizeVisualEffects(siteSettings?.visualEffects), [siteSettings?.visualEffects]);
     const visualEffectsRef = useRef(visualEffects);
     useLayoutEffect(() => { visualEffectsRef.current = visualEffects; }, [visualEffects]);
@@ -2556,7 +2569,7 @@ export const Scene3DShell = ({
     }, [navigate, returnToHubKey]);
 
     const { progressRef, currentIndex, goTo } = useSnapScroll(activeStopCount, {
-        enabled: sectionControls,
+        enabled: sectionControls && !immersed,
         visualEffectsRef,
         onOverscrollUp: hub ? startTravelBack : (returnToHubKey ? returnToHub : undefined),
         initialIndex: hub && hubInit?.entered ? sectionEntryStop : initialStop,
@@ -2565,16 +2578,18 @@ export const Scene3DShell = ({
     const releaseSwitcher = useReleaseSwitcher(
         effectiveItems.length,
         useCallback(() => goTo(0), [goTo]),
-        { enabled: sectionControls, visualEffectsRef },
+        { enabled: sectionControls && !immersed, visualEffectsRef },
     );
     const jumpSectionItem = releaseSwitcher.jumpTo;
     const currentRelease = effectiveItems[Math.min(releaseSwitcher.current, effectiveItems.length - 1)];
     const [galleryVideo, setGalleryVideo] = useState(null);
     const albumRelease = cfgReady && sectionControls && !activeSection.simple && activeKey === 'music' ? currentRelease : null;
     const selectAlbumRelease = releaseSwitcher.select;
+    const available = riverEdition && currentIndex === 0 && albumRelease?.slug === 'veiled';
+    const journey = useMemo(() => available ? { setImmersed } : null, [available]);
     useLayoutEffect(() => {
-        if (albumRelease) return albumSession.show({ release: albumRelease, releases: effectiveItems, select: selectAlbumRelease });
-    }, [albumRelease, effectiveItems, selectAlbumRelease]);
+        if (albumRelease) return albumSession.show({ release: albumRelease, releases: effectiveItems, select: selectAlbumRelease, journey });
+    }, [albumRelease, effectiveItems, selectAlbumRelease, journey]);
     useEffect(() => onAudioFocus((source) => {
         if (source !== 'mix') setMixPlaying(false);
     }), []);
@@ -2889,14 +2904,14 @@ export const Scene3DShell = ({
     // Keep head/share links aligned with native scene navigation, including a
     // return to the central menu. replaceState avoids remounting the canvas.
     useEffect(() => {
-        const next = scenePublicPath({ hub, phase: hubPhase, section: activeKey,
+        const next = scenePublicPath({ hub, journey: riverEdition, phase: hubPhase, section: activeKey,
             item: effectiveMixes ? currentMix : currentRelease, search: window.location.search });
         if (!next) return;
         if (`${window.location.pathname}${window.location.search}` !== next || window.location.hash) {
             window.history.replaceState(null, '', next);
             window.dispatchEvent(new Event('muvs:permalink-change'));
         }
-    }, [activeKey, currentMix, currentRelease, effectiveMixes, hub, hubPhase]);
+    }, [activeKey, currentMix, currentRelease, effectiveMixes, hub, hubPhase, riverEdition]);
 
     useEffect(() => {
         const requestedSlug = toSlug({ slug: initialItemSlug });
@@ -2977,11 +2992,12 @@ export const Scene3DShell = ({
     if (!cfgReady) return <div className="home-new-page" aria-hidden="true" />;
 
     return (
-        <div className="home-new-page" style={{ '--menu-caption-color': visualEffects.menuCaptions.color }}>
+        <div className="home-new-page" inert={immersed || undefined} style={{ '--menu-caption-color': visualEffects.menuCaptions.color }}>
             <FilmLeakOverlay routeKey={filmLocation.pathname} settings={visualEffects} />
             {(hub || effectiveItems.length > 0) && (
                 <div className="home-new-canvas">
                     <Canvas
+                        frameloop={immersed ? 'never' : 'always'}
                         camera={hub
                             ? { position: [0, (cfg.hub || DEFAULT_HUB).camY, -((cfg.hub || DEFAULT_HUB).ringRadius + hubCameraDistance(cfg.hub || DEFAULT_HUB))], fov: (cfg.hub || DEFAULT_HUB).fov }
                             : { position: [0, 3, 7], fov: cfg.stops[0].fov }}
@@ -2989,6 +3005,7 @@ export const Scene3DShell = ({
                         dpr={[1, 2]}
                     >
                         <Scene
+                            journey={journey}
                             releases={effectiveItems}
                             sectionApproached={sectionApproached}
                             activeItemIndex={releaseSwitcher.current}
