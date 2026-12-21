@@ -4,6 +4,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const express = require('express');
+const yauzl = require('yauzl');
 const oud = require('./oud');
 
 async function setup(t) {
@@ -11,7 +12,9 @@ async function setup(t) {
     const dataDir=await fs.mkdtemp(path.join(os.tmpdir(),'oud-'));
     let time=100000;
     const app=express();
-    const reset=()=>oud({dataDir,now:()=>time});
+    const release={slug:'veiled',title:'Veiled',tracks:['Shanti Koto','Veiled','Oud 2810','Javanese Dub']
+        .map((title,i)=>({title,audioFile:'/uploads/audio/'+i+'.mp3'}))};
+    const reset=()=>oud({dataDir,now:()=>time,getPublicData:()=>({releases:[release]})});
     let handler=reset();
     app.use('/api/oud',(req,res,next)=>handler(req,res,next));
     const server=app.listen(0,'127.0.0.1');
@@ -43,10 +46,10 @@ async function setup(t) {
         }
         return game.best;
     }
-    return {dataDir,start,request,taps,pass:()=>{time+=180000;},restart:()=>{handler=reset();}};
+    return {release,dataDir,start,request,taps,pass:()=>{time+=180000;},restart:()=>{handler=reset();}};
 }
 
-test('Oud stores the longest verified streak per device, returns three leaders and a private rank after restart', async t=>{
+test('Oud stores the longest verified streak per device, returns five leaders and a private rank after restart', async t=>{
     const {start,request,taps,pass,restart}=await setup(t);
     const users=await Promise.all(Array.from({length:5},start));
     pass();
@@ -57,8 +60,8 @@ test('Oud stores the longest verified streak per device, returns three leaders a
     assert.equal((await (await submit(0,2,'Ронин')).json()).me.best,8);
     restart();
     const result=await (await request('',users[2])).json();
-    assert.deepEqual(result.top.map(row=>row.best),[10,8,8]);
-    assert.deepEqual(result.top.map(row=>row.rank),[1,2,2]);
+    assert.deepEqual(result.top.map(row=>row.best),[10,8,8,4,3]);
+    assert.deepEqual(result.top.map(row=>row.rank),[1,2,2,4,5]);
     assert.deepEqual(result.me,{name:'Nami',rank:5,best:3});
     assert.deepEqual(Object.keys(result.top[0]).sort(),['best','name','rank']);
     assert.equal((await (await request('')).json()).me,null);
@@ -155,4 +158,108 @@ test('pre-distance rows retain stroke history and Veiled checks the change of te
     const [saved]=JSON.parse(await fs.readFile(file,'utf8'));
     assert.deepEqual(saved.scores,{koto:78,dub:63,grove:5});
     assert.deepEqual(saved.metres,{koto:6});
+});
+
+function inspectZip(data) {
+  return new Promise((resolve, reject) => {
+    yauzl.fromBuffer(data, { lazyEntries: true }, (err, zip) => {
+      if (err) return reject(err);
+      const files = [];
+      zip.on('error', reject);
+      zip.on('end', () => resolve(files));
+      zip.on('entry', (entry) => {
+        zip.openReadStream(entry, (err, stream) => {
+          if (err) return reject(err);
+          const bytes = [];
+          stream.on('data', (b) => bytes.push(b));
+          stream.on('error', reject);
+          stream.on('end', () => {
+            files.push([entry.fileName, Buffer.concat(bytes).toString()]);
+            zip.readEntry();
+          });
+        });
+      });
+      zip.readEntry();
+    });
+  });
+}
+
+test('top five identify the player by cookie, including a tie at the cutoff and a lower result',async t=>{
+    const {start,request,taps,pass}=await setup(t);
+    const users=await Promise.all(Array.from({length:7},start));
+    pass();
+    for(const [i,n] of [8,7,6,5,4,4,1].entries()){
+        const r=await request('/best',users[i],{name:'Muvs',taps:taps(n)});
+        assert.equal(r.status,200);
+    }
+    for(const [i,place] of [[1,2],[4,5],[5,5],[6,7]]){
+        const {boards,gift}=await (await request('/boards',users[i])).json();
+        const {top,me}=boards.duel;
+        assert.equal(me.rank,place);
+        assert.deepEqual(top.map(row=>row.best),[8,7,6,5,4]);
+        assert.deepEqual(top.filter(row=>row.mine).map(row=>row.rank),place===7?[]:[place]);
+        assert.equal(gift,place<=3);
+        assert.ok(!top.some(row=>'id' in row));
+    }
+});
+
+test('Veiled ZIP is earned in any top three, survives displacement and restart, and uses only the active EP',async t=>{
+    const {dataDir,start,request,pass,restart,release}=await setup(t);
+    const player=await start(), other=await start();
+    const url='/veiled.zip';
+    assert.equal((await request(url)).status,403);
+    assert.equal((await request(url,player)).status,403);
+    assert.equal((await request('/best',player,{best:1,gift:true})).status,400);
+    assert.equal((await request(url,player)).status,403);
+    pass();
+    const result=await request('/best',player,{kind:'grove',taps:[8*60/140]});
+    assert.equal((await result.json()).gift,true);
+    assert.equal((await request(url,other)).status,403);
+    for(let i=0;i<3;i++){
+        const key=await start();
+        pass();
+        assert.equal((await request('/best',key,{kind:'grove',taps:[8,16].map(n=>n*60/140)})).status,200);
+    }
+    restart();
+    const {boards,gift}=await (await request('/boards',player)).json();
+    assert.equal(boards.grove.me.rank,4);
+    assert.equal(gift,true);
+    assert.equal((await request('/?kind=duel',player).then(r=>r.json())).gift,true);
+    assert.equal((await request(url,player)).status,404);
+    const dir=path.join(dataDir,'uploads','audio');
+    await fs.mkdir(dir,{recursive:true});
+    for(const [i,tr] of release.tracks.entries())await fs.writeFile(path.join(dir,path.basename(tr.audioFile)), 'audio-'+i);
+    const zip=await request(url,player);
+    assert.equal(zip.status,200);
+    assert.match(zip.headers.get('content-type'),/zip/);
+    assert.match(zip.headers.get('content-disposition'),/attachment.*Veiled.*zip/);
+    assert.match(zip.headers.get('cache-control'),/no-store/);
+    const entries=await inspectZip(Buffer.from(await zip.arrayBuffer()));
+    assert.deepEqual(entries,release.tracks.map((tr,i)=>['0'+(i+1)+' '+tr.title+'.mp3','audio-'+i]));
+    release.active=false;
+    assert.equal((await request(url,player)).status,404);
+    release.active=true;
+    release.tracks[2].audioFile='/uploads/audio/../../other.mp3';
+    assert.equal((await request(url,player)).status,404);
+});
+
+test('current medal places on legacy boards keep the gift when overtaken and a tied third qualifies',async t=>{
+    const {dataDir,start,request,taps,pass,restart}=await setup(t);
+    const users=await Promise.all(Array.from({length:5},start));
+    pass();
+    for(const [i,n] of [7,6,5,5].entries()){
+        const data=await (await request('/best',users[i],{taps:taps(n)})).json();
+        assert.equal(data.gift,true);
+    }
+    const file=path.join(dataDir,'oud-scores.json');
+    const old=JSON.parse(await fs.readFile(file,'utf8')).map(({id,name,best})=>({id,name,best}));
+    await fs.writeFile(file,JSON.stringify(old));
+    restart();
+    await request('/start',users[4],{});
+    pass();
+    await request('/best',users[4],{taps:taps(8)});
+    restart();
+    const data=await (await request('/boards',users[3])).json();
+    assert.equal(data.boards.duel.me.rank,4);
+    assert.equal(data.gift,true);
 });

@@ -34,18 +34,39 @@ async function streak(kind, taps, start, elapsed) {
 // Never interpret an old stroke streak as a distance.
 const high = (row,kind) => (kind==='duel' ? row.best :
     water(kind) ? row.metres?.[kind] : row.scores?.[kind]) || 0;
+const leadersFor = (rows,kind) => rows.filter(row=>high(row,kind)>0)
+    .sort((a,b)=>high(b,kind)-high(a,kind));
+const hasGift = (rows,id) => Boolean(id && rows.find(row=>row.id===id)?.veiledGift);
+
+// Preserve existing top-three players on the first write after the upgrade.
+// A tie for third earns the same gift, regardless of insertion order.
+function includeCurrentWinners(rows) {
+    for(const kind of kinds) {
+        const leaders=leadersFor(rows,kind);
+        for(const row of leaders) {
+            if(leaders.length>3 && high(row,kind)<high(leaders[2],kind))break;
+            row.veiledGift=true;
+        }
+    }
+    return rows;
+}
 function ranking(rows, id, kind) {
-    const leaders = rows.filter(row=>high(row,kind)>0).sort((a,b)=>high(b,kind)-high(a,kind));
+    const leaders=leadersFor(rows,kind);
     const item = row => ({
         name: row.name, best: high(row,kind),
         rank: 1 + leaders.findIndex(r => high(r,kind) === high(row,kind)),
     });
     const mine = id && leaders.find(r => r.id === id);
-    return {top: leaders.slice(0,3).map(item), me: mine ? item(mine) : null};
+    const me=mine ? item(mine) : null;
+    const visible=leaders.slice(0,5);
+    // A tied player still sees their own row inside the five visible places.
+    if(me && me.rank<=5 && !visible.includes(mine))visible[4]=mine;
+    const top=visible.map(row=>row===mine ? {...item(row),mine:true} : item(row));
+    return {top,me,gift:hasGift(rows,id)};
 }
 const profile = (rows,id) => rows.find(r=>r.id===id)?.name || '';
 
-module.exports = function oud({ dataDir, now = Date.now }) {
+module.exports = function oud({ dataDir, now = Date.now, getPublicData }) {
     const api = express.Router();
     const file = path.join(dataDir,'oud-scores.json');
     const starts = new Map(), limits = new Map();
@@ -56,7 +77,7 @@ module.exports = function oud({ dataDir, now = Date.now }) {
                 if (err.code === 'ENOENT') return '[]';
                 throw err;
             });
-            rows ??= JSON.parse(raw);
+            rows ??= includeCurrentWinners(JSON.parse(raw));
         }
         return rows;
     }
@@ -72,6 +93,8 @@ module.exports = function oud({ dataDir, now = Date.now }) {
             if (kind==='duel') next.best=Math.max(next.best, best);
             else if (water(kind)) next.metres={...next.metres,[kind]:Math.max(high(next,kind),best)};
             else if (kind) next.scores={...next.scores,[kind]:Math.max(high(next,kind),best)};
+            if(best && !next.veiledGift && list.filter(r=>high(r,kind)>best).length<3)
+                next.veiledGift=true;
             const updated = list.slice();
             if(previous)updated[list.indexOf(previous)]=next;
             else updated.push(next);
@@ -105,7 +128,34 @@ module.exports = function oud({ dataDir, now = Date.now }) {
     api.get('/boards',async (req,res)=>{
         const rows=await read(), id=player(req);
         const boards=Object.fromEntries(kinds.map(k=>[k,ranking(rows,id,k)]));
-        res.json({name:profile(rows,id),boards});
+        res.json({name:profile(rows,id),boards,gift:hasGift(rows,id)});
+    });
+    api.get('/veiled.zip',async(req,res)=>{
+        if(!hasGift(await read(),player(req)))return res.sendStatus(403);
+        const {playlist}=require('./veiledAudio');
+        const tracks=playlist(await getPublicData(),await import('../src/utils/publicSeo.js'),false);
+        if(tracks.length!==4)return res.sendStatus(404);
+        const files=tracks.map(({audioFile,title},i)=>{
+            const label=title.replace(/[^\p{L}\p{N} _'’-]/gu,'').trim() || 'Track';
+            return {source:path.join(dataDir,'uploads','audio',path.basename(audioFile)),
+                name:'0'+(i+1)+' '+label+'.mp3'};
+        });
+        // Fail before sending headers rather than delivering a partial release.
+        for(const {source} of files) {
+            const stat=await fs.lstat(source).catch(()=>null);
+            if(!stat?.isFile() || !stat.size)return res.sendStatus(404);
+        }
+        const {ZipArchive}=await import('archiver');
+        res.attachment('MUVS - Veiled EP.zip').type('application/zip');
+        if(req.method==='HEAD' || res.destroyed)return res.end();
+        const archive=new ZipArchive({store:true,statConcurrency:1});
+        const fail=()=>res.destroy();
+        res.once('close',()=>archive.abort());
+        archive.on('warning',fail);
+        archive.on('error',fail);
+        archive.pipe(res);
+        for(const {source,name} of files)archive.file(source,{name});
+        void archive.finalize().catch(fail);
     });
     api.post('/start',async (req,res)=>{
         const kind=req.body?.kind??'duel';
