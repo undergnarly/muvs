@@ -23,6 +23,10 @@ export function pulse(canvas,transport,kind,ru) {
     rail.append(beats,hint);
     canvas.parentElement.append(rail);
     let pointer,highlighted=-1,previousScale;
+    function strike(at,now){
+        const cut=game.strike(at,now);
+        if(grove && cut)transport.foley.fire(kind,game.lastCut.tick*bar/4);
+    }
     listen('pointerdown',e=>{
         if(!e.isPrimary || e.button!==0 || !transport.snapshot().playing)return;
         canvas.setPointerCapture(e.pointerId);
@@ -38,7 +42,7 @@ export function pulse(canvas,transport,kind,ru) {
         if(pointer?.id!==e.pointerId)return;
         const now=transport.audioTime(), held=now-pointer.at;
         if(!moved(e) && held>=0 && held<.29 && transport.snapshot().playing)
-            game.strike(pointer.at,now);
+            strike(pointer.at,now);
         pointer=null;
     });
     for(const event of ['pointercancel','lostpointercapture'])listen(event,e=>{
@@ -48,13 +52,18 @@ export function pulse(canvas,transport,kind,ru) {
         if(e.key!=='Enter'||e.repeat||!transport.snapshot().playing)return;
         e.preventDefault();
         const t=transport.audioTime();
-        game.strike(t,t);
+        strike(t,t);
     });
 
     function update(t,still,target){
         if(pointer && (t-pointer.at>=.29 || t<pointer.at || !transport.snapshot().playing))pointer=null;
         if(!grove && t<game.now-.05)scores.flush();
+        const previous=game.struck;
         game.advance(pointer?.at??t,target);
+        // The fixed-step river simulation commits the stroke after the tap.
+        // Sound the accepted pull once, including on the Canvas fallback.
+        if(!grove && game.struck>previous && t-game.struck<.32)
+            transport.foley.fire(kind,Math.round(game.struck/bar)*bar);
         scores.update(t);
         const age=t-game.struck;
         const hidden=t<(grove?0:game.first-bar) || t>=game.finish ||

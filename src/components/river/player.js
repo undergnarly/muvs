@@ -1,3 +1,5 @@
+import { createFoley } from './foley';
+
 // The opening document intentionally has no imports from the main website.
 // Start music within the gesture and prepare only the selected visual.
 const get=id=>document.getElementById(id);
@@ -35,7 +37,8 @@ if(import.meta.env.DEV && !tracks.length) {
 tracks=tracks.map((track,i)=>({...track,kind:names[track.id]||kinds[i]}));
 let index=Math.max(0,tracks.findIndex(t=>t.kind===(shortcuts[query]||query)));
 let source=-1, revision=0, dispose, pending=false, buffering=false, failed='', slow;
-const transport={audioTime:()=>audio.currentTime,snapshot:()=>({playing:!audio.paused&&!audio.ended})};
+const foley=createFoley(audio);
+const transport={foley,audioTime:()=>audio.currentTime,snapshot:()=>({playing:!audio.paused&&!audio.ended})};
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
 function updateNotice() {
@@ -152,6 +155,7 @@ function play() {
     }
     const active=source;
     const playing=audio.play();
+    foley.prepare(tracks[index].kind);
     updateNotice();
     updatePlay();
     playing?.catch(error=>{
@@ -269,4 +273,5 @@ get('back').onclick=e=>{
     stage.classList.add('leaving');
     setTimeout(()=>location.assign('/veiled'),280);
 };
+window.addEventListener('pagehide',foley.stop);
 window.addEventListener('pageshow',()=>stage.classList.remove('leaving'));

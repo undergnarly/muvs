@@ -106,13 +106,17 @@ function stage({canvas,sprites,back,sun,ru,transport,walk}) {
         g.translate(-cx,-floor);
     }
     let learned=false;
-    function strike(side) {
-        const hit=game.strike(transport.audioTime(),side);
-        return hit && game.action.pair;
+    function attack(side,second) {
+        const now=transport.audioTime(), cue=game.next, previous=game.action;
+        const hit=second?game.follow(now,side):game.strike(now,side);
+        const action=game.action;
+        if(action && action!==previous && !action.miss){
+            transport.foley.fire('duel',hit?cue.tick*beat:now,action);
+        }
+        return hit && (second || action.pair);
     }
-    function follow(side) {
-        return game.follow(transport.audioTime(),side);
-    }
+    const strike=side=>attack(side,false);
+    const follow=side=>attack(side,true);
     function draw({g,w,h,t,dt,bass,notes,still}) {
         game.advance(t);
         hud.update(t);
