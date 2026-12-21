@@ -7,7 +7,7 @@
     display: flex; align-items: center; justify-content: center; gap: 6px;
     height: 44px; font-size: 12px; color: #635551;
 }
-[data-kind="grove"] .oud-best, [data-kind="dub"] .oud-best {
+:is([data-kind="grove"], [data-kind="dub"], [data-kind="koto"]) .oud-best {
     left: 50%; transform: translateX(-50%); width: max-content; padding: 0 12px;
     background: #fffcf5df; border-radius: 24px;
 }
