@@ -63,8 +63,8 @@ test('Access separation, timeline feedback, private edits, project state and rev
 
   const mark = { op: 'add', id: 'listening-1', track, at: 8.238, kind: 'noise' };
   const log = (ops) => admin('/test/listen', 'POST', { ops });
-  const download = async () => await (await admin('/test/listen.json')).json();
-  assert.equal((await hit('/admin/test/listen.json', 'GET', null, { cookie })).status, 401);
+  const download = async () => await (await admin('/test/listen/export')).json();
+  assert.equal((await hit('/admin/test/listen/export', 'GET', null, { cookie })).status, 401);
   assert.equal((await hit('/admin/test/listen', 'POST', { ops: [mark] }, { cookie })).status, 401);
   assert.equal((await log([mark, mark])).status, 200);
   assert.equal((await log([{ ...mark, id: 'listening-2', at: 101 }])).status, 400);
