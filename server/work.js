@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomBytes } = require('node:crypto');
+const { registerFeedback, deviceFor, ownNotes, visibleComments, useEdition } = require('./work-feedback');
 const express = require('express');
 const multer = require('multer');
 const uid = () => randomBytes(16).toString('hex');
@@ -18,7 +19,7 @@ function time(v, max) {
   good(Number.isFinite(v) && v >= 0 && v <= max);
   return Math.round(v * 1000) / 1000;
 }
-function publicView(p) {
+function publicView(p, device) {
   const versions = p.tracks
     .filter((t) => t.shared)
     .map(({ id, title, number, duration, peaks, created, description, series }) => ({
@@ -37,7 +38,10 @@ function publicView(p) {
     title: p.title,
     description: p.description,
     tracks: versions,
-    comments: p.comments.filter((c) => ids.has(c.track) && !c.private),
+    comments: visibleComments(p)
+      .filter((c) => ids.has(c.track) && !c.private)
+      .map((c) => (c.quick ? { ...c, quick: { kind: c.quick.kind, start: c.quick.start } } : c)),
+    ...(p.reviewButtons ? { reviewButtons: true, listen: ownNotes(p, device).listen } : {}),
     rev: p.rev,
   };
 }
@@ -48,15 +52,15 @@ const entry = (p) => ({
   updated: p.updated,
   rev: p.rev,
   count: new Set(p.tracks.map((t) => t.series)).size,
-  open: p.comments.filter((c) => !c.done).length,
+  open: visibleComments(p).filter((c) => !c.done).length,
   tasks: p.tasks.length,
   left: p.tasks.filter((t) => !t.done).length,
   plan: !!p.plan,
   shared: !!p.share,
 });
 function adminView(p) {
-  const { files, ...rest } = p;
-  return { ...rest, plan: !!p.plan };
+  const { files, quickOwners, ...rest } = p;
+  return { ...rest, comments: visibleComments(p), plan: !!p.plan };
 }
 function writeJSON(filename, value) {
   const tmp = filename + '.' + uid();
@@ -156,9 +160,12 @@ module.exports = function work({ dataDir, requireAdmin }) {
       path: '/api/work/review/' + p.slug,
       maxAge: 30 * 24 * 3600000,
     });
-    res.json(publicView(p));
+    res.json(publicView(p, deviceFor(req, res, p)));
   });
-  api.get('/review/:slug', (req, res) => res.json(publicView(review(req))));
+  api.get('/review/:slug', (req, res) => {
+    const p = review(req);
+    res.json(publicView(p, deviceFor(req, res, p)));
+  });
   api.get('/review/:slug/audio/:id', (req, res) => {
     const t = review(req).tracks.find((t) => t.id === req.params.id && t.shared);
     good(t, 'Запись недоступна.', 404);
@@ -190,8 +197,9 @@ module.exports = function work({ dataDir, requireAdmin }) {
     limit(req, 'comment', 30);
     const p = review(req);
     comment(p, req.body || {}, false);
-    res.json(publicView(save(p)));
+    res.json(publicView(save(p), deviceFor(req, res, p)));
   });
+  registerFeedback({ api, review, good, str, time, limit, save });
   api.use('/admin', requireAdmin);
   require('./work-pass').register({ api, assets, get, edit, good, time, str });
   api.get('/admin', (req, res) => {
@@ -284,6 +292,13 @@ module.exports = function work({ dataDir, requireAdmin }) {
           p.title = str(b.title);
           p.description = str(b.description, 800, true);
           break;
+        case 'reviewButtons':
+          good(typeof b.value === 'boolean');
+          p.reviewButtons = b.value;
+          break;
+        case 'useEdition':
+          useEdition(p, b, good);
+          break;
         case 'visibility':
           good(typeof b.value === 'boolean');
           find(p.tracks).shared = b.value;
@@ -311,7 +326,7 @@ module.exports = function work({ dataDir, requireAdmin }) {
           break;
         case 'resolve':
           good(typeof b.done === 'boolean');
-          find(p.comments).done = b.done;
+          find(visibleComments(p)).done = b.done;
           break;
         default:
           good(false);

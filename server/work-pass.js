@@ -162,4 +162,4 @@ function register({ api, assets, get, edit, good, time, str }) {
     });
   });
 }
-module.exports = { register, identify };
+module.exports = { register, identify, edits };

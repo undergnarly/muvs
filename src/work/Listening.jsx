@@ -81,9 +81,9 @@ function preview(base, queue) {
   }
   return { marks: [...m.values()].filter((a) => !a.cancelled && !a.applied), finished };
 }
-export default function Listening({ p, api, back }) {
+export default function Listening({ p, api, back, reviewer = false, author = '' }) {
   const endpoint = api + '/listen',
-    store = 'muvs.listen.' + p.slug + '.',
+    store = (reviewer ? 'muvs.review.listen.' : 'muvs.listen.') + p.slug + '.',
     [tracks] = useState(() => ordered(p.tracks));
   const updated = useMemo(() => ordered(p.tracks).some((t, i) => t.id !== tracks[i]?.id), [p.tracks, tracks]);
   const [seed] = useState(() => {
@@ -119,9 +119,12 @@ export default function Listening({ p, api, back }) {
     timer = useRef(),
     queue = useRef(null),
     sending = useRef(false),
+    isolate = useRef(false),
     lastPost = useRef(0),
     nav = useRef(null);
   if (!queue.current) queue.current = read(store + 'queue') || [];
+  const [held, hold] = useState(() => read(store + 'unsent') || []);
+  const unsent = useRef(held);
   const [remote, setRemote] = useState({ rev: p.rev, listen: p.listen || { marks: [] } }),
     [edits, project] = useState(() => queue.current.slice());
   const live = useMemo(
@@ -138,15 +141,38 @@ export default function Listening({ p, api, back }) {
     if (sending.current || !queue.current.length) return;
     sending.current = true;
     let ok = false;
-    const ops = queue.current.slice(0, 20);
+    const ops = queue.current.slice(0, isolate.current ? 1 : 20);
     try {
       const r = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ops }),
+        body: JSON.stringify(reviewer ? { ops, author: author.trim().slice(0, 60) || 'Слушатель' } : { ops }),
         keepalive: true,
       });
+      // A stale marker on a withdrawn version must not block later feedback.
+      // Preserve it locally and keep the rest of the queue flowing.
+      if ([400, 404, 409, 413].includes(r.status)) {
+        if (ops.length > 1) {
+          isolate.current = true;
+          ok = true;
+          return;
+        }
+        if (ops[0].op !== 'position') {
+          const next = [...unsent.current, ops[0]];
+          if (!write(store + 'unsent', next)) throw new Error(String(r.status));
+          unsent.current = next;
+          hold(next);
+        }
+        queue.current = queue.current.filter((x) => x.request !== ops[0].request);
+        write(store + 'queue', queue.current);
+        project(queue.current.slice());
+        isolate.current = !!queue.current.length;
+        status('');
+        ok = true;
+        return;
+      }
       if (!r.ok) throw new Error(String(r.status));
+      if (ops.length === queue.current.length) isolate.current = false;
       const data = await r.json();
       setRemote((before) => (data.rev >= before.rev ? data : before));
       const sent = new Set(ops.map((o) => o.request));
@@ -156,13 +182,26 @@ export default function Listening({ p, api, back }) {
       status('');
       ok = true;
     } catch (e) {
-      status(e.message === '401' ? 'Войди заново для синхронизации' : 'Нет связи · повторяю отправку');
+      status(
+        e.message === '401'
+          ? 'Войди заново для синхронизации'
+          : e.message === '403'
+            ? 'Откройте ссылку ещё раз'
+            : ['400', '404', '409', '413'].includes(e.message)
+              ? 'Есть несохранённые метки'
+              : 'Нет связи · повторяю отправку',
+      );
     } finally {
       sending.current = false;
       if (ok && queue.current.length) queueMicrotask(save);
     }
-  }, [endpoint, store]);
+  }, [endpoint, store, reviewer, author]);
   function post(action) {
+    // Review playback is local. Finishing a pass never approves an audio file.
+    if (reviewer && (action.op === 'position' || action.op === 'finish')) {
+      write(store + 'position', { track: action.track, at: action.at, when: Date.now() });
+      return;
+    }
     const op = { ...action, request: makeId(), when: Date.now() };
     if (op.op === 'position' && queue.current.at(-1)?.op === 'position' && !sending.current)
       queue.current.pop();
@@ -383,7 +422,7 @@ export default function Listening({ p, api, back }) {
     nav.current?.scrollIntoView({ block: 'start' });
   }
   const dirty = edits.some((x) => x.op !== 'position'),
-    msg = synced || (dirty ? 'Сохраняю…' : 'Сохранено');
+    msg = synced || (dirty ? 'Сохраняю…' : held.length ? 'Не отправлено · ' + held.length : 'Сохранено');
   const titleOf = (m) => tracks.find((t) => t.id === m.track)?.title || m.title;
   const bars = useMemo(() => {
     const values = track.peaks || [];
@@ -448,7 +487,7 @@ export default function Listening({ p, api, back }) {
           <ArrowLeft />
           Проект
         </a>
-        <div className="lp-status" role="status" data-warn={!!synced}>
+        <div className="lp-status" role="status" data-warn={!!synced || held.length > 0}>
           <i />
           {msg}
         </div>
@@ -472,7 +511,12 @@ export default function Listening({ p, api, back }) {
             <div className="wk-row wk-between">
               <span>{track.edition ? 'ПРОСЛУШИВАНИЕ · ' + track.edition : 'СКВОЗНОЕ ПРОСЛУШИВАНИЕ'}</span>
               <span>
-                {format(prior + at)} / {format(total)}
+                {format(
+                  end && idx === tracks.length - 1 && at >= track.duration - 0.1
+                    ? Math.round(total)
+                    : prior + at,
+                )}{' '}
+                / {format(Math.round(total))}
               </span>
             </div>
             <div className="lp-progress">
@@ -497,7 +541,7 @@ export default function Listening({ p, api, back }) {
                 {tracks.map((t, n) => (
                   <button key={t.id} aria-current={idx === n} onClick={() => jump(n, 0, playing)}>
                     <span>{t.title}</span>
-                    <small>{format(t.duration)}</small>
+                    <small>{format(Math.round(t.duration))}</small>
                   </button>
                 ))}
               </div>
@@ -553,7 +597,7 @@ export default function Listening({ p, api, back }) {
             </div>
             <div className="lp-time">
               <b>{format(at, true)}</b>
-              <span>{format(track.duration)}</span>
+              <span>{format(Math.round(track.duration))}</span>
             </div>
             <div className="lp-transport">
               <button aria-label="Назад на пять секунд" onClick={() => seek(timeNow() - 5)}>
@@ -613,7 +657,7 @@ export default function Listening({ p, api, back }) {
                       {last.note
                         ? last.note
                         : last.kind === 'level'
-                          ? 'Сравню с соседними фразами'
+                          ? 'Сверить с соседними фразами'
                           : last.before
                             ? last.before + ' → ' + last.after
                             : (last.clip ? last.clip + ' · ' : '') + titleOf(last)}
@@ -621,7 +665,7 @@ export default function Listening({ p, api, back }) {
                   </>
                 ) : (
                   <>
-                    <b>Метки видны тебе и агенту</b>
+                    <b>{reviewer ? 'Метки видны студии' : 'Метки видны тебе и агенту'}</b>
                     <small>Комментарий ставит звук на паузу.</small>
                   </>
                 )}
@@ -643,9 +687,11 @@ export default function Listening({ p, api, back }) {
               )}
             </div>
             <p className="lp-caption">
-              {finished
-                ? 'Проход завершён. Метки для агента собраны.'
-                : 'Пауза — на входе реплики. Остальное — за последние 5 с.'}
+              {reviewer && end
+                ? 'Прослушивание закончено. Согласовать запись можно в проекте.'
+                : finished
+                  ? 'Проход завершён. Метки для агента собраны.'
+                  : 'Пауза — на входе реплики. Остальное — за последние 5 с.'}
             </p>
           </section>
         </div>
@@ -698,23 +744,62 @@ export default function Listening({ p, api, back }) {
             </button>
             <button className="wk-ghost" onClick={finish} disabled={end}>
               <CheckCheck />
-              {finished ? 'Готово' : 'Завершить'}
+              {(reviewer ? end : finished) ? 'Готово' : 'Завершить'}
             </button>
           </div>
 
           <div className="wk-row wk-between">
             <h2>Метки · {marks.length}</h2>
             {!dirty ? (
-              <a className="wk-link" download href={api + '/listen/export'} aria-label="Выгрузить метки">
-                <Download /> JSON
-              </a>
+              !reviewer && (
+                <a className="wk-link" download href={api + '/listen/export'} aria-label="Выгрузить метки">
+                  <Download /> JSON
+                </a>
+              )
             ) : (
               <button onClick={save}>Сохранить</button>
             )}
           </div>
+          {held.length > 0 && (
+            <section className="lp-archive">
+              <b>Не отправлено · {held.length}</b>
+              <p>
+                Сохранено на этом устройстве. Версия могла измениться. Проверьте текст перед повторной
+                отправкой.
+              </p>
+              {held.map((x) => (
+                <p key={x.request}>
+                  {x.title || 'Метка'} {x.at != null && format(x.at, true)} ·{' '}
+                  {keys.find((k) => k[0] === x.kind)?.[1] ||
+                    { level: 'Громкость', note: 'Комментарий' }[x.kind] ||
+                    { note: 'Уточнение', restore: 'Вернуть', cancel: 'Отменить', finish: 'Завершить' }[
+                      x.op
+                    ]}{' '}
+                  {x.value || ''}
+                </p>
+              ))}
+              <button
+                onClick={() => {
+                  if (sending.current) return;
+                  const next = [...queue.current, ...held];
+                  if (!write(store + 'queue', next)) return;
+                  queue.current = next;
+                  project(next.slice());
+                  unsent.current = [];
+                  hold([]);
+                  write(store + 'unsent', []);
+                  save();
+                }}
+              >
+                Повторить отправку
+              </button>
+            </section>
+          )}
           {archived.length > 0 && (
             <details className="lp-archive">
-              <summary>Учтено в новой сборке · {archived.length}</summary>
+              <summary>
+                {reviewer ? 'Выполнено' : 'Учтено в новой сборке'} · {archived.length}
+              </summary>
               {archived.map((m) => (
                 <p key={m.id}>
                   v{m.version} · {format(m.at, true)} · {m.label} · {m.applied}
@@ -724,7 +809,9 @@ export default function Listening({ p, api, back }) {
           )}
           {!marks.length && (
             <p>
-              Нажми кнопку, как только услышишь проблему. Здесь можно переслушать место и добавить детали.
+              {reviewer
+                ? 'Нажмите кнопку при прослушивании. Здесь можно уточнить или снять свою метку.'
+                : 'Нажми кнопку, как только услышишь проблему. Здесь можно переслушать место и добавить детали.'}
             </p>
           )}
           {marks
@@ -759,7 +846,8 @@ export default function Listening({ p, api, back }) {
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
-                      post({ op: 'note', id: m.id, value: text });
+                      if (m.kind === 'note' && !text.trim()) return;
+                      post({ op: 'note', id: m.id, value: text.trim() });
                       editNote('');
                     }}
                   >
@@ -771,7 +859,7 @@ export default function Listening({ p, api, back }) {
                       maxLength={750}
                       onChange={(e) => setText(e.target.value)}
                     />
-                    <button className="wk-cta">
+                    <button className="wk-cta" disabled={m.kind === 'note' && !text.trim()}>
                       <Check />
                       Сохранить
                     </button>{' '}
@@ -799,7 +887,10 @@ export default function Listening({ p, api, back }) {
         <dialog
           className="lp-dialog"
           ref={(el) => {
-            if (el && !el.open) el.showModal();
+            if (el && !el.open) {
+              el.showModal();
+              el.querySelector('textarea')?.focus({ preventScroll: true });
+            }
           }}
           aria-label="Комментарий к записи"
           onCancel={(e) => {

@@ -126,6 +126,101 @@ test('Access separation, timeline feedback, private edits, project state and rev
   assert.equal((await (await ask()).json()).tracks.length, 1);
   assert.equal((await ask('/audio/' + second.tracks[1].id)).status, 404);
   assert.equal((await hit('/deliver-next', 'PUT', {})).status, 404);
+  const v2 = second.tracks[1].id;
+  const markReview = {
+    op: 'add',
+    id: 'quick-sound-1',
+    track,
+    kind: 'level',
+    at: 9.752,
+    approved: true,
+    staff: true,
+    prev: v2,
+  };
+  const submitReview = (who, ops) => ask('/listen', { ops, author: 'Оля' }, { cookie: who });
+  assert.equal((await submitReview(cookie, [markReview])).status, 403);
+  assert.equal(
+    (await admin('/test/actions', 'POST', { action: 'useEdition', edition: 'R01', ids: [v2] })).status,
+    409,
+  );
+  await a({ action: 'reviewButtons', value: true });
+  assert.equal((await ask('/audio/' + v2)).status, 404);
+  const reviewer = async () => {
+    const r = await ask();
+    assert.equal((await r.json()).listen.marks.length, 0);
+    return cookie + '; ' + r.headers.get('set-cookie').split(';')[0];
+  };
+  const oneCookie = await reviewer(),
+    otherCookie = await reviewer();
+  const userGet = async (who) => await (await ask('', null, { cookie: who })).json();
+  const userPost = (ops) => submitReview(oneCookie, ops);
+  assert.equal((await userPost([{ ...markReview, track: v2 }])).status, 404);
+  assert.equal((await userPost([{ ...markReview, id: 'guest-unknown', kind: 'sample' }])).status, 400);
+  assert.equal(
+    (await userPost([{ ...markReview, id: 'guest-blank', kind: 'note', value: '  ' }])).status,
+    400,
+  );
+  assert.equal((await userPost([{ ...markReview, at: -0.2 }])).status, 400);
+  assert.equal((await userPost([{ op: 'position', track, at: 3 }])).status, 400);
+  assert.equal((await userPost([markReview, { op: 'cancel', id: 'internal-note' }])).status, 404);
+  assert.equal((await userGet(oneCookie)).listen.marks.length, 0);
+  const quickNote = {
+    ...markReview,
+    id: 'quick-text-2',
+    kind: 'note',
+    at: 1.244,
+    value: 'Нужно время вспомнить',
+  };
+  const sent = await (await userPost([markReview, markReview, quickNote])).json();
+  assert.equal(sent.listen.marks.length, 2);
+  assert.equal(sent.listen.marks[0].start, 4.752);
+  assert.equal(sent.listen.marks[1].note, 'Нужно время вспомнить');
+  assert.equal(sent.listen.marks[1].prev, undefined);
+  const other = await userGet(otherCookie);
+  assert.equal(other.listen.marks.length, 0);
+  assert.equal(other.comments.length, 3);
+  assert.equal(other.comments[1].text, 'Громкость');
+  assert.equal(other.comments[1].approved, false);
+  assert.equal(other.comments[1].staff, false);
+  assert.equal(other.comments[1].at, 9.752);
+  assert.equal(JSON.stringify(other).includes(v2), false);
+  const adminAfter = await (await admin('/test')).json();
+  assert.equal(adminAfter.quickOwners, undefined);
+  assert.equal(adminAfter.comments.at(-1).author, 'Оля');
+  assert.equal(adminAfter.comments.at(-1).at, 1.244);
+  assert.equal(
+    adminAfter.listen.marks.some((m) => m.id === quickNote.id),
+    false,
+  );
+  assert.equal(
+    (await download()).marks.some((m) => m.id === quickNote.id),
+    false,
+  );
+  const cancel = { op: 'cancel', id: quickNote.id };
+  assert.equal((await submitReview(otherCookie, [cancel])).status, 404);
+  assert.equal((await userPost([cancel])).status, 200);
+  assert.equal((await userGet(otherCookie)).comments.length, 2);
+  assert.equal((await userGet(oneCookie)).listen.marks[1].cancelled, true);
+  assert.equal(
+    (
+      await userPost([
+        { ...cancel, op: 'restore' },
+        { ...cancel, op: 'note', value: 'После имени' },
+      ])
+    ).status,
+    200,
+  );
+  assert.equal((await userGet(oneCookie)).comments.at(-1).text, 'После имени');
+  await a({ action: 'resolve', id: quickNote.id, done: true });
+  assert.equal((await userPost([cancel])).status, 409);
+  assert.equal((await userGet(oneCookie)).listen.marks[1].applied, 'Выполнено');
+  await a({ action: 'visibility', id: track, value: false });
+  assert.equal((await userGet(oneCookie)).listen.marks.length, 0);
+  assert.equal((await userGet(oneCookie)).comments.length, 0);
+  await a({ action: 'visibility', id: track, value: true });
+  await a({ action: 'reviewButtons', value: false });
+  assert.equal((await userGet(oneCookie)).listen, undefined);
+  assert.equal((await userPost([markReview])).status, 403);
   await a({ action: 'link', mode: 'rotate' });
   assert.equal((await ask()).status, 403);
   assert.equal((await ask('/audio/' + track)).status, 403);
@@ -149,4 +244,31 @@ test('Gap keys follow the phrase just heard. Cut and noise stay as review window
   assert.equal(identify(r, 1.4, 'small').review, true);
   assert.equal(identify(r, 4.22, 'cut').clip, 'second');
   assert.equal(identify(r, 4.22, 'noise').delta, undefined);
+});
+
+test('Only a complete, current edition can be made visible as a group', () => {
+  const { useEdition } = require('./work-feedback');
+  const good = (ok) => {
+    if (!ok) throw Error('refused');
+  };
+  const p = {
+    tracks: [
+      { id: 'a', number: 1, series: 'one', shared: true },
+      { id: 'b', number: 2, series: 'one', shared: false, edition: 'R01' },
+      { id: 'c', number: 2, series: 'two', shared: false, edition: 'R01' },
+    ],
+    comments: [{ text: 'saved', track: 'a' }],
+  };
+  for (const ids of [['b'], ['a', 'c'], ['b', 'a', 'c'], ['b', 'b']])
+    assert.throws(() => useEdition(p, { edition: 'R01', ids }, good));
+  assert.deepEqual(
+    p.tracks.map((t) => t.shared),
+    [true, false, false],
+  );
+  useEdition(p, { edition: 'R01', ids: ['b', 'c'] }, good);
+  assert.deepEqual(
+    p.tracks.map((t) => t.shared),
+    [false, true, true],
+  );
+  assert.equal(p.comments[0].text, 'saved');
 });

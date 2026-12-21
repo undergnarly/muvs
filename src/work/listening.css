@@ -881,3 +881,33 @@
     font-size: 14px;
   }
 }
+
+.wk .wk-feedback-tools {
+  margin-top: 18px;
+  padding: 4px 16px 10px;
+  background: #ffffff05;
+  border: 1px solid #ffffff1f;
+  border-radius: 14px;
+}
+.wk .wk-feedback-tools p,
+.wk .wk-feedback-tools ol {
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 0 0 10px;
+  color: #b8bebb;
+}
+.wk .wk-feedback-tools summary {
+  cursor: pointer;
+  padding-block: 10px;
+}
+.wk .wk-feedback-tools p[role='status'] {
+  padding-top: 12px;
+  color: #d4fa68;
+}
+.wk .lp-dialog {
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+}
+.wk .lp-dialog textarea {
+  font-size: 16px;
+}

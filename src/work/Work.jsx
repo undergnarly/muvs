@@ -40,6 +40,9 @@ const admin = pathParts[0] === 'admin';
 const slug = pathParts[admin ? 2 : 1] || '';
 const api = '/api/work/' + (admin ? 'admin' : 'review') + (slug ? '/' + slug : '');
 const href = (s) => '/admin/work/' + s;
+const ruAmount = new Intl.PluralRules('ru');
+const amount = (n, one, few, many) => n + ' ' + ({ one, few, many }[ruAmount.select(n)] || many);
+const recordings = (n) => amount(n, 'запись', 'записи', 'записей');
 const pad = (n) => String(n).padStart(2, '0');
 const clock = (n) =>
   !Number.isFinite(n) ? '00:00' : pad(Math.floor(n / 60)) + ':' + pad(Math.floor(n % 60));
@@ -445,6 +448,30 @@ function Admin({ p, mutate, receive, mode, setMode, active, select }) {
     mutate({ action: 'link', mode: what }).then(() => setInput(false));
   }
   const shared = p.tracks.filter((t) => t.shared).length;
+  const bySeries = new Map();
+  for (const t of p.tracks)
+    if (!bySeries.has(t.series) || bySeries.get(t.series).number < t.number) bySeries.set(t.series, t);
+  const latest = Array.from(bySeries.values());
+  const edition = latest[0]?.edition;
+  const ready =
+    edition &&
+    latest.every((t) => t.edition === edition) &&
+    (latest.some((t) => !t.shared) || shared !== latest.length);
+  async function releaseEdition() {
+    if (!ready) return;
+    if (
+      !confirm(
+        'Показать по клиентской ссылке «' +
+          edition +
+          '» (' +
+          recordings(latest.length) +
+          ')? Все прежние версии станут скрыты от клиента. Файлы и комментарии сохранятся в студии.',
+      )
+    )
+      return;
+    if (await mutate({ action: 'useEdition', edition, ids: latest.map((t) => t.id) }))
+      say('На клиентской странице выбрана версия ' + edition + '.');
+  }
   return (
     <section className="wk-admin">
       <div className="wk-row wk-tools wk-wrapline">
@@ -542,7 +569,7 @@ function Admin({ p, mutate, receive, mode, setMode, active, select }) {
           {mode === 'access' && (
             <>
               <p>
-                {shared} из {p.tracks.length} записей доступны по ссылке. Остальные версии, личные заметки и
+                По ссылке видны {shared} из {p.tracks.length} версий. Остальные версии, личные заметки и
                 монтажный лист видны только тебе.
               </p>
               <div className="wk-row wk-wrapline">
@@ -573,6 +600,42 @@ function Admin({ p, mutate, receive, mode, setMode, active, select }) {
               {input && p.share && (
                 <input readOnly aria-label="Адрес" value={join(p)} onFocus={(e) => e.target.select()} />
               )}
+              <div className="wk-feedback-tools">
+                {notice && <p role="status">{notice}</p>}
+                <label className="wk-todo">
+                  <input
+                    type="checkbox"
+                    checked={!!p.reviewButtons}
+                    onChange={(e) => mutate({ action: 'reviewButtons', value: e.target.checked })}
+                  />
+                  Быстрые метки для клиента
+                </label>
+                <p>
+                  Клиент сможет слушать подряд и отмечать правки на ходу. Они появятся в «Правках». Доступ к
+                  записям меняется отдельно.
+                </p>
+                {ready && (
+                  <details>
+                    <summary>
+                      Подготовить {edition} для клиента · {recordings(latest.length)}
+                    </summary>
+                    <p>
+                      Проверь состав. Предыдущие версии останутся у тебя вместе с комментариями. Ссылка
+                      сохранится.
+                    </p>
+                    <ol>
+                      {latest.map((t) => (
+                        <li key={t.id}>
+                          {t.title} · {clock(Math.round(t.duration))}
+                        </li>
+                      ))}
+                    </ol>
+                    <button className="wk-cta" type="button" onClick={releaseEdition}>
+                      Показать клиенту только {edition}
+                    </button>
+                  </details>
+                )}
+              </div>
               <details>
                 <summary>Настроить видимость записей</summary>
                 {p.tracks.map((t) => (
@@ -609,7 +672,6 @@ function Admin({ p, mutate, receive, mode, setMode, active, select }) {
                     defaultValue={p.description}
                   />
                   <button>Сохранить</button>
-                  <small>{notice}</small>
                 </form>
               </details>
             </>
@@ -1352,18 +1414,30 @@ function Review({ p, receive, refresh, onError }) {
           {p.description && <p>{p.description}</p>}
         </div>
       </section>
-      {admin && track && (
-        <a className="lp-launch" href={href(slug) + '?listen=1'}>
+      {(admin || p.reviewButtons) && track && (
+        <a className="lp-launch" href={(admin ? href(slug) : '/work/' + slug) + '?listen=1'}>
           <div>
             <strong>Слушать всё подряд</strong>
             <small>
-              {series.length} записей · {clock(series.reduce((n, g) => n + g[0].duration, 0))} ·{' '}
-              {p.listen?.marks?.filter((m) => !m.cancelled && !m.applied).length || 0} меток для агента
+              {recordings(series.length)} · {clock(Math.round(series.reduce((n, g) => n + g[0].duration, 0)))}{' '}
+              ·{' '}
+              {admin
+                ? amount(
+                    p.listen?.marks?.filter((m) => !m.cancelled && !m.applied).length || 0,
+                    'метка',
+                    'метки',
+                    'меток',
+                  ) + ' для агента'
+                : 'Ставьте метки во время прослушивания'}
             </small>
           </div>
           <span className="wk-cta wk-button">
             <Play />
-            {series.some((g) => g[0].id === p.listen?.cursor?.track) ? 'Продолжить' : 'Начать'}
+            {!admin
+              ? 'Слушать'
+              : series.some((g) => g[0].id === p.listen?.cursor?.track)
+                ? 'Продолжить'
+                : 'Начать'}
           </span>
         </a>
       )}
@@ -1410,7 +1484,9 @@ function Review({ p, receive, refresh, onError }) {
             <aside className="wk-list">
               <div className="wk-row wk-between">
                 <h2>Записи</h2>
-                <span className="wk-light">{clock(series.reduce((n, g) => n + g[0].duration, 0))}</span>
+                <span className="wk-light">
+                  {clock(Math.round(series.reduce((n, g) => n + g[0].duration, 0)))}
+                </span>
               </div>
               {series.length > 5 && (
                 <input
@@ -1437,7 +1513,7 @@ function Review({ p, receive, refresh, onError }) {
                   {series.map((g) => (
                     <option value={g[0].series} key={g[0].series}>
                       {p.comments.some((c) => c.track === g[0].id && c.approved) ? '✓ ' : ''}
-                      {g[0].title} · {clock(g[0].duration)}
+                      {g[0].title} · {clock(Math.round(g[0].duration))}
                     </option>
                   ))}
                 </select>
@@ -1491,7 +1567,7 @@ function Review({ p, receive, refresh, onError }) {
                               : ''}
                         </small>
                       </span>
-                      <span>{clock(t.duration)}</span>
+                      <span>{clock(Math.round(t.duration))}</span>
                     </button>
                   );
                 })}
@@ -1649,7 +1725,7 @@ function Review({ p, receive, refresh, onError }) {
                 <div className="wk-row wk-between wk-numbers">
                   <b>{precise(at)}</b>
                   <Jump key={track.id} at={at} duration={duration} stop={stop} seek={seek} />
-                  <small>{clock(duration)}</small>
+                  <small>{clock(Math.round(duration))}</small>
                 </div>
                 <div className="wk-controls">
                   <button
@@ -1914,7 +1990,7 @@ export default function Work() {
     try {
       const p = key ? await req(api + '/open', { key }) : await req();
       receive(p);
-      if (key) history.replaceState(null, '', location.pathname);
+      if (key) history.replaceState(null, '', location.pathname + location.search);
       document.title = (p.title || 'Проекты') + ' · MUVS Work';
     } catch (e) {
       onError(e);
@@ -1969,8 +2045,16 @@ export default function Work() {
             </div>
           )}
           {slug ? (
-            admin && new URLSearchParams(location.search).get('listen') === '1' && data.tracks?.length ? (
-              <Listening p={data} api={api} back={href(slug)} />
+            (admin || data.reviewButtons) &&
+            new URLSearchParams(location.search).get('listen') === '1' &&
+            data.tracks?.length ? (
+              <Listening
+                p={data}
+                api={api}
+                back={admin ? href(slug) : '/work/' + slug}
+                reviewer={!admin}
+                author={!admin ? localRead('author') : ''}
+              />
             ) : (
               <Review p={data} receive={receive} refresh={load} onError={onError} />
             )
