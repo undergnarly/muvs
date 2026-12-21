@@ -5,14 +5,15 @@ const express = require('express'),
   path = require('node:path'),
   fs = require('node:fs');
 const hash = (b) => createHash('sha256').update(b).digest('hex');
-const fingerprint = '07f74c2519169a1b8f3b540ed0be1a55c69c594f3b4614dd0bac0f753551b1c6';
+const fingerprint = '263f93bd285b166c70cc058369381239ba2e0e879771a49cc41b01c4f67066cf';
 module.exports = ({ api, assets, root, save, fileFor, good }) => {
   const file = path.join(root, 'pending-' + fingerprint),
     project = fileFor('secret-ingredient');
   const started = new Set();
   const allowed = (req, res, next) => {
     if (
-      fs.existsSync(project) ||
+      !fs.existsSync(project) ||
+      JSON.parse(fs.readFileSync(project, 'utf8')).cleanImport ||
       Date.now() > Date.parse('2026-12-24T00:00Z') ||
       hash(req.get('X-Work-Delivery') || '') !==
         '364f785e61fb15aeb714247700d803632f6ee0be82707cc04c8bd110206b7b73'
@@ -31,12 +32,12 @@ module.exports = ({ api, assets, root, save, fileFor, good }) => {
     if (fs.existsSync(path.join(assets, h))) return -1;
     return fs.existsSync(part(h)) ? fs.statSync(part(h)).size : 0;
   }
-  api.put('/deliver', allowed, express.raw({ limit: '70kb' }), (req, res) => {
+  api.put('/deliver-next', allowed, express.raw({ limit: '70kb' }), (req, res) => {
     good(Buffer.isBuffer(req.body) && hash(req.body) === fingerprint);
     if (!fs.existsSync(file)) fs.writeFileSync(file, req.body, { mode: 0o600, flag: 'wx' });
     res.json(Object.fromEntries(Object.keys(load().files).map((h) => [h, pos(h)])));
   });
-  api.put('/deliver/:hash/:offset', allowed, express.raw({ limit: '5mb' }), async (req, res) => {
+  api.put('/deliver-next/:hash/:offset', allowed, express.raw({ limit: '5mb' }), async (req, res) => {
     const { hash: h, offset } = req.params;
     const limit = load().files[h];
     good(/^[a-f0-9]{64}$/.test(h) && Number.isInteger(limit));
@@ -60,16 +61,34 @@ module.exports = ({ api, assets, root, save, fileFor, good }) => {
       started.delete(h);
     }
   });
-  api.post('/deliver', allowed, (req, res) => {
+  api.post('/deliver-next', allowed, (req, res) => {
     const m = load();
     good(
       m.state.slug === 'secret-ingredient' &&
-        !fs.existsSync(project) &&
+        fs.existsSync(project) &&
         Object.keys(m.files).every((h) => pos(h) === -1),
       'Incomplete',
       409,
     );
-    save(m.state);
+    const p = JSON.parse(fs.readFileSync(project, 'utf8'));
+    good(
+      !p.cleanImport &&
+        m.state.tracks.every((t) => p.tracks.some((v) => v.series === t.series && v.number === 1)),
+      'Project changed',
+      409,
+    );
+    for (const t of m.state.tracks) {
+      const old = p.tracks.find((v) => v.series === t.series && v.number === 1);
+      t.number = 1 + Math.max(...p.tracks.filter((v) => v.series === t.series).map((v) => v.number));
+      t.shared = old.shared && t.number === 2;
+      if (!p.comments.some((c) => c.track === old.id && !c.private)) old.shared = false;
+      p.tracks.push(t);
+    }
+    p.files.push(...m.state.files);
+    p.plan = m.state.plan;
+    p.questions = m.state.questions;
+    p.cleanImport = true;
+    save(p);
     fs.unlinkSync(file);
     res.status(201).json({ count: m.state.tracks.length });
   });
