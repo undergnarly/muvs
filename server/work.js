@@ -75,6 +75,7 @@ function validatePeaks(v) {
   return v;
 }
 module.exports = function work({ dataDir, requireAdmin, install }) {
+  const planSteps = ['j0', 'j1', 'j2', 'j3', 'j4', 'j5', 'jExtra7', 'jExtra8'];
   const api = express.Router(),
     root = path.resolve(dataDir, 'work'),
     assets = path.join(root, 'media'),
@@ -204,23 +205,21 @@ module.exports = function work({ dataDir, requireAdmin, install }) {
     const { title, slug, description = '' } = req.body || {};
     good(validSlug(slug), 'Адрес должен содержать 2–66 латинских букв, цифр или дефисов.');
     good(!fs.existsSync(fileFor(slug)), 'Такой адрес уже используется.', 409);
-    res
-      .status(201)
-      .json(
-        adminView(
-          save({
-            title: str(title),
-            slug,
-            description: str(description, 800, true),
-            share: null,
-            rev: 0,
-            tasks: [],
-            tracks: [],
-            comments: [],
-            state: {},
-          }),
-        ),
-      );
+    res.status(201).json(
+      adminView(
+        save({
+          title: str(title),
+          slug,
+          description: str(description, 800, true),
+          share: null,
+          rev: 0,
+          tasks: [],
+          tracks: [],
+          comments: [],
+          state: {},
+        }),
+      ),
+    );
   });
   api.get('/admin/:slug', (req, res) => res.json(adminView(get(req.params.slug))));
   api.get('/admin/:slug/audio/:id', (req, res) => {
@@ -256,6 +255,8 @@ module.exports = function work({ dataDir, requireAdmin, install }) {
             v.length <= 12000,
         );
         p.state[key] = v;
+        const position = planSteps.indexOf(key);
+        if (p.plan && position >= 0 && p.tasks[position]) p.tasks[position].done = v === '1';
       }
       good(JSON.stringify(p.state).length <= 1600000, 'Много заметок. Выгрузите CSV.', 413);
     });
@@ -300,6 +301,10 @@ module.exports = function work({ dataDir, requireAdmin, install }) {
         case 'task':
           good(typeof b.done === 'boolean');
           find(p.tasks).done = b.done;
+          if (p.plan) {
+            const key = planSteps[p.tasks.findIndex((t) => t.id === b.id)];
+            if (key) p.state[key] = b.done ? '1' : '0';
+          }
           break;
         case 'comment':
           comment(p, b, true);
@@ -376,16 +381,14 @@ module.exports = function work({ dataDir, requireAdmin, install }) {
     if (res.headersSent) return next(err);
     const status =
       err instanceof multer.MulterError ? 413 : err instanceof SyntaxError ? 400 : err.status || 500;
-    return res
-      .status(status)
-      .json({
-        error:
-          status === 413
-            ? 'Файл слишком большой. Максимум 94 МБ.'
-            : status >= 500
-              ? 'Не удалось сохранить данные. Повторите запрос.'
-              : err.message,
-      });
+    return res.status(status).json({
+      error:
+        status === 413
+          ? 'Файл слишком большой. Максимум 94 МБ.'
+          : status >= 500
+            ? 'Не удалось сохранить данные. Повторите запрос.'
+            : err.message,
+    });
   });
   return api;
 };

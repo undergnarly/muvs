@@ -28,5 +28,6 @@ data/db.json
 data/uploads/
 data/image-previews/
 data/dubplates/
+data/work/
 output/
 .playwright-cli/

@@ -12,6 +12,8 @@ const loadApp = createCachedStartupImport(() => import('./AppRoot.jsx'));
 const App = React.lazy(loadApp);
 const SiteProvider = React.lazy(() => import('./context/DataContext').then((module) => ({ default: module.DataProvider })));
 const DubplatesPage = React.lazy(() => import('./components/pages/DubplatesPage'));
+const Work = React.lazy(() => import('./work/Work.jsx'));
+const isWork = /^\/(?:admin\/)?work(?:\/[a-z0-9][a-z0-9-]{1,65})?\/?$/.test(window.location.pathname);
 const Studio = React.lazy(() => import('./studio/Studio.jsx'));
 const isStudio = /^\/admin\/studio(?:\/(?:mastering|content|calendar|padtake|dj))?\/?$/i.test(window.location.pathname);
 const isDubplates = /^\/dubplates\/?$/i.test(window.location.pathname);
@@ -20,10 +22,10 @@ const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
     <React.StrictMode>
         <BrowserRouter>
             <React.Suspense fallback={null}>
-                {isStudio ? <Studio /> : isDubplates ? <DubplatesPage /> : <SiteProvider><App /></SiteProvider>}
+                {isWork ? <Work /> : isStudio ? <Studio /> : isDubplates ? <DubplatesPage /> : <SiteProvider><App /></SiteProvider>}
             </React.Suspense>
         </BrowserRouter>
     </React.StrictMode>,
 );
 
-startAfterLoaderPaint(window.__muvsLoaderPainted, { isLibrary: isDubplates || isStudio, loadApp, mount });
+startAfterLoaderPaint(window.__muvsLoaderPainted, { isLibrary: isDubplates || isStudio || isWork, loadApp, mount });

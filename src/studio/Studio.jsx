@@ -215,7 +215,7 @@ export default function Studio() {
             <nav aria-label="Студия">{pages.map(([key,label,Icon])=>
                 <a key={key} className={section===key?'s-current':''} aria-current={section===key?'page':undefined}
                     href={route(key,scope)+(!section&&['mastering','padtake'].includes(key)&&open&&track?'#'+track.id:'')}>
-                    {React.createElement(Icon)}{label}</a>)}</nav>
+                    {React.createElement(Icon)}{label}</a>)}<a href="/admin/work"><ListChecks/>Work</a></nav>
             <div className="s-row"><a href="/admin" className="s-desktop s-quiet">Админка</a>
                 <button className={'s-icon s-note-link'+(page==='notes'?' lit':'')} aria-label="Правки" title="Правки" disabled={switchLocked} onClick={()=>{
                     if(section){location.assign(route('',scope)+'&view=notes');return;}

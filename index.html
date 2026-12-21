@@ -16,7 +16,7 @@
         if (event.target.rel === 'preload') event.target.rel = 'stylesheet';
       }
     }, true);
-    if (!/^\/(?:admin|login|projects|dubplates)(?:\/|$)/i.test(location.pathname)) {
+    if (!/^\/(?:admin|login|projects|dubplates|work)(?:\/|$)/i.test(location.pathname)) {
       window.addEventListener('muvs:loader-painted', function () {
       // Build replaces only the URL, never an eager document-level preload.
       var appRootModuleUrl = /* muvs:app-root-url */ null;

@@ -12,7 +12,7 @@ const CORE_NAVIGATION = Object.freeze([
     { title: 'Radio', url: '/radio' },
 ]);
 const RESERVED = new Set(['music', 'mixes', 'code', 'about', 'radio', 'news', 'cv', 'lecture', 'lecture-text',
-    'admin', 'login', 'projects', 'dubplates', 'reels', 'test', 'api', 'assets', 'uploads', 'images', 'videos', 'fonts',
+    'admin', 'login', 'projects', 'dubplates', 'work', 'reels', 'test', 'api', 'assets', 'uploads', 'images', 'videos', 'fonts',
     'home-old', 'music-old', 'mixes-old', 'code-old', 'about-old', 'news-old', 'cv-old', 'lecture-old', 'lecture-text-old']);
 const LEGACY = Object.freeze({ 'home-old': '/', 'music-old': '/music', 'mixes-old': '/mixes', 'code-old': '/code',
     'about-old': '/about', 'news-old': '/news', 'cv-old': '/cv', 'lecture-old': '/lecture', 'lecture-text-old': '/lecture-text' });
@@ -100,6 +100,7 @@ export function buildPublicSeo({ pathname = '/', search = '', data = {}, languag
         description: ru ? 'Эта страница недоступна.' : 'This page is not available.',
         paragraphs: [ru ? 'Эта страница недоступна. Откройте меню, чтобы найти музыку, миксы и проекты.' : 'This page is not available. Use the site navigation to find music, mixes and projects.'] });
     if (!safePath) return notFound();
+    if (/^\/(?:admin\/)?work(?:\/[a-z0-9][a-z0-9-]{1,65})?\/?$/.test(path)) return makePrivate('MUVS Work');
     if (path === '/reels') return makePrivate('Reels Studio');
     if (path.startsWith('/reels/')) return notFound();
     if (/^\/(?:admin|login|projects|dubplates)(?:\/|$)/i.test(path)) {
