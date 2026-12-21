@@ -47,7 +47,7 @@ const entry = (p) => ({
   description: p.description,
   updated: p.updated,
   rev: p.rev,
-  count: p.tracks.length,
+  count: new Set(p.tracks.map((t) => t.series)).size,
   open: p.comments.filter((c) => !c.done).length,
   tasks: p.tasks.length,
   left: p.tasks.filter((t) => !t.done).length,
@@ -74,7 +74,7 @@ function validatePeaks(v) {
   good(Array.isArray(v) && v.length <= 600 && v.every((x) => Number.isInteger(x) && x >= 0 && x <= 255));
   return v;
 }
-module.exports = function work({ dataDir, requireAdmin, install }) {
+module.exports = function work({ dataDir, requireAdmin }) {
   const planSteps = ['j0', 'j1', 'j2', 'j3', 'j4', 'j5', 'jExtra7', 'jExtra8'];
   const api = express.Router(),
     root = path.resolve(dataDir, 'work'),
@@ -141,7 +141,49 @@ module.exports = function work({ dataDir, requireAdmin, install }) {
       return res.status(403).json({ error: 'Запрос не с сайта.' });
     next();
   });
-  if (install) install({ api, assets, root, save, fileFor, writeJSON, good });
+  // Migrate the first normalized waveforms to the integer scale of the studio player.
+  {
+    const name = 'secret-ingredient';
+    if (fs.existsSync(fileFor(name))) {
+      const p = get(name);
+      if (p.plan === 'de5f4cb420d3a42e439a3265f4ab843ca0592fe4dd7a8348d0bc56eb50bf730c') {
+        const convert = (data) => data.map((x) => Math.min(100, Math.round(94 * Math.sqrt(x))));
+        const replace = (hash, fn) => {
+          const text = fs.readFileSync(path.join(assets, hash), 'utf8');
+          const version = fn(text);
+          const key = require('node:crypto').createHash('sha256').update(version).digest('hex');
+          const destination = path.join(assets, key);
+          if (!fs.existsSync(destination))
+            fs.writeFileSync(destination, version, { mode: 0o600, flag: 'wx' });
+          return key;
+        };
+        const js = p.files.find((f) => f.id === 'client-pre');
+        js.file = replace(js.file, (source) =>
+          source
+            .replace('открываю по одному сету «сухой 21»', 'открываю общий сет «01–09 • Голос PRE CODEX»')
+            .replace('к рабочим прослушкам от 21 декабря', 'к голосу PRE от 21 декабря')
+            .replace('Правки переноси в копии сетов.', 'Для правок сохрани свою копию общего сета PRE.'),
+        );
+        p.plan = replace(p.plan, (text) =>
+          text.replace(
+            /(<script id="data" type="application\/json">)([\s\S]+?)(<\/script>)/,
+            (_, head, body, tail) => {
+              const d = JSON.parse(body);
+              for (const a of Object.keys(d.waves)) {
+                if (Math.max(...d.waves[a]) <= 1) d.waves[a] = convert(d.waves[a]);
+              }
+              if (d.jobs?.[0]?.desc)
+                d.jobs[0].desc =
+                  'Сравни короткие варианты на странице проекта. Открой в Live общий сет PRE, сохрани свою копию. Сверь статус 07-028.';
+              return head + JSON.stringify(d).replaceAll('<', '\\u003c') + tail;
+            },
+          ),
+        );
+        for (const t of p.tracks) if (t.wav && Math.max(...t.peaks) <= 1) t.peaks = convert(t.peaks);
+        save(p);
+      }
+    }
+  }
   api.post('/review/:slug/open', (req, res) => {
     limit(req, 'open', 36);
     const p = get(req.params.slug);

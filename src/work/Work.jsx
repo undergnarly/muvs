@@ -1080,6 +1080,10 @@ function Review({ p, receive, refresh, onError }) {
     [p.comments, track?.id],
   );
   const [err, problem] = useState('');
+  const bars = useMemo(() => {
+    const peaks = track?.peaks || [];
+    return peaks.length && Math.max(...peaks) <= 1 ? peaks.map((x) => 94 * Math.sqrt(x)) : peaks;
+  }, [track?.peaks]);
   const mediaUrl = track ? api + '/audio/' + track.id : '';
   const duration = track?.duration || 1;
   const play = () => {
@@ -1129,6 +1133,15 @@ function Review({ p, receive, refresh, onError }) {
       }
     }
     localWrite(slug + '.track', id);
+    if (window.innerWidth < 819) {
+      const target =
+        document.querySelectorAll('.wk-entries button')[series.findIndex((g) => g.some((t) => t.id === id))];
+      if (target && !filter)
+        target.parentElement.scrollLeft = Math.max(
+          0,
+          target.offsetLeft - target.parentElement.offsetLeft - 8,
+        );
+    }
     if (start || window.innerWidth < 819) {
       if (mode) setMode('');
       requestAnimationFrame(() => box.current?.scrollIntoView({ block: 'start' }));
@@ -1303,6 +1316,27 @@ function Review({ p, receive, refresh, onError }) {
                   onChange={(e) => setFilter(e.target.value)}
                 />
               )}
+              {series.length > 1 && (
+                <select
+                  aria-label="К записи"
+                  className="wk-jump"
+                  value={track.series}
+                  onChange={(e) => {
+                    const t = series.find((g) => g[0].series === e.target.value)?.[0];
+                    if (t) {
+                      setFilter('');
+                      select(t.id, 0, false);
+                    }
+                  }}
+                >
+                  {series.map((g) => (
+                    <option value={g[0].series} key={g[0].series}>
+                      {p.comments.some((c) => c.track === g[0].id && c.approved) ? '✓ ' : ''}
+                      {g[0].title} · {clock(g[0].duration)}
+                    </option>
+                  ))}
+                </select>
+              )}
               <div className="wk-entries">
                 {series.map((g, i) => {
                   const current = track.series === g[0].series,
@@ -1329,13 +1363,27 @@ function Review({ p, receive, refresh, onError }) {
                             )
                       }
                     >
-                      <span className="wk-num">{current ? playing ? <Pause /> : <Play /> : pad(i + 1)}</span>
+                      <span className="wk-num">
+                        {current ? (
+                          playing ? (
+                            <Pause />
+                          ) : (
+                            <Play />
+                          )
+                        ) : (
+                          t.title.match(/^\d+[А-Я]?(?=\s)/)?.[0] || pad(i + 1)
+                        )}
+                      </span>
                       <span className="wk-grow">
                         <b>{t.title.replace(/^\d+[А-Я]?\s+/, '')}</b>
                         <small>
                           {t.title.match(/^\d+[А-Я]?\s+/)?.[0] || ''} {g.length > 1 ? ' · v' + t.number : ''}
                           {admin && !t.shared ? ' · личная' : ''}
-                          {open ? ' · ' + open + ' правок' : ''}
+                          {open
+                            ? ' · ' + open + ' к проверке'
+                            : p.comments.some((c) => c.track === t.id && c.approved)
+                              ? ' · ✓ согласовано'
+                              : ''}
                         </small>
                       </span>
                       <span>{clock(t.duration)}</span>
@@ -1453,7 +1501,7 @@ function Review({ p, receive, refresh, onError }) {
                       preserveAspectRatio="none"
                       aria-hidden="true"
                     >
-                      {track.peaks.map((h, i) => (
+                      {bars.map((h, i) => (
                         <rect
                           key={i}
                           x={i * 3}

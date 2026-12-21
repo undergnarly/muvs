@@ -1147,3 +1147,27 @@ html.work-page #root {
     width: 36px;
   }
 }
+
+.wk .wk-jump {
+  display: none;
+}
+@media (max-width: 819px) {
+  .wk .wk-list .wk-jump {
+    display: block;
+    width: 100%;
+    margin: 10px 0 4px;
+    min-height: 43px;
+    color: var(--ink);
+    font-size: 15px;
+    text-overflow: ellipsis;
+  }
+  .wk .wk-list input[type='search'] {
+    display: none;
+  }
+  .wk .wk-entries {
+    position: relative;
+  }
+  .wk .wk-num {
+    min-width: 27px;
+  }
+}
