@@ -1,5 +1,14 @@
 # Third-party notices
 
+## Beatmaker vocal percussion model
+
+The parameters in `server/beatmaker/avp.json` were trained on spectral and timing
+features derived from Alejandro Delgado's [Amateur Vocal Percussion Dataset](https://doi.org/10.5281/zenodo.5036529)
+(2021, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Preprocessing,
+onset detection, negative examples, training and evaluation are specific to
+Beatmaker. The recordings and the owner's private sample bank are excluded.
+
+
 ## Grainient — React Bits
 
 The Grainient shaders and Oklab color conversion in `src/utils/grainient.js`

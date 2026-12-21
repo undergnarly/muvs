@@ -29,5 +29,6 @@ data/uploads/
 data/image-previews/
 data/dubplates/
 data/work/
+data/studio/
 output/
 .playwright-cli/
