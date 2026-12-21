@@ -2,7 +2,7 @@ import test from 'node:test';
 import {Buffer} from 'node:buffer';
 import assert from 'node:assert/strict';
 import {race, replay, stones} from './distance.js';
-import {bar} from './cadence.js';
+import {bar, paddle} from './cadence.js';
 
 function play(kind,rowing,avoid,fps=60){
     const g=race(kind);
@@ -59,4 +59,39 @@ test('fast forwarding awards no free distance, rewinding cannot farm the route',
     assert.equal(g.score,before);
     g.advance(4);
     assert.equal(g.score,0);
+});
+
+test('the oar changes banks only after a successful stroke and carries over the stern',()=>{
+    for(const kind of ['koto','dub']){
+        const game=race(kind);
+        const pose=()=>paddle(game.now-game.struck,game.hits);
+        const advance=t=>{
+            while(game.now+.1<t)game.advance(game.now+.1);
+            game.advance(t);
+        };
+        assert.equal(pose().hand,-1);
+        for(const [i,side] of [-1,1,-1,1].entries()){
+            const t=game.first+i*bar;
+            advance(t);
+            assert.equal(pose().hand,side);
+            game.strike(t);
+            advance(t+.1);
+            game.strike(t+.1);
+            advance(t+.31);
+            assert.equal(pose().hand,side);
+            assert.ok(pose().dip>.95);
+            game.strike(t+.31);
+            advance(t+.55);
+            assert.equal(game.combo,0);
+            assert.equal(pose().hand,side);
+            advance(t+1.07);
+            assert.ok(Math.abs(pose().hand)<.12 && pose().lift>.99);
+            assert.ok(pose().ripple>0 && pose().side===side);
+            advance(t+1.36);
+            assert.equal(pose().hand,-side);
+            assert.equal(game.hits,i+1);
+        }
+        game.advance(0);
+        assert.equal(pose().hand,-1);
+    }
 });

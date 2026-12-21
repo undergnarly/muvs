@@ -85,3 +85,11 @@ export function stroke(age) {
         ripple:ease(.08,.17,age)*(1-ease(.46,1.49,age)),
     };
 }
+
+// Transfer above the stern after the blade clears the water. Even two
+// adjacent taps at opposite edges of the timing window are 48/35 s apart.
+export function paddle(age,hits) {
+    const side=hits%2 ? -1 : 1;
+    const carry=hits?ease(.81,1.33,age):1;
+    return {...stroke(age),side,hand:side*Math.cos(Math.PI*carry),lift:4*carry*(1-carry)};
+}

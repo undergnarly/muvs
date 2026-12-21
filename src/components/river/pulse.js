@@ -1,4 +1,4 @@
-import { bar, cadence, stroke } from './cadence';
+import { bar, cadence, paddle, stroke } from './cadence';
 import { ranking } from './ranking';
 import { race } from './distance';
 
@@ -105,7 +105,7 @@ export function pulse(canvas,transport,kind,ru) {
         }
         if(canvas.dataset.combo!==String(game.combo))canvas.dataset.combo=String(game.combo);
         if(canvas.dataset.hits!==String(game.hits))canvas.dataset.hits=String(game.hits);
-        return stroke(still?Infinity:age);
+        return grove?stroke(still?Infinity:age):paddle(still?Infinity:age,game.hits);
     }
     return {game,update,dispose(){
         control.abort();

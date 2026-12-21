@@ -34,13 +34,13 @@ function mount(canvas,transport,image,data,jungle,ru) {
         sheetArt:{value:atlas},grain:{value:ricePaper()},mirror:{value:mirror.texture},
         heading:{value:0},eye:{value:new T.Vector3()},skiff:{value:new T.Vector2()},angle:{value:0},
     };
-    for(const key of ['time','pixel','aspect','line','lens','bass','strings','day','land','boat','mirrorView','pull','splash'])u[key]={value:0};
+    for(const key of ['time','pixel','aspect','line','lens','bass','strings','day','land','boat','mirrorView','pull','splash','oarSide'])u[key]={value:0};
     const sky=paintSheet(u,false), water=paintSheet(u,true);
     const birds=flock(u);
     const landmark=monument(), statue=monumentModel(u,scene);
     const path=jungle?bend:course;
     const river=jungle?lagoon(scene,u):valley(scene,u);
-    const {group:hull,torso,oar}=skiff(u);
+    const {group:hull,row:moveOar}=skiff(u);
     const reduced=matchMedia('(prefers-reduced-motion: reduce)');
     scene.add(sky,water,birds,hull);
 
@@ -123,6 +123,7 @@ function mount(canvas,transport,image,data,jungle,ru) {
         const motion=stage.approach;
         u.pull.value=row.power;
         u.splash.value=row.ripple;
+        u.oarSide.value=row.side;
         const s=rhythm.game.distance;
         rocks(s,stage.banks);
         const before=pan;
@@ -157,11 +158,8 @@ function mount(canvas,transport,image,data,jungle,ru) {
         u.angle.value=yaw;
         hull.visible=stage.boat>.001;
         hull.position.set(boatX,scale*(-.042+.011*Math.sin(t*1.73)+.009*u.bass.value),-s);
-        hull.rotation.set(.013*Math.cos(t*1.4)+row.power*.024,yaw,.027*Math.sin(t*1.2)-.099*rudder+.047*row.dip,'YXZ');
-        // Pull around the hand pivot with the blade immersed, then
-        // feather it above the water on the recovery. Reflection uses the same pose.
-        torso.rotation.set(.28*row.sweep,.13*row.sweep,.1*row.dip,'YXZ');
-        oar.rotation.set(-.22*row.sweep+.04*row.dip,row.sweep,-.22+.29*row.dip,'YXZ');
+        hull.rotation.set(.013*Math.cos(t*1.4)+row.power*.024,yaw,.027*Math.sin(t*1.2)-.099*rudder-.047*row.hand*row.dip,'YXZ');
+        moveOar(row);
         statue.draw(camera,landmark(jungle,a,t,s,pan,heading,stage.mist,still));
         river.draw(camera,t,s,stage,pan);
 

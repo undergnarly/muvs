@@ -49,9 +49,6 @@ export async function prepare(url,kind) {
         boat.beginPath();boat.arc(62,42,25,Math.PI,2*Math.PI);boat.fill();
         boat.fillStyle='#645f5a';boat.beginPath();boat.arc(61,43,20,Math.PI,2*Math.PI);boat.fill();
 
-        brush(boat,44,16,57,57,29,soot);
-        brush(boat,20,24,73,17,16,soot);
-        brush(boat,37,48,81,49,2,ivory);
         function draw(now){
             frame=requestAnimationFrame(draw);
             if(document.hidden||now-prev<32)return;
@@ -140,11 +137,16 @@ export async function prepare(url,kind) {
                 g.rotate(angle);
                 stamp(g,boat.canvas,0,0,bw,bw*.88);
                 g.scale(bw/120,bw/120);
-                const x=-54+11*row.sweep, end=10+29*row.sweep+15*row.dip;
-                brush(g,-9,-17,x,end,4,soot);
-                brush(g,x+12,end-7,x-3,end+1,8,soot);
+                const lean=14*row.hand;
+                brush(g,lean,-36,0,5,29,soot);
+                brush(g,lean-26,-29,lean+27,-36,16,soot);
+                brush(g,-23,-4,21,-3,2,ivory);
+                const x=(54-11*row.sweep)*row.hand, end=10+29*row.sweep+15*row.dip+12*row.lift;
+                brush(g,9*row.hand,-17-6*row.lift,x,end,4,soot);
+                brush(g,x-12*row.hand,end-7,x+3*row.hand,end+1,8,soot);
                 if(row.ripple && !mirror){
-                    for(let i=0;i<3;i++)brush(g,x-16-i*3,end+6*i,x+15+i*3,end+5*i,3,ivory,row.ripple);
+                    const contact=48*row.side;
+                    for(let i=0;i<3;i++)brush(g,contact-16-i*3,27+6*i,contact+15+i*3,27+5*i,3,ivory,row.ripple);
                 }
                 g.restore();
             }

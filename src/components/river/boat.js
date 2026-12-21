@@ -122,19 +122,36 @@ export function skiff(uniforms) {
         const a=Math.PI*2*i/19;
         stick([-.125,1.678,1.25],[-.09+.323*Math.cos(a),1.48,1.29+.323*Math.sin(a)],.006,0x6e5949);
     }
-    stick([-.17,1.18,1.29],[-.34,.93,1.26],.094,0x314349,.083);
-    stick([.06,1.17,1.26],[-.25,1.05,1.04],.091,0x314349,.073);
-    // The legs stay fixed. The upper body pitches about the hips and
-    // carries the oar with it, keeping the hand on the shaft.
+    // The legs stay planted as the shoulders lean into each pull.
     const torso=finish();
     torso.geometry.translate(0,-.74,-1.34);
     torso.position.set(0,.74,1.34);
-    stick([.47,.41,-.2],[-1.07,-1.02,.61],.023,0x47332a);
-    stick([-.8,-.76,.46],[-1.07,-1.02,.61],.049,0x513a2e,.069);
+    // Local -Y runs from the lower grip to the blade.
+    stick([0,.65,0],[0,-1.60,0],.023,0x47332a);
+    stick([0,-1.19,0],[0,-1.60,0],.049,0x513a2e,.069);
     const oar=finish();
     torso.add(oar);
-    oar.position.set(-.34,.24,-.11);
-    return { group, torso, oar };
+    const up=new T.Vector3(0,1,0), grip=new T.Vector3();
+    const arms=[-1,1].map(side=>{
+        stick([0,0,0],[0,1,0],.09,0x314349,.073);
+        const arm=finish();
+        torso.add(arm);
+        arm.position.set(side*.14-.05,.44,-.05);
+        return {arm,side};
+    });
+    function row({hand,sweep,dip,lift}) {
+        torso.rotation.set(.28*sweep,-.13*hand*sweep,-.12-.11*hand*dip,'YXZ');
+        oar.position.set(.34*hand,.24+.18*lift,-.11+.4*lift);
+        oar.rotation.set(-1.06+.29*dip-.4*lift,hand*(1.12-sweep),0,'YXZ');
+        // Exchange the upper and lower grips without flipping the hull.
+        for(const {arm,side} of arms){
+            grip.set(0,.145*(1-side*hand)+side*.045*lift,0)
+                .applyQuaternion(oar.quaternion).add(oar.position).sub(arm.position);
+            arm.scale.y=grip.length();
+            arm.quaternion.setFromUnitVectors(up,grip.normalize());
+        }
+    }
+    return {group,row};
 }
 
 export function flock(uniforms) {
