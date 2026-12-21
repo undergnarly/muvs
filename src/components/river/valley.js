@@ -112,7 +112,7 @@ export function valley(scene,u) {
             el.mesh.rotation.z=angle+.012*Math.cos(.68*t+i);
         }
         const wide=Math.min(1.92,a);
-        bough(0,.91,.96,Math.min(.89,.97*wide),.52,4.9,.96,-.18);
+        bough(0,.958,1.006,Math.min(.89,.97*wide),.52,4.9,.96,-.18);
         bough(1,.045,1.06,Math.min(.78,.79*wide),.46,6.2,.74,.12);
         bough(2,1.095,.66,Math.min(.61,.61*wide),.365,7.1,.97,.125);
         petalsMesh.visible=stage.flowers>.07;

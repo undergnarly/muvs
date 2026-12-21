@@ -190,3 +190,58 @@ export function washModel(uniforms, kind) {
     });
     return new T.Mesh(new T.PlaneGeometry(1,1),mat);
 }
+
+// A mountain-scale landmark on the far side of the valley. A veil of
+// horizontal mist hides the base. The same plane is in the reflection pass.
+export function monumentModel(u,scene){
+    const texture=new T.Texture();
+    const material=new T.ShaderMaterial({
+        transparent:true,depthWrite:false,
+        uniforms:{...u,marble:{value:texture},fade:{value:0}},
+        vertexShader:`
+            varying vec2 v;
+            void main(){
+                v=uv;
+                gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+            }`,
+        fragmentShader:paper+`
+            uniform sampler2D marble;
+            uniform float fade,mirrorView;
+            varying vec2 v;
+            void main(){
+                vec4 stone=texture2D(marble,v);
+                if(stone.a<.012)discard;
+                float ink=dot(stone.rgb,vec3(.28,.59,.13));
+                float vapor=wash(vec2(v.x*3.1-time*.036,v.y*26.));
+                float rising=smoothstep(.08,.57,v.y+.21*(vapor-.5));
+                float mask=stone.a*fade*rising*(.935+.115*vapor);
+                vec3 shade=mix(vec3(.83,.84,.88),vec3(.71,.82,.77),jungle);
+                vec3 color=mix(vec3(.97,.937,.904),shade*ink,.93);
+                gl_FragColor=vec4(color+grainAt(gl_FragCoord.xy),mask*(1.-.47*mirrorView));
+            }`,
+    });
+    const mesh=new T.Mesh(new T.PlaneGeometry(1,1),material);
+    mesh.renderOrder=-2;
+    mesh.visible=false;
+    scene.add(mesh);
+    return {
+        draw(camera,landmark){
+            mesh.visible=!!landmark && landmark.alpha>.002;
+            if(!mesh.visible)return;
+            const {figure,x,height,alpha}=landmark;
+            if(!texture.image){
+                texture.image=figure;
+                texture.needsUpdate=true;
+            }
+            const depth=238, span=depth/u.lens.value;
+            const across=span*u.aspect.value*(x-.5);
+            const yaw=camera.rotation.y, sin=Math.sin(yaw), cos=Math.cos(yaw);
+            mesh.position.set(camera.position.x+across*cos-depth*sin,
+                span*height*.5,camera.position.z-depth*cos-across*sin);
+            mesh.rotation.y=yaw;
+            mesh.scale.set(height*span*figure.width/figure.height,height*span,1);
+            material.uniforms.fade.value=alpha;
+        },
+        dispose(){texture.dispose();},
+    };
+}

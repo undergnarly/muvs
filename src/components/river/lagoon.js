@@ -53,7 +53,7 @@ export function lagoon(scene,u) {
         }
         const wide=Math.min(a,1.91);
         fronds(0,1,-.31,.888,.54*wide,.43,5.3,-.13);
-        fronds(1,-1,.389,.782,.478*wide,.588,4.3,.13);
+        fronds(1,-1,.417,.804,.478*wide,.588,4.3,.13);
         fronds(2,1,-.525,.53,.39*wide,.42,3.4,-.31);
     }};
 }

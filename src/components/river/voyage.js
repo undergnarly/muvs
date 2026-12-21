@@ -4,7 +4,8 @@ import jungleUrl from './jungle.webp';
 import { profile } from './sound';
 import { lagoon } from './lagoon';
 import { bend, clamp, course, dynamics, headingAt, helm, ease, mix, stages, steer } from './current';
-import { ricePaper, paintSheet } from './ink';
+import { ricePaper, paintSheet, monumentModel } from './ink';
+import { monument } from './monument';
 import { valley } from './valley';
 import { skiff, flock } from './boat';
 import { shoals } from './shoals';
@@ -36,6 +37,7 @@ function mount(canvas,transport,image,data,jungle,ru) {
     for(const key of ['time','pixel','aspect','line','lens','bass','strings','day','land','boat','mirrorView','pull','splash'])u[key]={value:0};
     const sky=paintSheet(u,false), water=paintSheet(u,true);
     const birds=flock(u);
+    const landmark=monument(), statue=monumentModel(u,scene);
     const path=jungle?bend:course;
     const river=jungle?lagoon(scene,u):valley(scene,u);
     const {group:hull,torso,oar}=skiff(u);
@@ -160,6 +162,7 @@ function mount(canvas,transport,image,data,jungle,ru) {
         // feather it above the water on the recovery. Reflection uses the same pose.
         torso.rotation.set(.28*row.sweep,.13*row.sweep,.1*row.dip,'YXZ');
         oar.rotation.set(-.22*row.sweep+.04*row.dip,row.sweep,-.22+.29*row.dip,'YXZ');
+        statue.draw(camera,landmark(jungle,a,t,s,pan,heading,stage.mist,still));
         river.draw(camera,t,s,stage,pan);
 
         if(hull.visible){
@@ -189,6 +192,7 @@ function mount(canvas,transport,image,data,jungle,ru) {
         materials.forEach(m=>m.dispose());
         u.grain.value.dispose();
 
+        statue.dispose();
         atlas.dispose();
         mirror.dispose();
         renderer.dispose();

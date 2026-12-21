@@ -6,6 +6,7 @@ import { brush, cut, ivory, layer, red, soot, stamp, sunDisc } from './paper';
 import { clamp, dynamics, ease, helm, random, steer } from './current';
 import { profile } from './sound';
 import { pulse } from './pulse';
+import { monument } from './monument';
 
 export async function prepare(url,kind) {
     const jungle=kind==='dub', img=new Image();
@@ -17,6 +18,8 @@ export async function prepare(url,kind) {
     return {mount(canvas,_,transport,ru){
         canvas.dataset.mode='2d';
         const g=canvas.getContext('2d',{alpha:false});
+        const landmark=monument();
+        let distant;
         const reduce=matchMedia('(prefers-reduced-motion: reduce)');
         const controls=new AbortController();
         const rhythm=pulse(canvas,transport,kind,ru);
@@ -74,6 +77,26 @@ export async function prepare(url,kind) {
             g.fillStyle=ivory;g.fillRect(0,0,w,h);
             const diameter=Math.min(w*.215,h*.13)*(1+.05*bass);
             stamp(g,sun,w*(.48-.19*land),h*.257,diameter,diameter,.87);
+            const stone=landmark(jungle,w/h,t,rhythm.game.distance,pan,0,land,reduce.matches);
+            if(stone){
+                const {figure,x,height,alpha}=stone;
+                // Feather the marble into the ridge once, before painting
+                // the translucent peaks and palms in front of it.
+                if(!distant){
+                    const paint=layer(figure.width,figure.height);
+                    paint.drawImage(figure,0,0);
+                    const haze=paint.createLinearGradient(0,0,0,figure.height);
+                    haze.addColorStop(0,'#000');
+                    haze.addColorStop(.39,'#000');
+                    haze.addColorStop(jungle?.69:.83,'#0000');
+                    paint.globalCompositeOperation='destination-in';
+                    paint.fillStyle=haze;
+                    paint.fillRect(0,0,figure.width,figure.height);
+                    distant=paint.canvas;
+                }
+                const size=h*height;
+                stamp(g,distant,w*x,h*.455-size*.5,size*figure.width/figure.height,size,alpha);
+            }
             stamp(g,tiles[jungle?0:1],w*(.52-.026*pan),h*.445,Math.max(w,.52*h),h*.345,.66*land);
             if(!jungle)stamp(g,tiles[0],w*(.31-.041*pan),h*.527,h*.23,h*.24,.88*land);
             for(let i=0;i<10;i++){
@@ -128,7 +151,7 @@ export async function prepare(url,kind) {
             vessel(by+bw*.64,true);
             vessel(by,false);
             for(const side of [-1,1])
-                stamp(g,tiles[2],w*(.5+side*.398-pan*.07),h*.089,(jungle?-side:side)*w*.68,
+                stamp(g,tiles[2],w*(.5+side*.432-pan*.07),h*.068,(jungle?-side:side)*w*.68,
                     h*.373,.98*land,.05*Math.sin(t*.4+side));
         }
         frame=requestAnimationFrame(draw);
