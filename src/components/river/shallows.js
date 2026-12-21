@@ -5,6 +5,7 @@ import dub from './jungle.webp';
 import { brush, cut, ivory, layer, red, soot, stamp, sunDisc } from './paper';
 import { clamp, dynamics, ease, helm, random, steer } from './current';
 import { profile } from './sound';
+import { pulse } from './pulse';
 
 export async function prepare(url,kind) {
     const jungle=kind==='dub', img=new Image();
@@ -13,11 +14,12 @@ export async function prepare(url,kind) {
     const size=Math.floor(img.width/2);
     const tiles=[0,1,2,3].map(i=>cut(img,i%2*size,(i>>1)*size,size,size));
     const sun=sunDisc();
-    return {mount(canvas,_,transport){
+    return {mount(canvas,_,transport,ru){
         canvas.dataset.mode='2d';
         const g=canvas.getContext('2d',{alpha:false});
         const reduce=matchMedia('(prefers-reduced-motion: reduce)');
         const controls=new AbortController();
+        const rhythm=pulse(canvas,transport,kind,ru);
         const on=(name,fn)=>canvas.addEventListener(name,fn,{signal:controls.signal});
         let frame,prev,old,w,h,pan=0,rudder=0,target=0,drag,t=0;
         const rand=random(37);
@@ -43,7 +45,7 @@ export async function prepare(url,kind) {
         boat.lineTo(32,48);boat.fill();
         boat.beginPath();boat.arc(62,42,25,Math.PI,2*Math.PI);boat.fill();
         boat.fillStyle='#645f5a';boat.beginPath();boat.arc(61,43,20,Math.PI,2*Math.PI);boat.fill();
-        brush(boat,52,28,9,78,6,soot);
+
         brush(boat,44,16,57,57,29,soot);
         brush(boat,20,24,73,17,16,soot);
         brush(boat,37,48,81,49,2,ivory);
@@ -51,11 +53,12 @@ export async function prepare(url,kind) {
             frame=requestAnimationFrame(draw);
             if(document.hidden||now-prev<32)return;
             const audio=transport.audioTime();
+            const row=rhythm.update(audio,reduce.matches);
             const changed=w!==canvas.clientWidth||h!==canvas.clientHeight;
             if(!changed && audio===old && Math.abs(target-pan)<.003 && Math.abs(rudder)<.001)return;
             const dt=clamp((now-(prev||now))*.001,0,.1);
             prev=now;
-            if(!reduce.matches)t+=clamp(audio-(old??audio),0,.14);
+            if(!reduce.matches)t+=clamp(audio-(old??audio),0,.14)*(1+.73*row.power);
             old=audio;
             if(changed){
                 w=canvas.clientWidth;h=canvas.clientHeight;
@@ -84,16 +87,30 @@ export async function prepare(url,kind) {
                 brush(g,px,py,px+r*51,py-1,1+3*r,r<.16?red:soot,.032+.109*r);
             }
             const bx=w*.5+Math.min(w*.175,h*.18)*pan+Math.sin(t*.28)*4;
-            const by=h*.673+Math.sin(t)*1.2, bw=Math.min(h*.097,w*.164);
+            const by=h*(.673-row.power*.008)+Math.sin(t)*1.2, bw=Math.min(h*.097,w*.164);
             const angle=.63*rudder+.03*Math.sin(t);
-            g.save();g.translate(bx,by+bw*.64);g.scale(1,-.74);
-            stamp(g,boat.canvas,0,0,bw,bw*.88,.22,angle);g.restore();
-            stamp(g,boat.canvas,bx,by,bw,bw*.88,1,angle);
+            function vessel(y,mirror) {
+                g.save();
+                g.translate(bx,y);
+                if(mirror){g.scale(1,-.74);g.globalAlpha=.22;}
+                g.rotate(angle);
+                stamp(g,boat.canvas,0,0,bw,bw*.88);
+                g.scale(bw/120,bw/120);
+                const x=-54+11*row.sweep, end=10+29*row.sweep+15*row.dip;
+                brush(g,-9,-17,x,end,4,soot);
+                brush(g,x+12,end-7,x-3,end+1,8,soot);
+                if(row.ripple && !mirror){
+                    for(let i=0;i<3;i++)brush(g,x-16-i*3,end+6*i,x+15+i*3,end+5*i,3,ivory,row.ripple);
+                }
+                g.restore();
+            }
+            vessel(by+bw*.64,true);
+            vessel(by,false);
             for(const side of [-1,1])
                 stamp(g,tiles[2],w*(.5+side*.398-pan*.07),h*.089,(jungle?-side:side)*w*.68,
                     h*.373,.98*land,.05*Math.sin(t*.4+side));
         }
         frame=requestAnimationFrame(draw);
-        return ()=>{cancelAnimationFrame(frame);controls.abort();};
+        return ()=>{cancelAnimationFrame(frame);controls.abort();rhythm.dispose();};
     }};
 }

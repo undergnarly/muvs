@@ -108,6 +108,7 @@ export function skiff(uniforms) {
     // Bent knees, linen coat, tied sash and woven hat.
     stick([-.106,.32,1.27],[-.06,.79,1.35],.06,dark);
     stick([.145,.32,1.62],[.066,.79,1.36],.057,dark);
+    finish();
     stick([0,.65,1.34],[-.08,1.29,1.28],.204,0x284044,.132);
     stick([-.03,.91,1.315],[-.039,.999,1.307],.187,0xaa3e31);
     for(let i=0;i<7;i++) {
@@ -123,12 +124,17 @@ export function skiff(uniforms) {
     }
     stick([-.17,1.18,1.29],[-.34,.93,1.26],.094,0x314349,.083);
     stick([.06,1.17,1.26],[-.25,1.05,1.04],.091,0x314349,.073);
-    finish();
+    // The legs stay fixed. The upper body pitches about the hips and
+    // carries the oar with it, keeping the hand on the shaft.
+    const torso=finish();
+    torso.geometry.translate(0,-.74,-1.34);
+    torso.position.set(0,.74,1.34);
     stick([.47,.41,-.2],[-1.07,-1.02,.61],.023,0x47332a);
     stick([-.8,-.76,.46],[-1.07,-1.02,.61],.049,0x513a2e,.069);
     const oar=finish();
-    oar.position.set(-.34,.98,1.23);
-    return { group, oar };
+    torso.add(oar);
+    oar.position.set(-.34,.24,-.11);
+    return { group, torso, oar };
 }
 
 export function flock(uniforms) {

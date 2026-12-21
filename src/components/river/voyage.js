@@ -7,16 +7,17 @@ import { bend, clamp, course, dynamics, headingAt, helm, ease, mix, stages, stee
 import { ricePaper, paintSheet } from './ink';
 import { valley } from './valley';
 import { skiff, flock } from './boat';
+import { pulse as rhythmPulse } from './pulse';
 
 export async function prepare(url, kind) {
     const jungle=kind==='dub';
     const image=new Image();
     image.src=jungle?jungleUrl:atlasUrl;
     const [,data]=await Promise.all([image.decode(),profile(url)]);
-    return { mount: (canvas,journey,transport)=>mount(canvas,transport,image,data,jungle) };
+    return { mount: (canvas,journey,transport,ru)=>mount(canvas,transport,image,data,jungle,ru) };
 }
 
-function mount(canvas,transport,image,data,jungle) {
+function mount(canvas,transport,image,data,jungle,ru) {
     const mobile=matchMedia('(pointer: coarse)').matches;
     const context=canvas.getContext('webgl2',{antialias:!mobile,alpha:false});
     if(!context)throw new Error('No WebGL 2');
@@ -31,15 +32,16 @@ function mount(canvas,transport,image,data,jungle) {
         sheetArt:{value:atlas},grain:{value:ricePaper()},mirror:{value:mirror.texture},
         heading:{value:0},eye:{value:new T.Vector3()},skiff:{value:new T.Vector2()},angle:{value:0},
     };
-    for(const key of ['time','pixel','aspect','line','lens','bass','strings','day','land','boat','mirrorView'])u[key]={value:0};
+    for(const key of ['time','pixel','aspect','line','lens','bass','strings','day','land','boat','mirrorView','pull','splash'])u[key]={value:0};
     const sky=paintSheet(u,false), water=paintSheet(u,true);
     const birds=flock(u);
     const path=jungle?bend:course;
     const river=jungle?lagoon(scene,u):valley(scene,u);
-    const {group:hull,oar}=skiff(u);
+    const {group:hull,torso,oar}=skiff(u);
     const reduced=matchMedia('(prefers-reduced-motion: reduce)');
     scene.add(sky,water,birds,hull);
 
+    const rhythm=rhythmPulse(canvas,transport,jungle?'dub':'koto',ru);
     let target=0,pan=0,rudder=0,pointer;
     const controls=new AbortController();
     const listen=(name,fn)=>canvas.addEventListener(name,fn,{signal:controls.signal});
@@ -87,6 +89,7 @@ function mount(canvas,transport,image,data,jungle) {
         const playing=transport.snapshot().playing;
         const audio=transport.audioTime();
         const still=reduced.matches;
+        const row=rhythm.update(audio,still);
         if(!change && (clock>=3.9 || still) && (still || (!playing && previousAudio===audio)) &&
             Math.abs(target-pan)<.001 && Math.abs(rudder)<.001 && previousPlaying===playing) return;
         previousPlaying=playing;
@@ -114,7 +117,9 @@ function mount(canvas,transport,image,data,jungle) {
         u.day.value=stage.sun;
         u.time.value=t;
         const motion=stage.approach;
-        if(!still && playing && audioStep>0) travel+=Math.min(audioStep,.2)*motion*((jungle?.91:1.12)+.23*u.bass.value);
+        u.pull.value=row.power;
+        u.splash.value=row.ripple;
+        if(!still && playing && audioStep>0) travel+=Math.min(audioStep,.2)*(motion*((jungle?.91:1.12)+.23*u.bass.value)+row.power*.78);
         const s=travel;
         const before=pan;
         pan=approach(pan,target,still?5:1.85);
@@ -124,7 +129,7 @@ function mount(canvas,transport,image,data,jungle) {
         const yaw=-1.44*(1-stage.turn) - stage.turn*Math.atan((path(s+2)-path(s-2))*.25)
             - rudder*mix(.32,1,stage.turn) + .046*Math.sin(.43*t);
         const waterline=mix(.52,.568,motion);
-        const boatLine=mix(.326,.324,motion);
+        const boatLine=mix(.326,.324,motion)+.008*row.power;
         const start=4.85*lens/Math.min(a*.159,.118);
         const d=mix(start,clamp(8.2*lens/a,13.6,20.5),motion);
         // Keep the apparent scale close to the opening silhouette while
@@ -148,9 +153,11 @@ function mount(canvas,transport,image,data,jungle) {
         u.angle.value=yaw;
         hull.visible=stage.boat>.001;
         hull.position.set(boatX,scale*(-.042+.011*Math.sin(t*1.73)+.009*u.bass.value),-s);
-        hull.rotation.set(.013*Math.cos(t*1.4),yaw,.027*Math.sin(t*1.2)-.099*rudder,'YXZ');
-        oar.rotation.x=.37*Math.sin(t*1.82);
-        oar.rotation.z=.088*Math.cos(t*1.82);
+        hull.rotation.set(.013*Math.cos(t*1.4)+row.power*.024,yaw,.027*Math.sin(t*1.2)-.099*rudder+.047*row.dip,'YXZ');
+        // Pull around the hand pivot with the blade immersed, then
+        // feather it above the water on the recovery. Reflection uses the same pose.
+        torso.rotation.set(.28*row.sweep,.13*row.sweep,.1*row.dip,'YXZ');
+        oar.rotation.set(-.22*row.sweep+.04*row.dip,row.sweep,-.22+.29*row.dip,'YXZ');
         river.draw(camera,t,s,stage,pan);
 
         if(hull.visible){
@@ -173,6 +180,7 @@ function mount(canvas,transport,image,data,jungle) {
     frame=requestAnimationFrame(paint);
     return ()=>{
         controls.abort();
+        rhythm.dispose();
         cancelAnimationFrame(frame);
         const materials=new Set();
         scene.traverse(o=>{o.geometry?.dispose();if(o.material)materials.add(o.material);});

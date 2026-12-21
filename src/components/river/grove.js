@@ -2,6 +2,7 @@ import ronin from './ronin.webp';
 import bamboo from './jungle.webp';
 import { ease, random, steer } from './current';
 import { beat } from './rhythm';
+import { pulse } from './pulse';
 import { route, stepPose } from './trail';
 import { margins, pathArt, scenery } from './landscape';
 import { brush, canvasScene, cut, figure, ivory, layer, red, slash, soot, stamp } from './paper';
@@ -45,7 +46,7 @@ function culm(seed) {
     return g.canvas;
 }
 
-function grove({sprites,back,sun,transport}) {
+function grove({canvas,sprites,back,sun,transport,ru}) {
     const art=pathArt(back);
     const leaves=cut(back,628,640,624,610);
     const stems=[culm(23),culm(84),culm(38)];
@@ -56,6 +57,10 @@ function grove({sprites,back,sun,transport}) {
         branch:r()>.25, height:.61+r()*2.16,
     }));
     let target=0,pan=0,gesture=-1,dir=1;
+    const rhythm=pulse(canvas,transport,'grove',ru,(side,t,hit)=>{
+        gesture=t;
+        dir=hit?(Math.round(t/beat/8)%2?1:-1):side;
+    });
     function resize(w,h) {
         const g=layer(w*1.5,h*1.5);
         g.scale(1.5,1.5);
@@ -78,6 +83,7 @@ function grove({sprites,back,sun,transport}) {
         return g.canvas;
     }
     function draw({g,w,h,t,dt,elapsed,bass,notes,still}) {
+        const cut=rhythm.update(t,still);
         pan+=(target-pan)*(1-Math.exp(-dt*2.4));
         const stride=t/beat;
         const travel=still?0:stride*.082;
@@ -129,7 +135,7 @@ function grove({sprites,back,sun,transport}) {
         const since=(stride-swing*8)*beat;
         let attackSide=swing%2?1:-1;
         let phase=since;
-        const manual=gesture>=0 && t-gesture>=0 && t-gesture<.37 && Math.abs(since)>.28;
+        const manual=gesture>=0 && t-gesture>=0 && t-gesture<.37;
         if(manual){
             phase=t-gesture;
             attackSide=dir;
@@ -183,7 +189,7 @@ function grove({sprites,back,sun,transport}) {
             pose=phase<0?6:phase<.137?7:8;
         figure(g,sprites,poses[pose],hero,ground+bob,unit,pose>=6?attackSide:1);
         if(cutting)
-            slash(g,hero,ground-unit*.55,unit*.66,attackSide,phase,-.01,false);
+            slash(g,hero,ground-unit*.55,unit*.66,attackSide,phase,-.01,cut.ripple>0);
         margins(view,art,near,true);
         if(swing>1)stalk(swing-1);
         for(const p of plants)if(p.depth<=1)paintReed(p);
@@ -210,7 +216,7 @@ function grove({sprites,back,sun,transport}) {
     return {resize,draw,
         move(dx){target=steer(target,dx*1.82);},
         moving(){return Math.abs(target-pan)>.002;},
-        strike(side){gesture=transport.audioTime();dir=side;},
+        dispose:rhythm.dispose,
     };
 }
 export const prepare=url=>canvasScene(url,ronin,bamboo,grove);

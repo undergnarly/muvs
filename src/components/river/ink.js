@@ -54,7 +54,7 @@ const river = paper + `
     uniform sampler2D mirror;
     uniform vec3 eye;
     uniform vec2 skiff;
-    uniform float lens, boat, angle, hullScale, heading;
+    uniform float lens, boat, angle, hullScale, heading, pull, splash;
     void main(){
         float y=line-st.y;
         if(y<=0.) discard;
@@ -74,9 +74,10 @@ const river = paper + `
         float wake=abs(d.x)-.44-.22*max(0.,d.y);
         float foam=(1.-smoothstep(.03,.32,abs(wake+wave*.31)))*
             (1.-smoothstep(1.,8.,d.y))*smoothstep(-2.,.3,d.y);
-        float reach=length(d-vec2(-1.28,1.2));
-        float ripple=sin(reach*15.-time*4.)*(1.-smoothstep(.45,2.4,reach));
-        wave=wave*(.55+.46*detail+.29*bass)+boat*(.054*ripple+.073*foam);
+        float reach=length(d-vec2(-1.28,1.3+pull*.62));
+        float ripple=sin(reach*15.-time*7.)*(1.-smoothstep(.45,2.4,reach))*splash;
+        foam=foam*(1.+pull*.65)+max(0.,ripple)*.78;
+        wave=wave*(.55+.46*detail+.29*bass)+boat*(.15*ripple+.073*foam);
         vec2 uv=vec2(st.x,2.*line-st.y)+vec2(.011*wave+.0018*(scratch-.5),.058*wave)*detail;
         vec3 reflected=texture2D(mirror,clamp(uv,.002,.998)).rgb;
         float vermilion=smoothstep(.06,.28,reflected.r-reflected.g);
