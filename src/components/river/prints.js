@@ -44,20 +44,13 @@ export async function prints(){
     const passenger=slice(cast,[0,0,1254,1000],solid);
     const boat=slice(cast,[40,1012,1174,242],'#08070942');
     const tree=slice(shore,[0,0,1254,680]);
-    const walk=slice(shore,[0,703,1254,551],solid);
     const ink=[
         [10,138,390,151],[425,130,391,177],[842,137,407,173],
         [18,418,381,379],[425,420,396,376],[842,423,409,373],
         [7,930,399,243],[428,806,390,400],[858,891,358,255],
     ].map(rect=>slice(swash,rect));
-    const mist=layer(200,200);
-    const halo=mist.createRadialGradient(100,100,6,100,100,100);
-    halo.addColorStop(0,'#fffaf2d9');
-    halo.addColorStop(.53,'#fffaf288');
-    halo.addColorStop(1,'#fffaf200');
-    mist.fillStyle=halo;mist.fillRect(0,0,200,200);
     return {
-        mist:mist.canvas,passenger,boat,tree,walk,
+        passenger,boat,tree,
         jog:run,duel:enemies,flight:air,recover:fall,ink,
         roofs:[[8,15,759,323,28],[781,62,751,269,26],[20,391,719,363,26]]
             .map(([x,y,w,h,ridge])=>({image:slice(town,[x,y,w,h]),ridge})),

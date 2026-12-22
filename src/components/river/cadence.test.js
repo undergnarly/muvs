@@ -15,19 +15,19 @@ test('the authored route has room to land, and reaches both rooftops on the drop
     }
 });
 
-test('the arrival is free of prompts and leads into three spaced bridge jumps',()=>{
+test('the arrival is free of prompts and leads into a downbeat for each of the first ten actions',()=>{
     const game=cadence();
-    assert.equal(game.first,40*beat);
-    for(const t of [0,6,8,11,14,16]){
+    assert.equal(game.first,28*beat);
+    for(const t of [0,6,8,10,11]){
         to(game,t);
         assert.equal(game.strike(t),false);
         assert.equal(game.action,null);
         assert.equal(game.slipped,-Infinity);
     }
-    assert.deepEqual(route.slice(0,7).map(c=>c.tick),[40,48,56,64,68,72,76]);
-    assert.ok(route.slice(0,4).every(c=>c.move==='leap'));
+    assert.deepEqual(route.slice(0,10).map(c=>c.tick),[28,32,36,40,44,48,52,56,60,64]);
+    assert.ok(route.slice(0,3).every(c=>c.move==='leap'));
     assert.ok(!validCadence('grove',[8,16,24,32].map(n=>n*beat)));
-    assert.ok(validCadence('grove',[40,48,56,64,68].map(n=>n*beat)));
+    assert.ok(validCadence('grove',[28,32,36,40,44].map(n=>n*beat)));
 });
 
 test('progressively denser pairs are playable and validate on the server',()=>{
@@ -100,11 +100,11 @@ test('misses break the combo without moving the route, seeking cannot join two s
         assert.equal(g.strike(route[i-1].tick*beat+.06),false);
         assert.equal(g.combo,i);
     }
-    to(g,68*beat+.2);
+    to(g,44*beat+.2);
     assert.equal(g.combo,0);
     assert.equal(g.action.hit,false);
-    assert.equal(g.nextTick,72);
-    to(g,72*beat);
+    assert.equal(g.nextTick,48);
+    to(g,48*beat);
     assert.ok(g.strike(g.now));
     to(g,g.now+beat);
     assert.equal(g.strike(g.now),false);

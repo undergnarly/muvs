@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { road, gait, speed, pace, height, stride } from './road.js';
+import { road, gait, speed, pace, height, stride, lens } from './road.js';
 
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} ≠ ${b}`);
 
@@ -33,9 +33,27 @@ test('a changing run never moves an obstacle backwards, or changes its arrival b
             last=x;
         }
     }
-    near(path.at(14)-path.at(13),1.2*pace);
+    near(path.at(14)-path.at(13),1.7*pace);
     near(path.at(51)-path.at(50),pace);
-    assert.ok(speed(60)>speed(50) && speed(300)<=2);
+    assert.ok(speed(60)>speed(50) && speed(300)<2.5);
     path.reset();
     near(path.at(56),56*pace);
+});
+
+test('every early tap accelerates, widens the view and moves more pixels per beat',()=>{
+    let last=0;
+    for(let n=0;n<=40;n++){
+        const v=speed(n);
+        assert.ok(v*lens(v)>last);
+        if(n)assert.ok(lens(v)<lens(speed(n-1)));
+        last=v*lens(v);
+    }
+    const path=road();
+    path.change(28,10);
+    near(path.velocity(28),1);
+    near(path.velocity(31),1.7);
+    path.change(31,0);
+    near(path.velocity(31),1.7);
+    near(path.velocity(35),1);
+    assert.ok(speed(10)*lens(speed(10))>1.7);
 });

@@ -4,8 +4,8 @@ import { ease } from './current.js';
 export const bar=beat*4;
 const tolerance=.175;
 // Measured lengths of the full 140 BPM masters, in bars. Reserve six
-// bars for the standings. Veiled starts with one jump every other bar.
-const tracks={koto:[113,6,1], dub:[98,3,1], grove:[177,10,2]};
+// bars for the standings. Veiled opens on the downbeat of each bar.
+const tracks={koto:[113,6,1], dub:[98,3,1], grove:[177,7,1]};
 export function performanceFor(kind){
     const [length,start,step]=tracks[kind];
     return {first:start*bar, period:step*bar, finish:(length-6)*bar};
@@ -42,9 +42,10 @@ function mark(tick,code){
     if(tick+duration[code]<endTick)
         route.push({tick,move:moves[code],duration:duration[code]});
 }
-// Ten bars to dock, walk beneath the pine and break into a run.
-// Three clear leaps introduce the rhythm before the 16-bar change.
-for(let tick=grove.first/beat;tick<64;tick+=grove.period/beat)mark(tick,'J');
+// Establish a steady downbeat before adding offbeats. Ten clean taps
+// from the first bridge put the first promotion on the musical change.
+for(const [i,code] of Array.from('JJJFVJSFJ').entries())
+    mark(Math.round((grove.first+i*grove.period)/beat),code);
 arrangement.forEach((phrase,i)=>{
     const start=64+i*16;
     for(const note of phrases[phrase].split(' ')){

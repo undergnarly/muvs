@@ -74,7 +74,6 @@ export function guards(g,{x,line,tick,u,size,w,still},game,art){
         const cx=x0+scale*(down?.46*ease(.07,.71,age):-.09*ease(-1.1,0,age));
         g.save();
         g.globalAlpha=1-ease(.8,1.26,age);
-        stamp(g,art.mist,cx,y-scale*.52,scale*1.45,scale*1.44,.81);
         figure(g,art.duel,guard[frame],cx,y,scale,-1);
         if(down && !still){
             const impact=1-ease(.13,.68,age);
@@ -117,14 +116,13 @@ function artFrame(body,step){
 export function runner(g,cam,game,body,art){
     const {size:u,line,tick,anchor,still,weight,distance}=cam;
     const y=line-body.height*cam.u;
-    const step=gait(distance);
+    const step=gait(distance,cam.at);
     const [sheet,index]=artFrame(body,step);
     const rect=({jog,flight:air,recover:fall,duel:fight})[sheet][index];
     const p=body.progress,arc=Math.sin(p*Math.PI);
     const live=body.move!=='run';
     const phase=Math.floor(step.frame/6);
     const marks=art.ink;
-    stamp(g,art.mist,anchor,y-u*.54,u*1.84,u*1.62,.92);
     if(!still){
         // Dry bristles follow the scarf, sweep into the jump, then
         // break into flecks on the descent. Keep the hat silhouette open.
