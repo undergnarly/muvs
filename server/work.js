@@ -153,7 +153,6 @@ module.exports = function work({ dataDir, requireAdmin }) {
       return res.status(403).json({ error: 'Запрос не с сайта.' });
     next();
   });
-  require('./work-install')({ api, assets, root, save, fileFor, good });
   api.post('/review/:slug/open', (req, res) => {
     limit(req, 'open', 36);
     const p = get(req.params.slug);
