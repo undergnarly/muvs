@@ -251,14 +251,16 @@ export function ranking(canvas,game,ru,kind,tracks) {
         const summary=[say('За этот трек  ','This run  ')+format(kind,value(),ru)];
         if(kind==='grove'){
             summary.push(say('Прыжков  ','Jumps  ')+game.hits);
+            if(game.strikes)summary.push(say('Ударов  ','Strikes  ')+game.strikes);
             if(game.airHits)summary.push(say('В воздухе  ','In air  ')+game.airHits);
         }
+        const line=summary.map(item=>item.replace(/ +/g,'\u00a0')).join('\u00a0· ');
         if(collection){
-            viewer(final,tracks,tracks.findIndex(track=>track.kind===kind),ru,collection,summary.join(' · '));
+            viewer(final,tracks,tracks.findIndex(track=>track.kind===kind),ru,collection,line);
         }else{
             element(final,'h2','',tracks.find(track=>track.kind===kind).title);
             standings(final,results,ru,kind,failed);
-            element(final,'p','run-summary',summary.join(' · '));
+            element(final,'p','run-summary',line);
             if(results?.gift)prize(final,true,ru);
         }
         if(failed && value()>saved)

@@ -1,5 +1,6 @@
 import { load, characterSheet, layer } from './paper';
-import stride from './stride.webp';
+import jog from './jog.webp';
+import duel from './duel.webp';
 import flight from './flight.webp';
 import recover from './recover.webp';
 import houses from './houses.webp';
@@ -20,8 +21,8 @@ function slice(img,[x,y,w,h],color){
 // Keep all drawings at their native resolution until the final draw.
 // Lift the unpainted paper just once, as for the Oud cast.
 export async function prints(){
-    const [run,air,fall,town,kit,swash]=await Promise.all(
-        [stride,flight,recover,houses,props,strokes].map((url,i)=>load(url).then(img=>characterSheet(img,i<3)))
+    const [run,air,fall,enemies,town,kit,swash]=await Promise.all(
+        [jog,flight,recover,duel,houses,props,strokes].map((url,i)=>load(url).then(img=>characterSheet(img,i<3)))
     );
     const ink=[
         [10,138,390,151],[425,130,391,177],[842,137,407,173],
@@ -36,7 +37,7 @@ export async function prints(){
     mist.fillStyle=halo;mist.fillRect(0,0,200,200);
     return {
         mist:mist.canvas,
-        stride:run,flight:air,recover:fall,ink,
+        jog:run,duel:enemies,flight:air,recover:fall,ink,
         roofs:[[8,15,759,323,28],[781,62,751,269,26],[20,391,719,363,26]]
             .map(([x,y,w,h,ridge])=>({image:slice(town,[x,y,w,h]),ridge})),
         hall:slice(town,[766,446,768,300]), pier:slice(town,[7,864,729,141]),

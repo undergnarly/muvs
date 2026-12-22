@@ -20,9 +20,9 @@ export function scenery(back,sun,art){
     const sakura=cut(back,0,632,626,622);
     const reeds=reedBed(art.grass);
     const water=layer(1,1);
-    function mountain(g,{w,h,tick,still,line,bass,notes,zoom,city,dusk}){
+    function mountain(g,{w,h,tick,travel,still,line,bass,notes,zoom,city,dusk}){
         const scale=Math.min(h,w*1.48);
-        const time=still?0:tick;
+        const time=still?0:travel;
         const radius=Math.min(h*.237,w*.323)*(1+(.072*bass+.021*notes)+.18*(zoom-1));
         const sunY=h*(.315-.058*city+.075*dusk);
         const sunX=w*(.646+.06*Math.sin(time*.023));
@@ -56,7 +56,7 @@ export function scenery(back,sun,art){
         for(let i=0;i<7;i++){
             const x=(w*1.45+scale*.2-(time*scale*.006)% (w*1.55))-scale*i*.034;
             const y=sunY+scale*(.04+.048*Math.sin(i*.91+.2));
-            const wing=scale*.013, flap=wing*(.43+.6*Math.sin(time*2.8+i));
+            const wing=scale*.013, flap=wing*(.43+.6*Math.sin((still?0:tick)*2.8+i));
             brush(g,x,y,x-wing,y-flap,wing*.33,soot,.82);
             brush(g,x,y,x+wing,y-flap,wing*.34,soot,.82);
         }
@@ -65,7 +65,7 @@ export function scenery(back,sun,art){
         stamp(g,sakura,b*.12+drift,h*.098,-b,b,.96-.58*city,-.12);
     }
 
-    function river(g,{w,h,tick,still,line,bass,city}){
+    function river(g,{w,h,tick,travel,still,line,bass,city}){
         const depth=h-line,now=still?0:tick;
         const ratio=g.canvas.width/w,sy=Math.round(line*g.canvas.height/h);
         const sourceHeight=Math.min(sy,Math.round(depth*ratio*1.36));
@@ -97,7 +97,7 @@ export function scenery(back,sun,art){
             const x=rnd()*w+Math.sin(now*.7+i)*7;
             brush(g,x,y,x+5+rnd()*w*.14,y,1+rnd()*2.1,i%5?ivory:soot,i%5?.87:.24);
         }
-        const step=Math.min(h*1.16,w*1.23),shift=now*step*.232;
+        const step=Math.min(h*1.16,w*1.23),shift=(still?0:travel)*step*.123;
         for(let i=Math.floor(shift/step)-1;i<=(shift+w)/step+1;i++){
             const x=i*step-shift;
             stamp(g,reeds,x,h-step*.069,step*1.05,step*.396,.63-.21*city);

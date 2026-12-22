@@ -210,7 +210,7 @@ export async function canvasScene(url,cast,art,make) {
                 base=scene.resize(w,h);
             }
             if(!resized && t===old && age>1.05 && !scene.moving?.())return;
-            if(now-paint.prev<24 && !resized)return;
+            if(now-paint.prev<(scene.frameInterval??24) && !resized)return;
             const dt=clamp((now-(paint.prev??now))*.001,0,.085);
             paint.prev=now;
             age+=dt;

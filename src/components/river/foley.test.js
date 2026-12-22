@@ -63,12 +63,14 @@ test('a missed swing has air only, a hit has steel and a promotion has a longer 
     assert.ok(played[6].playbackRate.value<played[2].playbackRate.value);
 });
 
-test('aerial accents sound higher than the takeoff without a second sample',async()=>{
+test('aerial accents sound higher than the takeoff and running strikes use the Oud swing',async()=>{
     const {fx,played,fetches}=rehearsal();
     await fx.prepare('grove');
     fx.fire('grove',10);
     fx.fire('grove',10,{air:true});
-    assert.deepEqual(fetches,['bamboo.wav']);
+    assert.deepEqual(fetches,['bamboo.wav','swing.wav']);
+    fx.fire('grove',10,{blade:true});
+    assert.equal(played[2].buffer,'swing.wav');
     assert.ok(played[1].playbackRate.value>played[0].playbackRate.value);
 });
 

@@ -88,7 +88,7 @@ export function validCadence(kind,taps){
 
 export function cadence(){
     return {
-        ...grove, now:0, hits:0, airHits:0, strikes:0, best:[], run:[], index:0,
+        ...grove, seeks:0, now:0, hits:0, airHits:0, strikes:0, best:[], run:[], index:0,
         action:null, previous:null, slipped:-Infinity, echo:null,
         promoted:-Infinity, last:null,
         get combo(){return this.run.length;},
@@ -104,6 +104,7 @@ export function cadence(){
         },
         advance(t){
             if(t<this.now-.05 || t>this.now+.8){
+                this.seeks++;
                 this.miss(-Infinity);
                 this.index=0;
                 while(route[this.index] && this.nextTick*beat+tolerance<t)this.index++;

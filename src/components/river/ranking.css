@@ -80,6 +80,7 @@
 .oud-me + .oud-row:not(.oud-me) { border-color: transparent; }
 .more-places { color: #88736c; font-size: 10px; letter-spacing: 3px; line-height: 18px; }
 .no-scores { flex: 1; display: grid; place-items: center; min-height: 125px; color: #685955; font-size: 14px; }
+.run-summary { text-wrap: balance; }
 .run-summary, .gift-hint { color: #69564e; font-size: 13px; line-height: 1.35; margin: 10px 0 0; }
 .gift-hint { border-top: 1px solid #3e24211a; padding: 12px 6px 0; }
 .release-gift {

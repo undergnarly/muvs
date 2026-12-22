@@ -4,7 +4,7 @@ const samples={
     bamboo:new URL('./foley/bamboo.wav',import.meta.url).href,
     oar:new URL('./foley/oar.wav',import.meta.url).href,
 };
-const layers={duel:['swing','blade'],grove:['bamboo'],koto:['oar'],dub:['oar']};
+const layers={duel:['swing','blade'],grove:['bamboo','swing'],koto:['oar'],dub:['oar']};
 const pitches=[1,.963,1.026,.986,1.05,.946];
 
 // Keep the song on its native media element. Unlock a separate, shared
@@ -71,7 +71,8 @@ export function createFoley(audio,Context=globalThis.AudioContext||globalThis.we
             sound('swing',when,(action.hit?.235:.094)*level,accent?.86:pitch);
             if(action.hit)sound('blade',when,.166*level,accent?.74:1+(pitch-1)*.38);
         }else if(kind==='grove'){
-            sound('bamboo',when,action?.air?.17:.21,(action?.air?1.18:.84)*pitch);
+            if(action?.blade)sound('swing',when,.255,pitch);
+            else sound('bamboo',when,action?.air?.17:.21,(action?.air?1.18:.84)*pitch);
         }else{
             sound('oar',when,kind==='dub'?.205:.14,pitch*(kind==='dub'?.93:1));
         }
