@@ -88,7 +88,7 @@ function validatePeaks(v) {
   return v;
 }
 module.exports = function work({ dataDir, requireAdmin }) {
-  const planSteps = ['j0', 'j1', 'j2', 'j3', 'j4', 'j5', 'jExtra7', 'jExtra8'];
+  const planSteps = ['j0', 'j1', 'j2', 'j3', 'j4', 'j5', 'jExtra7', 'jExtra8', 'jExtra9'];
   const api = express.Router(),
     root = path.resolve(dataDir, 'work'),
     assets = path.join(root, 'media'),
