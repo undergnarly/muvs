@@ -1,16 +1,15 @@
-// World units. Each planted foot moves back nine hundredths of the
-// figure's height per drawing. Sixteen drawings return to the same foot.
+// Two steps of 16 drawings. Phase follows distance, even through a ramp.
 export const height=.56;
 export const stride=1.44*height;
 export const pace=stride*.60;
 export function gait(distance){
-    const exact=distance*16/stride;
+    const exact=distance*32/stride;
     const n=Math.round(exact);
-    const frame=(n%16+16)%16;
+    const frame=(n%32+32)%32;
     // Pin the sole during contact. Ease out the sub-frame correction
     // while the other ankle swings through the air.
-    const lock=[1,1,1,1,1,.62,.12,0][frame%8];
-    return {frame,shift:(n-exact)*lock*stride/16};
+    const lock=[1,1,1,1,1,1,1,1,1,.86,.62,.32,.12,.04,0,0][frame%16];
+    return {frame,shift:(n-exact)*lock*stride/32};
 }
 export function speed(combo){
     const rank=Math.floor(combo/10);

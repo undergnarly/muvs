@@ -10,6 +10,8 @@ import { gallery, ground, screens } from './roofs';
 import { guards, runner } from './runner';
 import { height, pace, road } from './road';
 import { prints } from './prints';
+import { framing, running, launch, walk } from './arrival';
+import { headland, mooring, stroll } from './landing';
 
 const rise=(tick,from,to,length)=>ease(from-length,from,tick)-ease(to,to+length,tick);
 function camera(frame,game,path){
@@ -28,14 +30,15 @@ function camera(frame,game,path){
     }
     if(hit?.hit && hit.move==='screen')accent+=.13*rise(tick,hit.tick+.9,hit.tick+1,1);
     const zoom=still?1:1+close*.055+accent*.48+.017*Math.sin(tick*Math.PI/16);
-    const u=Math.min(w*.18,h*.14,147)*zoom*(1+weight*.32);
+    const landing=still?1:1+.16*(1-ease(walk,running,tick));
+    const u=Math.min(w*.136,h*.106,112)*zoom*landing*(1+weight*.32);
     const line=h*(.635+.053*city+.058*city*weight);
-    const anchor=w*(w<h?.255:.285);
-    const distance=path.at(tick);
-    const offset=n=>path.offset(tick,n);
+    const {at,anchor,stage}=framing(tick,w,u,w*(w<h?.255:.285),still);
+    const distance=path.at(at);
+    const offset=n=>path.offset(at,n);
     const x=n=>anchor+offset(n)*u;
     return {...frame,time,weight,tick,zoom,city,line,x,u,anchor,dusk,
-        offset,distance,travel:distance/pace,size:u*height};
+        offset,distance,stage,travel:distance/pace-Math.max(0,walk-tick)*.17-15*(1-ease(walk,96,tick)),size:u*height};
 }
 
 function dot(g,x,y,r,near,ready,air,art){
@@ -136,24 +139,27 @@ function grove({canvas,back,sun,transport,ru},art){
                 label+='  ·  '+(extra?(ru?'Второй тап в воздухе':'Tap again in the air')
                     :(ru?'Уровень ':'Level ')+(game.level+1));
             }
-            const hidden=t>=game.finish;
+            const hidden=t>=game.finish || tick<launch;
             if(hint.hidden!==hidden)hint.hidden=hidden;
             if(hint.textContent!==label)hint.textContent=label;
             hint.classList.toggle('landed',game.combo>0 || miss);
             const data={hits:game.hits,strikes:game.strikes,combo:game.combo,nextTick:game.target,level:game.level,echo:game.echo??'',
-                section:area,action:body.hit?body.move:'recover'};
+                section:area,action:tick<running?cam.stage:body.hit?body.move:'recover'};
             for(const [k,v] of Object.entries(data)){
                 if(canvas.dataset[k]!==String(v))canvas.dataset[k]=String(v);
             }
             view.mountain(g,cam);
+            headland(g,cam,art);
+            mooring(g,cam,art);
             gallery(g,cam,art);
             ground(g,cam,art);
             screens(g,cam,game,art);
             guards(g,cam,game,art);
-            runner(g,cam,game,body,art);
+            if(cam.stage==='walk')stroll(g,cam,art);
+            else if(cam.stage==='run')runner(g,cam,game,body,art);
             view.river(g,cam);
             view.petals(g,cam);
-            marks(g,cam,game,art);
+            if(tick>=launch)marks(g,cam,game,art);
         },
         dispose(){
             canvas.removeEventListener('keydown',key);

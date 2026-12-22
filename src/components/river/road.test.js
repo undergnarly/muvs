@@ -4,8 +4,8 @@ import { road, gait, speed, pace, height, stride } from './road.js';
 
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} ≠ ${b}`);
 
-test('a stride uses eight distinct phases per leg, and covers the same distance at any tier',()=>{
-    assert.equal(new Set(Array.from({length:16},(_,i)=>gait(i*stride/16).frame)).size,16);
+test('a stride uses sixteen distinct phases per leg, and covers the same distance at any tier',()=>{
+    assert.equal(new Set(Array.from({length:32},(_,i)=>gait(i*stride/32).frame)).size,32);
     for(const count of [0,10,20,30,40,60,100]){
         const path=road();
         path.change(0,count);

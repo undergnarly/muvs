@@ -10,14 +10,11 @@ import { beat } from './rhythm';
 function cel(x,y,right,bottom,pivot,base,unit=305){
     return [x,y,right-x,bottom-y,pivot,base,unit];
 }
-// Ankle registration in the 4×4 compact jog. The second eight drawings
-// carry the opposite foot forward. The sole lifts in the last two poses.
-const jog=Array.from({length:16},(_,i)=>{
-    const col=i%4,row=i>>2;
-    const x=col*314,y=row*314;
-    const axis=[158,473,789,1101][col];
-    const floor=[288,601,915,1228][row];
-    return cel(x,y,Math.min(1254,x+314),Math.min(1254,y+314),axis,floor,249);
+// Two steps, with an independently posed half-step between each
+// pair of the earlier contact, passing and flight drawings.
+const jog=Array.from({length:32},(_,i)=>{
+    const x=(i%8)*192,y=(i>>3)*192;
+    return cel(x,y,x+192,y+192,x+98,y+176,154);
 });
 const air=[
     cel(1,69,320,365,187,360),
@@ -125,7 +122,7 @@ export function runner(g,cam,game,body,art){
     const rect=({jog,flight:air,recover:fall,duel:fight})[sheet][index];
     const p=body.progress,arc=Math.sin(p*Math.PI);
     const live=body.move!=='run';
-    const phase=Math.floor(step.frame/3);
+    const phase=Math.floor(step.frame/6);
     const marks=art.ink;
     stamp(g,art.mist,anchor,y-u*.54,u*1.84,u*1.62,.92);
     if(!still){

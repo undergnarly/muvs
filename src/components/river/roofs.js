@@ -50,6 +50,15 @@ export function ground(g,{w,x,u,line},art){
             const overhang=Math.min(.29*u,(right-left)*.2);
             span(g,image,left-overhang,right+overhang,y-h*ridge/image.height,h,w,149,deck,x,5.1);
         }else if(kind==='bank'){
+            // Ground the broken brush edge in the water. Leave the
+            // grass and both tips of the cutout untouched.
+            g.fillStyle='#100f11';
+            g.beginPath();
+            g.moveTo(left+d*.62,y+d*.3);
+            g.lineTo(right-d*.6,y+d*.3);
+            g.lineTo(right-d*1.55,line);
+            g.lineTo(left+d*1.78,line);
+            g.fill();
             span(g,art.bank,left,right,y-d*.66,d*1.81,w,91,deck,x,4.3);
         }else if(kind==='pier'){
             span(g,art.pier,left,right,y-d*.07,d*1.16,w,89,deck,x,3.85);
