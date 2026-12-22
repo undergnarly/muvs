@@ -79,6 +79,8 @@ function register({ api, assets, get, edit, good, time, str }) {
           const track = lookup(op.track);
           good(track, 'Запись не найдена.', 404);
           const at = time(op.at, track.duration + 0.1);
+          // Keep one shared list of edits, with independent resume points for each walk.
+          const pass = p.slug === 'ingredient-sound' && op.route === 'museum' ? (ls.museum ??= {}) : ls;
           if (op.op === 'add') {
             good(
               typeof op.id === 'string' &&
@@ -114,11 +116,11 @@ function register({ api, assets, get, edit, good, time, str }) {
                 title: before.title,
               };
             ls.marks.push(marker);
-            ls.finished = null;
+            pass.finished = null;
           }
           const stamp = Number.isFinite(op.when) ? Math.min(Date.now() + 2000, op.when) : Date.now();
-          if (!ls.cursor || stamp >= ls.cursor.when) ls.cursor = { track: track.id, at, when: stamp };
-          if (op.op === 'finish') ls.finished = now;
+          if (!pass.cursor || stamp >= pass.cursor.when) pass.cursor = { track: track.id, at, when: stamp };
+          if (op.op === 'finish') pass.finished = now;
         } else {
           const m = ls.marks.find((x) => x.id === op.id);
           good(m, 'Метка не найдена.', 404);
@@ -167,6 +169,7 @@ function register({ api, assets, get, edit, good, time, str }) {
       created: new Date().toISOString(),
       finished: p.listen?.finished || null,
       cursor: p.listen?.cursor || null,
+      ...(p.listen?.museum ? { museum: p.listen.museum } : {}),
       marks: (p.listen?.marks || []).filter((m) => !m.cancelled && !m.applied),
       applied: (p.listen?.marks || []).filter((m) => !m.cancelled && m.applied),
       answers,

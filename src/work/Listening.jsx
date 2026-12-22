@@ -18,7 +18,7 @@ import {
   Headphones,
 } from 'lucide-react';
 import './listening.css';
-import { routeFor } from './playlist';
+import { listeningPass, routeFor } from './playlist';
 const keys = [
   ['small', 'Пауза чуть', '+0,3 с'],
   ['more', 'Пауза больше', '+0,8 с'],
@@ -54,9 +54,9 @@ const ordered = (tracks) =>
   [...new Set(tracks.map((t) => t.series))].map(
     (s) => tracks.filter((t) => t.series === s).sort((a, b) => b.number - a.number)[0],
   );
-function preview(base, queue) {
+function preview(base, queue, museum) {
   const m = new Map((base.marks || []).map((a) => [a.id, a]));
-  let finished = base.finished;
+  let finished = (museum ? base.museum : base)?.finished;
   for (const op of queue) {
     if (op.op === 'add' && !m.has(op.id)) {
       m.set(op.id, {
@@ -71,8 +71,8 @@ function preview(base, queue) {
         note: op.value || '',
         local: true,
       });
-      finished = null;
-    } else if (op.op === 'finish') finished = true;
+      if ((op.route === 'museum') === museum) finished = null;
+    } else if (op.op === 'finish' && (op.route === 'museum') === museum) finished = true;
     else if (m.has(op.id)) {
       const x = m.get(op.id);
       if (op.op === 'note') m.set(op.id, { ...x, note: op.value });
@@ -85,16 +85,22 @@ function preview(base, queue) {
 export default function Listening({ p, api, back, reviewer = false, author = '' }) {
   const endpoint = api + '/listen',
     store = (reviewer ? 'muvs.review.listen.' : 'muvs.listen.') + p.slug + '.',
-    [tracks] = useState(() => ordered(p.tracks));
+    [pass] = useState(() =>
+      listeningPass(p.slug, ordered(p.tracks), new URLSearchParams(location.search).get('route')),
+    ),
+    { tracks } = pass,
+    museum = pass.id === 'museum',
+    positionKey = store + (museum ? 'position.museum' : 'position');
   const updated = useMemo(() => {
-    const latest = ordered(p.tracks);
-    return latest.length !== tracks.length || latest.some(
+    const current = listeningPass(p.slug, ordered(p.tracks), pass.id);
+    const latest = current.tracks;
+    return current.id !== pass.id || latest.length !== tracks.length || latest.some(
       (t, i) => t.id !== tracks[i]?.id || !!t.manualOnly !== !!tracks[i]?.manualOnly,
     );
-  }, [p.tracks, tracks]);
+  }, [p.tracks, p.slug, pass.id, tracks]);
   const [seed] = useState(() => {
-    const remote = p.listen?.cursor,
-      local = read(store + 'position');
+    const remote = (museum ? p.listen?.museum : p.listen)?.cursor,
+      local = read(positionKey);
     const point = (local?.when || 0) > (remote?.when || 0) ? local : remote;
     if (!point) return point;
     let id = point.track;
@@ -144,7 +150,7 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
     () => (remote.rev >= p.rev ? remote.listen : p.listen || { marks: [] }),
     [remote, p.listen, p.rev],
   );
-  const { marks, finished } = useMemo(() => preview(live, edits), [live, edits]);
+  const { marks, finished } = useMemo(() => preview(live, edits, museum), [live, edits, museum]);
   const archived = live.marks?.filter((m) => !m.cancelled && m.applied) || [];
   const last = marks.at(-1),
     timeNow = () => Math.max(0, Math.min(audio.current?.currentTime ?? at, track.duration));
@@ -211,11 +217,12 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
   function post(action) {
     // Review playback is local. Finishing a pass never approves an audio file.
     if (reviewer && (action.op === 'position' || action.op === 'finish')) {
-      write(store + 'position', { track: action.track, at: action.at, when: Date.now() });
+      write(positionKey, { track: action.track, at: action.at, when: Date.now() });
       return;
     }
-    const op = { ...action, request: makeId(), when: Date.now() };
-    if (op.op === 'position' && queue.current.at(-1)?.op === 'position' && !sending.current)
+    const op = { ...action, ...(museum ? { route: 'museum' } : {}), request: makeId(), when: Date.now() };
+    if (op.op === 'position' && queue.current.at(-1)?.op === 'position' &&
+        op.route === queue.current.at(-1).route && !sending.current)
       queue.current.pop();
     queue.current.push(op);
     if (!write(store + 'queue', queue.current)) status('Браузер не сохраняет офлайн');
@@ -232,7 +239,7 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
       t = tracks[k];
     if (!t || t.manualOnly || el.getAttribute('src') !== api + '/audio/' + t.id || el.readyState < 1) return;
     const position = { track: t.id, at: Math.min(t.duration, el.currentTime || 0), when: Date.now() };
-    write(store + 'position', position);
+    write(positionKey, position);
     if (force || position.when - lastPost.current > 12000) {
       lastPost.current = position.when;
       post({ op: 'position', track: t.id, at: position.at });
@@ -301,7 +308,7 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
     ended(false);
     say('');
     setMenu(false);
-    if (!t.manualOnly) write(store + 'position', { track: t.id, at: start, when: Date.now() });
+    if (!t.manualOnly) write(positionKey, { track: t.id, at: start, when: Date.now() });
     if (autoplay) play();
     else if (!t.manualOnly) post({ op: 'position', track: t.id, at: start });
   }
@@ -491,7 +498,7 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
         }}
       />
       {updated && (
-        <a className="lp-update" href={back + '?listen=1'}>
+        <a className="lp-update" href={back + pass.query}>
           Есть новая версия · перейти к ней
         </a>
       )}
@@ -524,7 +531,9 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
             <div className="wk-row wk-between">
               <span>
                 {manual
-                  ? 'ВСТАВКА ДЛЯ ВЕДУЩЕГО'
+                  ? 'ОТДЕЛЬНАЯ ЗАПИСЬ'
+                  : pass.title
+                  ? pass.title.toUpperCase()
                   : track.edition
                   ? 'ПРОСЛУШИВАНИЕ · ' + track.edition + (tracks.some((t) => t.alignedTo) ? '+' : '')
                   : 'СКВОЗНОЕ ПРОСЛУШИВАНИЕ'}
@@ -567,7 +576,7 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
             )}
             <div className="lp-tiny">
               <span>
-                Запись {idx + 1} / {tracks.length} · v{track.number}
+                {pass.order && !manual ? 'Сцена ' + (idx + 1) + ' / ' + pass.order.length : 'Запись ' + (idx + 1) + ' / ' + tracks.length} · v{track.number}
                 {track.edition ? ' ' + track.edition : track.wav ? ' PRE' : ''}
               </span>
               <span>

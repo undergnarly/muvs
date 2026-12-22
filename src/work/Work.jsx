@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import './work.css';
 import Listening from './Listening';
+import { listeningRoutes } from './playlist';
 
 const pathParts = location.pathname.split('/').filter(Boolean);
 const admin = pathParts[0] === 'admin';
@@ -1340,6 +1341,7 @@ function Review({ p, receive, refresh, onError }) {
   );
   const continuous = series.filter(([t]) => !t.manualOnly);
   const hasCues = continuous.length < series.length;
+  const routes = useMemo(() => listeningRoutes(slug, series.map(([t]) => t)), [series]);
   const canDownload = !admin && p.downloads && series.every(([t]) => t.format);
   const cloudPosition = admin && p.state?.['resume.' + active];
   const track = p.tracks.find((t) => t.id === active) || series[0]?.[0];
@@ -1535,7 +1537,24 @@ function Review({ p, receive, refresh, onError }) {
           {p.description && <p>{p.description}</p>}
         </div>
       </section>
-      {(admin || p.reviewButtons) && track && (
+      {(admin || p.reviewButtons) && track && routes.length > 0 && (
+        <nav className="lp-routes" aria-label="Слушать по маршруту">
+          {routes.map((r) => (
+            <a key={r.id} className="lp-launch" href={(admin ? href(slug) : '/work/' + slug) + r.query}>
+              <div>
+                <strong>{r.title} · {clock(Math.round(r.duration))}</strong>
+                <small>{r.id === 'museum' ? 'Музей → 05–08 → 09М с письмом' : '05–08 → 09 без письма'}</small>
+              </div>
+              <span className="wk-cta wk-button">
+                <Play />
+                Слушать
+              </span>
+            </a>
+          ))}
+          <small>Метки можно ставить на ходу. 07Б и 09Б включаются только вручную.</small>
+        </nav>
+      )}
+      {(admin || p.reviewButtons) && track && !routes.length && (
         <a className="lp-launch" href={(admin ? href(slug) : '/work/' + slug) + '?listen=1'}>
           <div>
             <strong>
@@ -1612,7 +1631,7 @@ function Review({ p, receive, refresh, onError }) {
               <div className="wk-row wk-between">
                 <h2>Записи</h2>
                 <span className="wk-light">
-                  {clock(Math.round(series.reduce((n, g) => n + g[0].duration, 0)))}
+                  {routes.length ? 'Все версии · ' : ''}{clock(Math.round(series.reduce((n, g) => n + g[0].duration, 0)))}
                 </span>
               </div>
               {canDownload && series.length > 1 && (
@@ -1686,11 +1705,12 @@ function Review({ p, receive, refresh, onError }) {
                             <Play />
                           )
                         ) : (
+                          (routes.length && t.title.startsWith('Музей · ')) ? 'М' :
                           t.title.match(/^\d+[А-Я]?(?=\s)/)?.[0] || pad(i + 1)
                         )}
                       </span>
                       <span className="wk-grow">
-                        <b>{t.title.replace(/^\d+[А-Я]?\s+/, '')}</b>
+                        <b>{t.title.replace(/^\d+[А-Я]?\s+(?:·\s*)?/, '')}</b>
                         <small>
                           {t.title.match(/^\d+[А-Я]?\s+/)?.[0] || ''} {g.length > 1 ? ' · v' + t.number : ''}
                           {t.manualOnly ? ' · вручную' : ''}

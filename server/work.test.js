@@ -458,3 +458,78 @@ test('Facilitator cues stay reachable without joining continuous playback', asyn
   assert.equal(routeFor([cue, cue], 0).next, -1);
   assert.equal(routeFor([{ duration: 9 }, { duration: 2 }], 0).next, 1);
 });
+
+test('Both rehearsal routes run once and end before standby cues', async () => {
+  const { listeningRoutes, listeningPass, routeFor } = await import('../src/work/playlist.js');
+  const samples = [
+    ['05', 355.315], ['06', 163.53], ['07', 602.59], ['07Б', 10.45, true],
+    ['08', 227.616], ['09', 698.531], ['09М', 826.951, true], ['09Б', 128.42, true],
+    ['Музей', 331.552, true],
+  ];
+  const list = samples.map(([id, duration, manualOnly]) =>
+    Object.freeze({ id, title: id + ' · Звук', duration, manualOnly })).reverse();
+  const slug = 'ingredient-sound';
+  const [short, long] = listeningRoutes(slug, list);
+  assert.equal(Math.round(short.duration), 2048);
+  assert.equal(Math.round(long.duration), 2508);
+  for (const path of [short, long]) {
+    assert.equal(new Set(path.tracks.map((t) => t.id)).size, 9);
+    let i = routeFor(path.tracks, 0).first;
+    const played = [];
+    while (i >= 0) {
+      played.push(path.tracks[i].id);
+      assert.ok(played.length < 7);
+      i = routeFor(path.tracks, i).next;
+    }
+    assert.deepEqual(played, path === short
+      ? ['05', '06', '07', '08', '09']
+      : ['Музей', '05', '06', '07', '08', '09М']);
+    for (let k = played.length; k < 9; k++) assert.equal(routeFor(path.tracks, k).next, -1);
+  }
+  assert.equal(listeningPass(slug, list, 'museum').id, 'museum');
+  assert.equal(listeningPass(slug, list, 'other').id, 'bureau');
+  assert.deepEqual(listeningRoutes('another', list), []);
+  assert.deepEqual(listeningRoutes(slug, list.slice(1)), []);
+  assert.deepEqual(listeningRoutes(slug, [...list.slice(1), list[1]]), []);
+  assert.deepEqual(listeningRoutes(slug, list.map((t) => ({ ...t, manualOnly: false }))), []);
+  assert.equal(listeningPass('other', list, 'museum').tracks, list);
+});
+
+test('Second route has its own position and status, with shared editorial marks', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'work-walk-'));
+  const app = express();
+  app.use(express.json());
+  app.use('/api/work', work({ dataDir: root, requireAdmin: (req, res, next) => next() }));
+  const slug = 'ingredient-sound';
+  const file = path.join(root, 'work/projects', slug + '.json');
+  fs.writeFileSync(file, JSON.stringify({
+    slug, rev: 1, files: [], comments: [], tasks: [], questions: [], state: {},
+    tracks: [{ id: 'start', title: '05 · У ёлки', duration: 60, series: 'start', number: 1 }],
+  }));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  t.after(() => {
+    server.close();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  const url = 'http://127.0.0.1:' + server.address().port + '/api/work/admin/' + slug + '/listen';
+  const position = { op: 'position', at: 6, track: 'start', when: 5 };
+  const alternate = { ...position, route: 'museum', at: 26 };
+  const send = async (...ops) => {
+    const response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ops }) });
+    assert.equal(response.status, 200);
+    return (await response.json()).listen;
+  };
+  const result = await send(position, { ...alternate, op: 'finish' }, { ...alternate, when: 3, at: 3 });
+  assert.equal(result.cursor.at, 6);
+  assert.equal(result.museum.cursor.at, 26);
+  assert.ok(result.museum.finished && !result.finished);
+  const after = await send({ ...alternate, op: 'add', id: 'walk-note', kind: 'noise', at: 21, when: 7 });
+  assert.equal(after.marks.length, 1);
+  assert.equal(after.museum.finished, null);
+  const exported = await (await fetch(url + '/export')).json();
+  assert.equal(exported.cursor.at, 6);
+  assert.equal(exported.museum.cursor.at, 21);
+  assert.equal(exported.marks[0].id, 'walk-note');
+});
