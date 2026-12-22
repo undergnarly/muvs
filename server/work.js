@@ -329,6 +329,22 @@ module.exports = function work({ dataDir, requireAdmin }) {
           good(typeof b.value === 'boolean');
           find(scope.selection(p).tracks).shared = b.value;
           break;
+        case 'replaceAligned': {
+          const tracks = scope.selection(p).tracks;
+          const next = find(tracks);
+          const prior = tracks.find((t) => t.id === b.previous);
+          good(p.slug === 'ingredient-sound' && prior?.shared && !next.shared &&
+            next.alignedTo === prior.id && next.series === prior.series &&
+            next.duration === prior.duration && next.number === prior.number + 1 &&
+            !tracks.some((t) => t.series === next.series && t.number > next.number),
+            'Версии изменились. Обнови страницу.', 409);
+          // A single save switches the public file at its original playlist position.
+          p.tracks.splice(p.tracks.indexOf(next), 1);
+          p.tracks.splice(p.tracks.indexOf(prior) + 1, 0, next);
+          prior.shared = false;
+          next.shared = true;
+          break;
+        }
         case 'track': {
           const t = find(p.tracks);
           t.title = str(b.title);

@@ -325,7 +325,7 @@ function waveform(samples, n = 260) {
   }
   return out;
 }
-async function analyze(file) {
+async function analyze(file, buckets = 260) {
   const media = new Audio(),
     url = URL.createObjectURL(file);
   let duration = 0,
@@ -341,7 +341,7 @@ async function analyze(file) {
       try {
         const ctx = new OfflineAudioContext(1, 1, 12000);
         const buf = await ctx.decodeAudioData(await file.arrayBuffer());
-        peaks = waveform(buf.getChannelData(0));
+        peaks = waveform(buf.getChannelData(0), buckets);
       } catch {
         /* metadata-only on low-memory phones */
       }
@@ -362,6 +362,13 @@ function Uploader({ p, receive, previous = '', after }) {
   );
   const selected = latest.find((t) => t.id === parent);
   const paired = !!(selected?.edition && selected.scene && selected.wav && p.plan);
+  const stereo = p.slug === 'ingredient-sound';
+  const picks = stereo && paired
+    ? (p.questions || []).filter((q) => {
+        const v = answer(p, q.id).v;
+        return q.track === parent && ['A', 'B'].includes(v) && v !== (q.inMix || 'A');
+      })
+    : [];
   async function send(e) {
     e.preventDefault();
     const f = e.currentTarget,
@@ -373,13 +380,13 @@ function Uploader({ p, receive, previous = '', after }) {
         const file = files[i];
         if (file.size > 94 * 1024 ** 2) throw Error('Файл больше 94 МБ. Выбери MP3 или короткий WAV.');
         setBusy('Загрузка ' + (i + 1) + ' / ' + files.length);
-        const meta = await analyze(file);
+        const meta = await analyze(file, stereo && aligned && paired ? 384 : 260);
         const body = new FormData();
         body.append('file', file);
         body.append('previous', parent);
         body.append(
           'title',
-          (files.length === 1 && f.elements.title.value.trim()) ||
+          (files.length === 1 && !f.elements.title.disabled && f.elements.title.value.trim()) ||
             p.tracks.find((t) => t.id === parent)?.title ||
             file.name.replace(/\.[^.]+$/, '').slice(0, 120),
         );
@@ -401,6 +408,10 @@ function Uploader({ p, receive, previous = '', after }) {
             throw Error('Имена WAV и MP3 должны совпадать до расширения.');
           body.append('master', master);
           body.append('cues', f.elements.cues.value);
+          if (stereo) {
+            const applied = picks.filter((q) => f.elements.namedItem('mix-' + q.id)?.checked);
+            body.append('applied', JSON.stringify(Object.fromEntries(applied.map((q) => [q.id, answer(p, q.id).v]))));
+          }
         }
         const next = await req(api + (aligned && paired ? '/aligned' : '/tracks'), body);
         receive(next);
@@ -460,9 +471,15 @@ function Uploader({ p, receive, previous = '', after }) {
       {paired && aligned && (
         <>
           <label>
-            WAV · моно, 48 кГц, 24 бита
+            WAV · {stereo ? 'стерео' : 'моно'}, 48 кГц, 24 бита
             <input name="master" type="file" accept=".wav,audio/wav" required />
           </label>
+          {picks.map((q) => (
+            <label className="wk-todo" key={q.id + answer(p, q.id).v}>
+              <input type="checkbox" name={'mix-' + q.id} />
+              В новом миксе уже звучит {answer(p, q.id).v} · {q.clip}
+            </label>
+          ))}
           <label>
             Заметки к репликам · только для студии
             <textarea
@@ -476,7 +493,12 @@ function Uploader({ p, receive, previous = '', after }) {
       )}
       <label>
         Название
-        <input name="title" maxLength={120} placeholder="Из имени файла или прошлой версии" />
+        <input
+          name="title"
+          maxLength={120}
+          placeholder={stereo && paired && aligned ? selected.title : 'Из имени файла или прошлой версии'}
+          disabled={stereo && paired && aligned}
+        />
       </label>
       <label>
         Что изменилось
@@ -870,6 +892,11 @@ const choiceName = {
   placed: 'Вставлено',
   agreed: 'Согласовано',
 };
+function savedChoice(q, v) {
+  if (q.inMix && v === q.inMix) return v + ' уже в миксе';
+  if (q.inMix === 'B' && v === 'A') return 'Вернуть A';
+  return choiceName[v];
+}
 function Queue({ p, stopMain, refresh, onError, listenRef, select }) {
   const qs = p.questions;
   const [focus, setFocus] = useState(''),
@@ -888,7 +915,10 @@ function Queue({ p, stopMain, refresh, onError, listenRef, select }) {
   const i = qs.indexOf(q);
   const record = q ? answer(p, q.id) : {};
   const left = qs.filter(findOpen).length,
-    later = qs.filter((x) => ['pause', 'hold', 'fix', 'B'].includes(answer(p, x.id).v));
+    later = qs.filter((x) => {
+      const v = answer(p, x.id).v;
+      return ['pause', 'hold', 'fix'].includes(v) || (['A', 'B'].includes(v) && v !== (x.inMix || 'A'));
+    });
   function halt() {
     run.current.count++;
     audio.current?.pause();
@@ -984,7 +1014,7 @@ function Queue({ p, stopMain, refresh, onError, listenRef, select }) {
       await req(api + '/state', { patch }, 'PATCH');
       const next = [...qs.slice(i + 1), ...qs.slice(0, i)].find(findOpen);
       await refresh();
-      notify(q.clip + ' · ' + (choiceName[v] || 'Сброшено'));
+      notify(q.clip + ' · ' + (savedChoice(q, v) || 'Сброшено'));
       move(v ? next?.id || 'done' : q.id);
     } catch (e) {
       onError(e);
@@ -999,7 +1029,7 @@ function Queue({ p, stopMain, refresh, onError, listenRef, select }) {
       x.clip,
       precise(x.a[1]),
       x.prompt,
-      choiceName[answer(p, x.id).v] || 'Не решено',
+      savedChoice(x, answer(p, x.id).v) || 'Не решено',
       answer(p, x.id).n || '',
       x.tip,
     ]);
@@ -1134,17 +1164,19 @@ function Queue({ p, stopMain, refresh, onError, listenRef, select }) {
                     <button
                       key={v}
                       disabled={pending}
-                      className={!j ? 'wk-cta' : ''}
+                      className={(q.inMix ? v === q.inMix : !j) ? 'wk-cta' : ''}
                       aria-pressed={record.v === v}
                       onClick={() => save(v)}
                     >
                       {record.v === v && <Check />}
-                      {v === 'A' && !q.b ? 'Оставить так' : choiceName[v]}
+                      {v === 'A' && !q.b ? 'Оставить так' : savedChoice(q, v)}
                     </button>
                   ))}
                 </div>
                 <small>
-                  Выбор сохранится и откроется следующий вопрос. Замена дублей выполняется в Live.
+                  {p.slug === 'ingredient-sound'
+                    ? 'Можно пропускать. Сейчас звучит ' + (q.inMix || 'A') + '. Выбор сохранится для монтажа в Live.'
+                    : 'Выбор сохранится и откроется следующий вопрос. Замена дублей выполняется в Live.'}
                 </small>
               </div>
             </div>
@@ -1182,7 +1214,7 @@ function Queue({ p, stopMain, refresh, onError, listenRef, select }) {
               <option value="done">Итог · {later.length} к проверке</option>
               {qs.map((x, j) => (
                 <option key={x.id} value={x.id}>
-                  {j + 1}. {x.clip} · {choiceName[answer(p, x.id).v] || 'Без решения'} · {x.prompt}
+                  {j + 1}. {x.clip} · {savedChoice(x, answer(p, x.id).v) || 'Без решения'} · {x.prompt}
                 </option>
               ))}
             </select>
@@ -1207,7 +1239,7 @@ function Queue({ p, stopMain, refresh, onError, listenRef, select }) {
               ) : (
                 later.map((x) => (
                   <button key={x.id} onClick={() => move(x.id)}>
-                    {x.clip} · {choiceName[answer(p, x.id).v]}
+                    {x.clip} · {savedChoice(x, answer(p, x.id).v)}
                   </button>
                 ))
               )}
@@ -1345,6 +1377,8 @@ function Review({ p, receive, refresh, onError }) {
   const canDownload = !admin && p.downloads && series.every(([t]) => t.format);
   const cloudPosition = admin && p.state?.['resume.' + active];
   const track = p.tracks.find((t) => t.id === active) || series[0]?.[0];
+  const replace = admin && p.slug === 'ingredient-sound' && !track?.shared &&
+    track?.alignedTo && p.tracks.some((t) => t.id === track.alignedTo && t.shared);
   const batch = series.find((g) => g[0].series === track?.series) || [];
   const index = series.indexOf(batch);
   const comments = useMemo(
@@ -1941,10 +1975,12 @@ function Review({ p, receive, refresh, onError }) {
                   <div className="wk-row wk-wrapline wk-adminline">
                     <button
                       className="wk-ghost"
-                      onClick={() => mutate({ action: 'visibility', id: track.id, value: !track.shared })}
+                      onClick={() => mutate(replace
+                        ? { action: 'replaceAligned', id: track.id, previous: track.alignedTo }
+                        : { action: 'visibility', id: track.id, value: !track.shared })}
                     >
                       {track.shared ? <Eye /> : <EyeOff />}
-                      {track.shared ? 'Скрыть от клиента' : 'Показать клиенту'}
+                      {track.shared ? 'Скрыть от клиента' : replace ? 'Заменить у клиента' : 'Показать клиенту'}
                     </button>
                     <button
                       className="wk-ghost"
