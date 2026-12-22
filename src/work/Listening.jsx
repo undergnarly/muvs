@@ -18,6 +18,7 @@ import {
   Headphones,
 } from 'lucide-react';
 import './listening.css';
+import { routeFor } from './playlist';
 const keys = [
   ['small', 'Пауза чуть', '+0,3 с'],
   ['more', 'Пауза больше', '+0,8 с'],
@@ -85,7 +86,12 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
   const endpoint = api + '/listen',
     store = (reviewer ? 'muvs.review.listen.' : 'muvs.listen.') + p.slug + '.',
     [tracks] = useState(() => ordered(p.tracks));
-  const updated = useMemo(() => ordered(p.tracks).some((t, i) => t.id !== tracks[i]?.id), [p.tracks, tracks]);
+  const updated = useMemo(() => {
+    const latest = ordered(p.tracks);
+    return latest.length !== tracks.length || latest.some(
+      (t, i) => t.id !== tracks[i]?.id || !!t.manualOnly !== !!tracks[i]?.manualOnly,
+    );
+  }, [p.tracks, tracks]);
   const [seed] = useState(() => {
     const remote = p.listen?.cursor,
       local = read(store + 'position');
@@ -100,10 +106,9 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
     return { ...point, track: id };
   });
   const [idx, setIdx] = useState(() =>
-      Math.max(
-        0,
-        tracks.findIndex((t) => t.id === seed?.track),
-      ),
+      tracks.some((t) => t.id === seed?.track && !t.manualOnly)
+        ? tracks.findIndex((t) => t.id === seed.track)
+        : routeFor(tracks, 0).first,
     ),
     track = tracks[idx] || tracks[0];
   const [at, setAt] = useState(() => (seed?.track === track?.id && seed.at < track.duration ? seed.at : 0)),
@@ -143,8 +148,7 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
   const archived = live.marks?.filter((m) => !m.cancelled && m.applied) || [];
   const last = marks.at(-1),
     timeNow = () => Math.max(0, Math.min(audio.current?.currentTime ?? at, track.duration));
-  const total = tracks.reduce((acc, t) => acc + t.duration, 0);
-  const prior = tracks.slice(0, idx).reduce((acc, t) => acc + t.duration, 0);
+  const { total, prior, manual, next, first } = routeFor(tracks, idx);
   const save = useCallback(async () => {
     if (sending.current || !queue.current.length) return;
     sending.current = true;
@@ -226,7 +230,7 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
     if (el.paused && force) moving.current = false;
     const k = navigation.current.idx,
       t = tracks[k];
-    if (!t || el.getAttribute('src') !== api + '/audio/' + t.id || el.readyState < 1) return;
+    if (!t || t.manualOnly || el.getAttribute('src') !== api + '/audio/' + t.id || el.readyState < 1) return;
     const position = { track: t.id, at: Math.min(t.duration, el.currentTime || 0), when: Date.now() };
     write(store + 'position', position);
     if (force || position.when - lastPost.current > 12000) {
@@ -297,9 +301,9 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
     ended(false);
     say('');
     setMenu(false);
-    write(store + 'position', { track: t.id, at: start, when: Date.now() });
+    if (!t.manualOnly) write(store + 'position', { track: t.id, at: start, when: Date.now() });
     if (autoplay) play();
-    else post({ op: 'position', track: t.id, at: start });
+    else if (!t.manualOnly) post({ op: 'position', track: t.id, at: start });
   }
   function seek(pos) {
     const a = audio.current;
@@ -317,7 +321,7 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
   function toggle() {
     const a = audio.current;
     if (end) {
-      jump(0);
+      jump(manual ? idx : first);
       return;
     }
     if (a.paused) play();
@@ -381,7 +385,7 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
   }
   function finish() {
     audio.current.pause();
-    post({ op: 'finish', track: track.id, at: timeNow() });
+    if (!manual) post({ op: 'finish', track: track.id, at: timeNow() });
     ended(true);
   }
   const hot = useRef(null);
@@ -425,7 +429,7 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
     const k = tracks.findIndex((t) => t.id === m.track || t.alignedTo === m.track);
     if (k < 0) return;
     const j = m.prev?.track ? tracks.findIndex((t) => t.id === m.prev.track) : -1;
-    if (j >= 0 && j + 1 === k) jump(j, m.prev.start);
+    if (j >= 0 && routeFor(tracks, j).next === k && k >= 0) jump(j, m.prev.start);
     else jump(k, m.start);
     nav.current?.scrollIntoView({ block: 'start' });
   }
@@ -481,7 +485,8 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
             setAt(Math.min(e.currentTarget.currentTime, tracks[navigation.current.idx].duration));
         }}
         onEnded={() => {
-          if (idx + 1 < tracks.length) jump(idx + 1, 0, true, true);
+          if (next >= 0 && !updated) jump(next, 0, true, true);
+          else if (updated && next >= 0) say('Список обновился. Перейдите к новой версии.');
           else finish();
         }}
       />
@@ -518,13 +523,15 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
           <div className="lp-top">
             <div className="wk-row wk-between">
               <span>
-                {track.edition
+                {manual
+                  ? 'ВСТАВКА ДЛЯ ВЕДУЩЕГО'
+                  : track.edition
                   ? 'ПРОСЛУШИВАНИЕ · ' + track.edition + (tracks.some((t) => t.alignedTo) ? '+' : '')
                   : 'СКВОЗНОЕ ПРОСЛУШИВАНИЕ'}
               </span>
               <span>
                 {format(
-                  end && idx === tracks.length - 1 && at >= track.duration - 0.1
+                  end && next < 0 && at >= track.duration - 0.1
                     ? Math.round(total)
                     : prior + at,
                 )}{' '}
@@ -532,7 +539,7 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
               </span>
             </div>
             <div className="lp-progress">
-              {tracks.map((t, n) => (
+              {tracks.map((t, n) => (manual ? n === idx : !t.manualOnly) && (
                 <button
                   key={t.id}
                   style={{ flexGrow: Math.max(18, t.duration) }}
@@ -552,7 +559,7 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
               <div className="lp-menu">
                 {tracks.map((t, n) => (
                   <button key={t.id} aria-current={idx === n} onClick={() => jump(n, 0, playing)}>
-                    <span>{t.title}</span>
+                    <span>{t.title}{t.manualOnly ? ' · вручную' : ''}</span>
                     <small>{format(Math.round(t.duration))}</small>
                   </button>
                 ))}
@@ -568,9 +575,11 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
                   ? 'Прослушивание закончено'
                   : busy
                     ? 'Загружаю…'
-                    : idx + 1 < tracks.length
-                      ? 'Далее · ' + tracks[idx + 1].title
-                      : 'Последняя запись'}
+                    : manual
+                      ? 'Отдельный запуск'
+                      : next >= 0
+                        ? 'Далее · ' + tracks[next].title
+                        : 'Последняя запись'}
               </span>
             </div>
             <div className="lp-wave">
@@ -617,7 +626,7 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
               </button>
               <button
                 className="wk-cta"
-                aria-label={playing ? 'Пауза' : end ? 'Слушать заново' : 'Слушать подряд'}
+                aria-label={playing ? 'Пауза' : end ? 'Слушать заново' : manual ? 'Слушать вставку' : 'Слушать подряд'}
                 onClick={toggle}
               >
                 {playing ? <Pause fill="currentColor" /> : end ? <RotateCcw /> : <Play fill="currentColor" />}
@@ -699,7 +708,9 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
               )}
             </div>
             <p className="lp-caption">
-              {reviewer && end
+              {manual
+                ? end ? 'Вставка закончилась. Выберите следующую запись в меню.' : 'Отдельная запись. После неё плеер остановится.'
+                : reviewer && end
                 ? 'Прослушивание закончено. Согласовать запись можно в проекте.'
                 : finished
                   ? 'Проход завершён. Метки для агента собраны.'
@@ -751,12 +762,12 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
               <MessageSquare />
               Комментарий
             </button>
-            <button className="wk-ghost" onClick={() => jump(0, 0, false)}>
+            <button className="wk-ghost" onClick={() => jump(manual ? idx : first, 0, false)}>
               <RotateCcw />С начала
             </button>
             <button className="wk-ghost" onClick={finish} disabled={end}>
               <CheckCheck />
-              {(reviewer ? end : finished) ? 'Готово' : 'Завершить'}
+              {(reviewer || manual ? end : finished) ? 'Готово' : 'Завершить'}
             </button>
           </div>
 

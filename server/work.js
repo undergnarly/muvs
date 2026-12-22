@@ -25,7 +25,8 @@ function publicView(p, device) {
   const versions = scope
     .selection(p)
     .tracks.filter((t) => t.shared)
-    .map(({ id, title, number, duration, peaks, created, description, series, mime }) => ({
+    .map(({ id, title, number, duration, peaks, created, description, series, mime, manualOnly }) => ({
+      ...(manualOnly === true ? { manualOnly: true } : {}),
       ...(p.downloads === true && Object.hasOwn(extensions, mime) ? { format: extensions[mime] } : {}),
       id,
       title,
@@ -332,6 +333,11 @@ module.exports = function work({ dataDir, requireAdmin }) {
           const t = find(p.tracks);
           t.title = str(b.title);
           t.description = str(b.description, 800, true);
+          if (Object.hasOwn(b, 'manualOnly')) {
+            good(typeof b.manualOnly === 'boolean');
+            if (b.manualOnly) t.manualOnly = true;
+            else delete t.manualOnly;
+          }
           break;
         }
         case 'newTask':
@@ -399,6 +405,7 @@ module.exports = function work({ dataDir, requireAdmin }) {
         good(duration > 0);
         p.tracks.push({
           file: file.filename,
+          ...(parent?.manualOnly === true ? { manualOnly: true } : {}),
           series,
           number,
           id: uid(),

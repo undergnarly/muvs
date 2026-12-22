@@ -172,10 +172,17 @@ test('Access separation, timeline feedback, private edits, project state and rev
   await admin('/test/state', 'PATCH', { patch: { j1: '1' } });
   await admin('/test/state', 'PATCH', { patch: { 'r.05_Н5-011': 'A' } });
   assert.deepEqual((await (await admin('/test/state')).json()).state, { j1: '1', 'r.05_Н5-011': 'A' });
+  const label = { action: 'track', id: track, title: 'Track A', description: '' };
+  assert.equal((await admin('/test/actions', 'POST', { ...label, manualOnly: 'yes' })).status, 400);
+  await a({ ...label, manualOnly: true });
+  assert.equal((await (await ask()).json()).tracks[0].manualOnly, true);
   form.append('previous', track);
   const second = await (await admin('/test/tracks', 'POST', form)).json();
   assert.equal(second.tracks[1].number, 2);
   assert.equal(second.tracks[1].shared, false);
+  assert.equal(second.tracks[1].manualOnly, true);
+  await a({ ...label, manualOnly: false });
+  assert.equal((await (await ask()).json()).tracks[0].manualOnly, undefined);
   assert.equal((await (await admin('')).json()).find((x) => x.slug === 'test').count, 1);
   assert.equal((await (await ask()).json()).tracks.length, 1);
   assert.equal((await ask('/audio/' + second.tracks[1].id)).status, 404);
@@ -438,4 +445,16 @@ test('An aligned private version keeps cue times while preserving every earlier 
   assert.equal(ex.aligned[0].wavDigest.length, 64);
   assert.equal((await post()).status, 409);
   assert.equal(fs.readdirSync(media).length, 4);
+});
+
+test('Facilitator cues stay reachable without joining continuous playback', async () => {
+  const { routeFor } = await import('../src/work/playlist.js');
+  const cue = { duration: 10, manualOnly: true };
+  const list = [cue, { duration: 60 }, cue, cue, { duration: 25 }, cue];
+  assert.deepEqual(routeFor(list, 1), { first: 1, next: 4, total: 85, prior: 0, manual: false });
+  assert.deepEqual(routeFor(list, 4), { first: 1, next: -1, total: 85, prior: 60, manual: false });
+  for (const i of [0, 2, 3, 5])
+    assert.deepEqual(routeFor(list, i), { first: 1, next: -1, total: 10, prior: 0, manual: true });
+  assert.equal(routeFor([cue, cue], 0).next, -1);
+  assert.equal(routeFor([{ duration: 9 }, { duration: 2 }], 0).next, 1);
 });

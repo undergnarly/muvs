@@ -1338,6 +1338,8 @@ function Review({ p, receive, refresh, onError }) {
       ),
     [p.tracks],
   );
+  const continuous = series.filter(([t]) => !t.manualOnly);
+  const hasCues = continuous.length < series.length;
   const canDownload = !admin && p.downloads && series.every(([t]) => t.format);
   const cloudPosition = admin && p.state?.['resume.' + active];
   const track = p.tracks.find((t) => t.id === active) || series[0]?.[0];
@@ -1536,10 +1538,16 @@ function Review({ p, receive, refresh, onError }) {
       {(admin || p.reviewButtons) && track && (
         <a className="lp-launch" href={(admin ? href(slug) : '/work/' + slug) + '?listen=1'}>
           <div>
-            <strong>{p.focus === '6-9' ? 'Слушать сцены 6–9' : 'Слушать всё подряд'}</strong>
+            <strong>
+              {hasCues
+                ? continuous.length ? 'Слушать основные сцены' : 'Выбрать запись'
+                : p.focus === '6-9' ? 'Слушать сцены 6–9' : 'Слушать всё подряд'}
+            </strong>
             <small>
-              {recordings(series.length)} · {clock(Math.round(series.reduce((n, g) => n + g[0].duration, 0)))}{' '}
-              ·{' '}
+              {continuous.length > 0 && (
+                <>{recordings(continuous.length)} · {clock(Math.round(continuous.reduce((n, g) => n + g[0].duration, 0)))} · </>
+              )}
+              {hasCues && 'Вставки включаются вручную · '}
               {admin
                 ? amount(
                     p.listen?.marks?.filter((m) => !m.cancelled && !m.applied).length || 0,
@@ -1639,7 +1647,7 @@ function Review({ p, receive, refresh, onError }) {
                   {series.map((g) => (
                     <option value={g[0].series} key={g[0].series}>
                       {p.comments.some((c) => c.track === g[0].id && c.approved) ? '✓ ' : ''}
-                      {g[0].title} · {clock(Math.round(g[0].duration))}
+                      {g[0].title}{g[0].manualOnly ? ' · вручную' : ''} · {clock(Math.round(g[0].duration))}
                     </option>
                   ))}
                 </select>
@@ -1685,6 +1693,7 @@ function Review({ p, receive, refresh, onError }) {
                         <b>{t.title.replace(/^\d+[А-Я]?\s+/, '')}</b>
                         <small>
                           {t.title.match(/^\d+[А-Я]?\s+/)?.[0] || ''} {g.length > 1 ? ' · v' + t.number : ''}
+                          {t.manualOnly ? ' · вручную' : ''}
                           {admin && !t.shared ? ' · личная' : ''}
                           {open
                             ? ' · ' + open + ' к проверке'
@@ -1712,7 +1721,7 @@ function Review({ p, receive, refresh, onError }) {
                 <div className="wk-row wk-between">
                   <span className="wk-label">
                     <i className={playing ? 'wk-pulse' : ''} />
-                    {playing ? 'Сейчас звучит' : 'На прослушивании'}
+                    {playing ? 'Сейчас звучит' : track.manualOnly ? 'Запуск вручную' : 'На прослушивании'}
                   </span>
                   <div className="wk-row">
                     {batch.length > 1 ? (
@@ -1763,6 +1772,7 @@ function Review({ p, receive, refresh, onError }) {
                           action: 'track',
                           id: track.id,
                           ...Object.fromEntries(new FormData(e.currentTarget)),
+                          manualOnly: e.currentTarget.elements.manualOnly.checked,
                         })
                       )
                         setEdit(false);
@@ -1781,6 +1791,10 @@ function Review({ p, receive, refresh, onError }) {
                       aria-label="Описание записи"
                       defaultValue={track.description}
                     />
+                    <label className="wk-todo">
+                      <input name="manualOnly" type="checkbox" defaultChecked={!!track.manualOnly} />
+                      Только вручную · пропускать при прослушивании подряд
+                    </label>
                     <button>Сохранить подпись</button>
                   </form>
                 )}
