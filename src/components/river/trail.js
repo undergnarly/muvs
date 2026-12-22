@@ -1,5 +1,6 @@
 import { height as hero, pace } from './road.js';
 import { route } from './cadence.js';
+import { island } from './arrival.js';
 import { beat } from './rhythm.js';
 import { clamp, ease, mix } from './current.js';
 
@@ -9,7 +10,7 @@ const tile=(start,kind,height)=>({start,kind,height,end:740});
 // Entrance and exit jumps stay on the chart. The intervening eight
 // bars play through a continuous elevated timber gallery.
 export const halls=[192,320,544].map(start=>({start,end:start+32}));
-export const decks=[tile(-30,'bank',.34)];
+export const decks=[tile(island.start,'bank',island.height)];
 export const hurdles=[];
 export const jumps=route.map(({tick,duration,move},index)=>{
     const from=decks.at(-1);
@@ -27,7 +28,7 @@ export const jumps=route.map(({tick,duration,move},index)=>{
     }else{
         from.end=tick+.42;
         const city=(landing>=128 && landing<383)||(landing>=448 && landing<639);
-        const bank=landing>640 || (landing>383 && landing<425) || (tick>34 && index%5===0);
+        const bank=landing>640 || (landing>383 && landing<425) || (tick>=64 && index%5===0);
         const height=city?1.35+[.27,0,.15,.34,.1][index%5]:bank?.26:.36+.13*(index%2);
         const inside=portal?.start===tick;
         const kind=inside?'hall':city?'roof':bank?'bank':'pier';

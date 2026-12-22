@@ -153,8 +153,9 @@ test('pre-distance rows retain stroke history and Veiled checks the change of te
     const result=await request('/best',key,{kind:'koto',inputs:game.record()});
     assert.equal((await result.json()).me.best,6);
     const submit=ticks=>request('/best',key,{kind:'grove',taps:ticks.map(tick=>tick*beat)});
-    assert.equal((await submit([8,16,24,32,40])).status,400);
-    assert.equal((await submit([8,16,24,32,36])).status,200);
+    assert.equal((await submit([8,16,24,32,36])).status,400);
+    assert.equal((await submit([40,48,56,64,72])).status,400);
+    assert.equal((await submit([40,48,56,64,68])).status,200);
     const [saved]=JSON.parse(await fs.readFile(file,'utf8'));
     assert.deepEqual(saved.scores,{koto:78,dub:63,grove:5});
     assert.deepEqual(saved.metres,{koto:6});
@@ -212,13 +213,13 @@ test('Veiled ZIP is earned in any top three, survives displacement and restart, 
     assert.equal((await request('/best',player,{best:1,gift:true})).status,400);
     assert.equal((await request(url,player)).status,403);
     pass();
-    const result=await request('/best',player,{kind:'grove',taps:[8*60/140]});
+    const result=await request('/best',player,{kind:'grove',taps:[40*60/140]});
     assert.equal((await result.json()).gift,true);
     assert.equal((await request(url,other)).status,403);
     for(let i=0;i<3;i++){
         const key=await start();
         pass();
-        assert.equal((await request('/best',key,{kind:'grove',taps:[8,16].map(n=>n*60/140)})).status,200);
+        assert.equal((await request('/best',key,{kind:'grove',taps:[40,48].map(n=>n*60/140)})).status,200);
     }
     restart();
     const {boards,gift}=await (await request('/boards',player)).json();

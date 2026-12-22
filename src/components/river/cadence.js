@@ -5,7 +5,7 @@ export const bar=beat*4;
 const tolerance=.175;
 // Measured lengths of the full 140 BPM masters, in bars. Reserve six
 // bars for the standings. Veiled starts with one jump every other bar.
-const tracks={koto:[113,6,1], dub:[98,3,1], grove:[177,2,2]};
+const tracks={koto:[113,6,1], dub:[98,3,1], grove:[177,10,2]};
 export function performanceFor(kind){
     const [length,start,step]=tracks[kind];
     return {first:start*bar, period:step*bar, finish:(length-6)*bar};
@@ -21,7 +21,7 @@ const phrases=[
     '0J 2V 4S 6J 8F 12V 14J', '0F 4S 6J 8V 11F 14S',
 ];
 const arrangement=[
-    0,1,2,1,2,0,                         // jetties, from tick 32
+    0,1,2,0,                             // jetties, from tick 64
     3,4,5,6,4,7,3,5,                     // first drop
     7,6,9,4,3,10,5,7,                    // high temples
     8,0,8,1,                             // river bend
@@ -30,7 +30,7 @@ const arrangement=[
 ];
 // Replace selected ground props, never a gap, with a passing swordsman.
 // A strike shares the tap window, but has no mid-air follow-up.
-const sentries=new Set([44,68,88,116,136,158,176,200,216,240,264,284,310,328,350,376,
+const sentries=new Set([68,88,100,116,136,158,176,200,216,240,264,284,310,328,350,376,
     404,432,454,476,500,524,547,568,588,608,632,660]);
 const moves={D:'strike',J:'leap',V:'vault',S:'hurdle',F:'flip',A:'climb'};
 const duration={D:1.15,J:1.8,V:1.35,S:1.32,F:2,A:2};
@@ -42,11 +42,11 @@ function mark(tick,code){
     if(tick+duration[code]<endTick)
         route.push({tick,move:moves[code],duration:duration[code]});
 }
-mark(8,'J');
-mark(16,'S');
-mark(24,'J');
+// Ten bars to dock, walk beneath the pine and break into a run.
+// Three clear leaps introduce the rhythm before the 16-bar change.
+for(let tick=grove.first/beat;tick<64;tick+=grove.period/beat)mark(tick,'J');
 arrangement.forEach((phrase,i)=>{
-    const start=32+i*16;
+    const start=64+i*16;
     for(const note of phrases[phrase].split(' ')){
         const tick=start+Number.parseInt(note,10);
         if([128,384,448,640].includes(tick))continue;
