@@ -24,6 +24,7 @@ test('progressively denser pairs are playable and validate on the server',()=>{
         assert.ok(g.strike(at));
         assert.equal(g.action.move,c.move);
         assert.equal(g.nextTick,route[i+1]?.tick??684);
+        if(c.move==='strike')assert.equal(g.echo,null);
         if(g.echo){
             assert.ok(g.echo>c.tick && g.echo<g.nextTick);
             const t=g.echo*beat-.055;
@@ -34,7 +35,8 @@ test('progressively denser pairs are playable and validate on the server',()=>{
         }
         assert.equal(g.combo,i+1+pairs);
     }
-    assert.equal(g.hits,route.length);
+    assert.equal(g.hits+g.strikes,route.length);
+    assert.equal(g.strikes,28);
     assert.equal(g.airHits,pairs);
     assert.ok(pairs>100);
     assert.ok(validCadence('grove',g.best));

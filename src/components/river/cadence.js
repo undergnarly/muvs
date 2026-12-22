@@ -28,12 +28,17 @@ const arrangement=[
     4,9,5,10,6,9,3,10,9,4,5,7,           // return above the city
     1,0,8,                               // final descent
 ];
-const moves={J:'leap',V:'vault',S:'hurdle',F:'flip',A:'climb'};
-const duration={J:1.8,V:1.35,S:1.32,F:2,A:2};
+// Replace selected ground props, never a gap, with a passing swordsman.
+// A strike shares the tap window, but has no mid-air follow-up.
+const sentries=new Set([44,68,88,116,136,158,176,200,216,240,264,284,310,328,350,376,
+    404,432,454,476,500,524,547,568,588,608,632,660]);
+const moves={D:'strike',J:'leap',V:'vault',S:'hurdle',F:'flip',A:'climb'};
+const duration={D:1.15,J:1.8,V:1.35,S:1.32,F:2,A:2};
 const grove=performanceFor('grove');
 const endTick=Math.round(grove.finish/beat);
 export const route=[];
 function mark(tick,code){
+    if(sentries.has(tick))code='D';
     if(tick+duration[code]<endTick)
         route.push({tick,move:moves[code],duration:duration[code]});
 }
@@ -58,7 +63,7 @@ const windows=[tolerance,.15,.13,.115,.1];
 const tier=n=>Math.min(windows.length-1,Math.floor(n/10));
 export function followUp(i,combo){
     const level=tier(combo);
-    if(!level || combo%10===9 || !route[i+1])return null;
+    if(!level || combo%10===9 || !route[i+1] || route[i].move==='strike')return null;
     const {tick}=route[i];
     const gap=route[i+1].tick-tick;
     if(level===1 && (i%3!==1 || gap<3))return null;
@@ -83,7 +88,7 @@ export function validCadence(kind,taps){
 
 export function cadence(){
     return {
-        ...grove, now:0, hits:0, airHits:0, best:[], run:[], index:0,
+        ...grove, now:0, hits:0, airHits:0, strikes:0, best:[], run:[], index:0,
         action:null, previous:null, slipped:-Infinity, echo:null,
         promoted:-Infinity, last:null,
         get combo(){return this.run.length;},
@@ -126,7 +131,8 @@ export function cadence(){
                 this.echo=null;
             }else{
                 this.echo=followUp(this.index,this.combo);
-                this.hits++;
+                if(route[this.index].move==='strike')this.strikes++;
+                else this.hits++;
                 this.previous=this.action;
                 this.action={...route[this.index++],at:t,hit:true};
             }

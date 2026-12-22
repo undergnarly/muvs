@@ -1,10 +1,10 @@
+import { height as hero, pace } from './road.js';
 import { route } from './cadence.js';
 import { beat } from './rhythm.js';
 import { clamp, ease, mix } from './current.js';
 
 // The ground is specified in beats along the track and runner heights
 // above the water. Only the camera moves. Even the far edge is fixed.
-export const pace=1.075;
 const tile=(start,kind,height)=>({start,kind,height,end:740});
 // Entrance and exit jumps stay on the chart. The intervening eight
 // bars play through a continuous elevated timber gallery.
@@ -15,11 +15,14 @@ export const jumps=route.map(({tick,duration,move},index)=>{
     const from=decks.at(-1);
     const portal=halls.find(h=>tick===h.start || tick===h.end);
     if(portal)move='screen';
-    else if(from.kind==='hall')move=index%2?'vault':'hurdle';
+    else if(from.kind==='hall' && move!=='strike')move=index%2?'vault':'hurdle';
     const landing=tick+duration;
     let to=from,block;
-    if(move==='vault' || move==='hurdle'){
-        block={tick:tick+.77,height:move==='vault'?.49:.27};
+    if(move==='strike'){
+        // The duel is on the same continuous deck as the approach.
+        return {tick,move,landing,from,to,screen:null};
+    }else if(move==='vault' || move==='hurdle'){
+        block={tick:tick+.77,height:move==='vault'?.19:.115};
         hurdles.push({...block,from,move});
     }else{
         from.end=tick+.42;
@@ -34,7 +37,9 @@ export const jumps=route.map(({tick,duration,move},index)=>{
     return {tick,move,landing,from,to,block,screen:portal?tick+.94:null};
 });
 
-export function pose(time,game){
+export const apex=move=>move==='flip'?.68:move==='climb'?.6:move==='screen'?.67:.47;
+
+export function pose(time,game,offset){
     const tick=time/beat;
     let i=game.index;
     // Seeking mid-flight shows a safe recovery, never a free hit.
@@ -47,6 +52,11 @@ export function pose(time,game){
     const {from,to,landing,block,move}=jump;
     const action=game.action?.tick===jump.tick?game.action:game.previous?.tick===jump.tick?game.previous:null;
     const hit=!!action?.hit;
+    if(move==='strike'){
+        const age=tick-Math.max(jump.tick,(action?.at??0)/beat);
+        if(age<0 || tick>=landing)return ground;
+        return {...ground,move,hit,progress:age/(landing-jump.tick)};
+    }
     const start=hit?Math.max(jump.tick,action.at/beat):jump.tick+.37;
     const p=clamp((tick-start)/(landing-start));
     if(p===1){
@@ -61,21 +71,21 @@ export function pose(time,game){
     let height=mix(from.height,to.height,p);
     let hand;
     if(!hit && !block){
-        const catchHeight=to.height-.8;
+        const catchHeight=to.height-.78*hero;
         height=mix(mix(from.height,catchHeight,ease(0,.63,p)),to.height,ease(.675,.99,p));
-        hand={x:(to.start-tick)*pace*100,y:(height-to.height)*100,
+        hand={x:(offset?offset(to.start):(to.start-tick)*pace)*100,y:(height-to.height)*100,
             weight:ease(.36,.64,p)*(1-ease(.75,1,p))};
     }else if(block){
         const over=block.tick;
         // A late tap still clears the box. Pivot around its top face.
         const q=tick<over?.5*clamp((tick-start)/(over-start)):.5+.5*clamp((tick-over)/(landing-over));
-        height+=4*q*(1-q)*(block.height+(hit?.16:.016));
+        height+=4*q*(1-q)*(block.height+(hit?.085:.009));
         if(move==='vault'||!hit)hand={
-            x:(over-tick)*pace*100,y:(height-from.height-block.height)*100,
+            x:(offset?offset(over):(over-tick)*pace)*100,y:(height-from.height-block.height)*100,
             weight:ease(.12,.38,q)*(1-ease(.5,.71,q)),
         };
     }else{
-        height+=arc*(move==='flip'?1.16:move==='climb'?1.04:.87);
+        height+=arc*apex(move);
     }
     return {move,progress:p,hit,height,hand,land:0,slip};
 }

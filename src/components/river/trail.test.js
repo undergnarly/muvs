@@ -5,10 +5,12 @@ import { beat } from './rhythm.js';
 import { accent, decks, jumps, pose } from './trail.js';
 
 test('each gap has a real departure and landing, all hurdles rest on a deck',()=>{
-    for(const {tick,from,to,landing,block} of jumps){
+    for(const {tick,from,to,landing,block,move} of jumps){
         assert.ok(from.start<tick && from.end>tick);
         assert.ok(to.start<landing && to.end>landing);
-        if(block){
+        if(move==='strike'){
+            assert.equal(from,to);
+        }else if(block){
             assert.equal(from,to);
             assert.ok(tick<block.tick && block.tick<landing);
         }else assert.ok(from.end<to.start);
