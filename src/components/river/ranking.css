@@ -10,14 +10,14 @@
     background: #fffcf5df; border-radius: 24px;
 }
 .oud-best b, .oud-count time, .oud-row b {
-    color: #a62e27; font: italic 20px/1.1 Georgia, serif;
+    color: #a62e27; font-size: 18px; font-weight: 600; line-height: 1.1;
 }
 .oud-intro {
     position: absolute; top: 65%; left: 50%; transform: translateX(-50%);
     width: min(230px,78vw);
 }
 .oud-count { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 14px; }
-.oud-count time { font-size: 29px; min-width: 57px; text-align: left; }
+.oud-count time { font-size: 27px; min-width: 62px; text-align: left; }
 .oud-name {
     display: flex; pointer-events: auto; border-bottom: 1px solid #49393255;
     margin-top: clamp(4px,1.5vh,16px); align-items: center;
@@ -53,8 +53,8 @@
 .score-arrow:active { background: #95322510; }
 .score-heading { min-width: 0; }
 .score-heading h2, .score-card > h2 {
-    margin: 0; font: 400 clamp(22px,6.7vw,27px)/1.3 'CAT Schmalfette',serif;
-    text-transform: uppercase; overflow-wrap: anywhere;
+    margin: 0; font-size: clamp(19px,5.5vw,22px); font-weight: 650;
+    line-height: 1.25; overflow-wrap: anywhere;
 }
 .score-dots { display: flex; justify-content: center; align-items: center; gap: 6px; margin-top: 7px; }
 .score-dots i { width: 5px; height: 5px; border-radius: 4px; background: #39272236; }
@@ -160,7 +160,7 @@
 @media(max-height: 540px) {
     .cadence { left: 18%; bottom: 12%; }
 }
-.cadence strong { display: block; color: #262326; font: italic 21px/1 Georgia,serif; }
+.cadence strong { display: block; color: #262326; font-size: 20px; font-weight: 600; line-height: 1.1; }
 .cadence.collision strong { color: #ae2824; }
 @media (min-height: 541px) and (max-height: 700px) {
     .cadence:has(strong) {

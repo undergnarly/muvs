@@ -246,14 +246,14 @@ function stage({canvas,sprites,back,sun,ru,transport,walk}) {
         g.textAlign='center';
         g.fillStyle=soot;
         if(!cue && game.hits+game.missed) {
-            g.font='500 17px Urbanist, sans-serif';
+            g.font='500 17px system-ui, sans-serif';
             g.fillText(ru?`Попадания  ${game.hits} / ${game.hits+game.missed}`:
                 `Hits  ${game.hits} / ${game.hits+game.missed}`,cx,y);
         }else if(game.combo>0){
-            g.font='italic 28px Georgia, serif';
+            g.font='600 26px system-ui, sans-serif';
             g.fillText('× '+game.combo,cx,y);
         }else if(t-drop<9 || (game.hits===0 && t-drop<21)){
-            g.font='500 14px Urbanist, sans-serif';
+            g.font='500 14px system-ui, sans-serif';
             g.fillText(ru?'Бей в такт со стороны врага':'Tap the enemy’s side on the beat',cx,y,Math.min(.9*w,360));
         }
         const boost=impact?elapsed-(still?0:beat):Infinity;
@@ -261,7 +261,7 @@ function stage({canvas,sprites,back,sun,ru,transport,walk}) {
         const showPair=!learned && incomingPair;
         const showBoost=boost>=0 && boost<1.4;
         if(showPair || showBoost || perfect) {
-            g.font='600 12px Urbanist, sans-serif';
+            g.font='600 12px system-ui, sans-serif';
             g.fillStyle=red;
             let text;
             if(showPair){

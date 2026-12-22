@@ -1,9 +1,4 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-@font-face {
-    font-family: 'CAT Schmalfette';
-    src: url('/fonts/cat-schmalfette.ttf') format('truetype');
-    font-display: swap;
-}
 :root {
     font: 500 15px/1.15 system-ui, sans-serif;
     color: #262326;
@@ -90,9 +85,9 @@ header > * { pointer-events: auto; }
 #player.playing #play, #player:not(.playing) #pause { display: none; }
 #track { width: clamp(86px, calc(100vw - 190px), 172px); margin: 0 6px 0 14px; position: relative; }
 #title {
-    width: 100%; min-height: 27px; height: 27px; font: 400 clamp(15px, calc(12vw - 23px), 20px)/1 'CAT Schmalfette', sans-serif;
-    text-transform: uppercase;
-    letter-spacing: .012em; white-space: nowrap; display: block; overflow: hidden; text-overflow: ellipsis;
+    width: 100%; min-height: 27px; height: 27px; display: block;
+    font-size: clamp(15px,4.5vw,17px); font-weight: 600; line-height: 1.2;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 #seek {
     display: block; margin: 0; width: 100%; height: 19px; cursor: pointer;
