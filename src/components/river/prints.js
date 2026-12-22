@@ -1,0 +1,48 @@
+import { load, characterSheet, layer } from './paper';
+import stride from './stride.webp';
+import flight from './flight.webp';
+import recover from './recover.webp';
+import houses from './houses.webp';
+import props from './props.webp';
+import strokes from './strokes.webp';
+
+function slice(img,[x,y,w,h],color){
+    const g=layer(w,h);
+    g.drawImage(img,x,y,w,h,0,0,w,h);
+    if(color){
+        g.globalCompositeOperation='source-atop';
+        g.fillStyle=color;
+        g.fillRect(0,0,w,h);
+    }
+    return g.canvas;
+}
+
+// Keep all drawings at their native resolution until the final draw.
+// Lift the unpainted paper just once, as for the Oud cast.
+export async function prints(){
+    const [run,air,fall,town,kit,swash]=await Promise.all(
+        [stride,flight,recover,houses,props,strokes].map((url,i)=>load(url).then(img=>characterSheet(img,i<3)))
+    );
+    const ink=[
+        [10,138,390,151],[425,130,391,177],[842,137,407,173],
+        [18,418,381,379],[425,420,396,376],[842,423,409,373],
+        [7,930,399,243],[428,806,390,400],[858,891,358,255],
+    ].map(rect=>slice(swash,rect));
+    const mist=layer(200,200);
+    const halo=mist.createRadialGradient(100,100,6,100,100,100);
+    halo.addColorStop(0,'#fffaf2d9');
+    halo.addColorStop(.53,'#fffaf288');
+    halo.addColorStop(1,'#fffaf200');
+    mist.fillStyle=halo;mist.fillRect(0,0,200,200);
+    return {
+        mist:mist.canvas,
+        stride:run,flight:air,recover:fall,ink,
+        roofs:[[8,15,759,323,28],[781,62,751,269,26],[20,391,719,363,26]]
+            .map(([x,y,w,h,ridge])=>({image:slice(town,[x,y,w,h]),ridge})),
+        hall:slice(town,[766,446,768,300]), pier:slice(town,[7,864,729,141]),
+        bank:slice(town,[777,806,746,202],'#b03429bd'),
+        vault:slice(kit,[24,82,378,286]),hurdle:slice(kit,[447,183,361,175]),
+        screen:slice(kit,[892,12,294,391]), pillar:slice(kit,[450,437,353,394]),
+        grass:[[10,859,397,385],[423,906,392,334],[838,973,411,265]].map(rect=>slice(kit,rect)),
+    };
+}

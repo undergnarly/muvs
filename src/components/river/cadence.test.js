@@ -35,6 +35,7 @@ test('progressively denser pairs are playable and validate on the server',()=>{
         assert.equal(g.combo,i+1+pairs);
     }
     assert.equal(g.hits,route.length);
+    assert.equal(g.airHits,pairs);
     assert.ok(pairs>100);
     assert.ok(validCadence('grove',g.best));
     assert.ok(!validCadence('grove',g.best.filter((_,i)=>i!==26)));

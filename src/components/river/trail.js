@@ -61,8 +61,8 @@ export function pose(time,game){
     let height=mix(from.height,to.height,p);
     let hand;
     if(!hit && !block){
-        const catchHeight=Math.max(-.15,to.height-.46);
-        height=mix(mix(from.height,catchHeight,ease(0,.63,p)),to.height,ease(.64,1,p));
+        const catchHeight=to.height-.8;
+        height=mix(mix(from.height,catchHeight,ease(0,.63,p)),to.height,ease(.675,.99,p));
         hand={x:(to.start-tick)*pace*100,y:(height-to.height)*100,
             weight:ease(.36,.64,p)*(1-ease(.75,1,p))};
     }else if(block){
@@ -86,7 +86,7 @@ export function pose(time,game){
 export function accent(time,game,still=false){
     const age=(time-game.promoted)/beat;
     if(still || age<0 || !Number.isFinite(age))return {time,weight:0};
-    const span=clamp((game.target-game.promoted/beat)*.75,.48,1.6);
+    const span=clamp(((game.accentEnd??game.target)-game.promoted/beat)*.75,.48,1.6);
     const p=age/span;
     if(p>=1)return {time,weight:0};
     const weight=ease(0,.21,p)*(1-ease(.42,1,p));

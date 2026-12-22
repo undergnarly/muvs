@@ -71,7 +71,7 @@ export function createFoley(audio,Context=globalThis.AudioContext||globalThis.we
             sound('swing',when,(action.hit?.235:.094)*level,accent?.86:pitch);
             if(action.hit)sound('blade',when,.166*level,accent?.74:1+(pitch-1)*.38);
         }else if(kind==='grove'){
-            sound('bamboo',when,.21,.84*pitch);
+            sound('bamboo',when,action?.air?.17:.21,(action?.air?1.18:.84)*pitch);
         }else{
             sound('oar',when,kind==='dub'?.205:.14,pitch*(kind==='dub'?.93:1));
         }

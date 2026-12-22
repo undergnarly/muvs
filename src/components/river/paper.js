@@ -8,7 +8,7 @@ export function layer(w,h) {
     canvas.height=h;
     return canvas.getContext('2d');
 }
-function load(url) {
+export function load(url) {
     const image=new Image();
     image.src=url;
     return image.decode().then(()=>image);
@@ -16,13 +16,41 @@ function load(url) {
 
 // The character sheets share a pure white gutter. Lift the paper
 // once on load so that a blade can pass over a tree or another fighter.
-function characterSheet(image) {
+// For white garments, retain paper enclosed by the brush outline.
+// Flood only the gaps connected to the sheet edges. A six-pixel cell
+// bridges the little breaks between individual bristle marks.
+function enclosed(p,w,h){
+    const cols=Math.ceil(w/6),rows=Math.ceil(h/6),map=new Uint8Array(cols*rows);
+    const queue=new Uint32Array(map.length);
+    for(let y=0;y<h;y+=2){
+        const row=Math.floor(y/6)*cols;
+        for(let x=0;x<w;x+=2)if(p[(y*w+x)*4]<174)map[row+Math.floor(x/6)]=1;
+    }
+    let head=0,tail=0;
+    function add(i){
+        if(map[i]===0){map[i]=2;queue[tail++]=i;}
+    }
+    for(let i=0;i<cols;i++){add(i);add(i+(rows-1)*cols);}
+    for(let i=0;i<map.length;i+=cols){add(i);add(i+cols-1);}
+    while(head<tail){
+        const i=queue[head++];
+        add(i-1);add(i+1);add(i-cols);add(i+cols);
+    }
+    return i=>map[Math.floor(i/w/6)*cols+Math.floor(i%w/6)]===0;
+}
+
+export function characterSheet(image,reserve=false) {
     const w=image.width,h=image.height;
     const g=layer(w,h);
     g.drawImage(image,0,0);
     const pixels=g.getImageData(0,0,w,h), p=pixels.data;
+    const inside=reserve && enclosed(p,w,h);
     for(let i=0;i<p.length;i+=4) {
-        const a=clamp((251-p[i])/34);
+        if(reserve && p[i]<215){
+            const value=Math.max(0,Math.round((p[i]-34)*1.12));
+            p[i]=p[i+1]=p[i+2]=value;
+        }
+        const a=inside && p[i]>216 && inside(i/4)?1:clamp((251-p[i])/34);
         p[i+3]=255*a;
         if(a>0 && a<1)p[i]=p[i+1]=p[i+2]=255-(255-p[i])/a;
     }

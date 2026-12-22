@@ -1,18 +1,21 @@
 import ink from './sumi.webp';
-import { cadence } from './cadence';
+import { cadence, followUp } from './cadence';
 import { beat } from './rhythm';
-import { ease, random } from './current';
-import { brush, canvasScene, ivory, red, soot } from './paper';
+import { ease } from './current';
+import { canvasScene, ivory, red, stamp } from './paper';
 import { ranking } from './ranking';
-import { halls, jumps, pace, pose } from './trail';
+import { accent as impact, halls, jumps, pace, pose } from './trail';
 import { scenery } from './park';
 import { gallery, ground, screens } from './roofs';
 import { runner } from './runner';
+import { prints } from './prints';
 
 const rise=(tick,from,to,length)=>ease(from-length,from,tick)-ease(to,to+length,tick);
-function camera(frame,hit){
-    const {w,h,t,still}=frame;
-    const tick=t/beat;
+function camera(frame,game){
+    const hit=game.action;
+    const {time,weight}=impact(frame.t,game,frame.still);
+    const {w,h,still}=frame;
+    const tick=time/beat;
     const city=rise(tick,129,381,9)+rise(tick,449,637,9);
     const dusk=ease(416,488,tick);
     const hall=halls.find(j=>tick>j.start-3 && tick<j.end+3);
@@ -24,61 +27,72 @@ function camera(frame,hit){
     }
     if(hit?.hit && hit.move==='screen')accent+=.13*rise(tick,hit.tick+.9,hit.tick+1,1);
     const zoom=still?1:1+close*.12+accent+.034*Math.sin(tick*Math.PI/16);
-    const u=Math.min(w*.179,h*.139,144)*zoom;
-    const line=h*(.635+.053*city);
+    const u=Math.min(w*.193,h*.144,153)*zoom*(1+weight*.43);
+    const line=h*(.635+.053*city+.089*city*weight);
     const anchor=w*(w<h?.255:.285);
     const x=n=>anchor+(n-tick)*u*pace;
-    return {...frame,tick,zoom,city,line,x,u,anchor,dusk};
+    return {...frame,time,weight,tick,zoom,city,line,x,u,anchor,dusk};
 }
 
-function marks(g,{tick,w,u,x,line,anchor,still},game){
-    for(let i=game.index;i<jumps.length;i++){
-        const j=jumps[i],dx=x(j.tick);
-        if(dx>w+u)break;
-        const distance=j.tick-tick,y=line-u*j.from.height;
-        const ready=Math.abs(distance)<.408;
-        const r=Math.max(5,u*.092);
-        g.save();
-        g.translate(dx,y);
-        g.fillStyle=red;
-        g.strokeStyle=ivory;g.lineWidth=2;
-        g.beginPath();g.arc(0,0,r,0,Math.PI*2);g.fill();g.stroke();
-        if(i===game.index){
-            g.strokeStyle=ready?ivory:red;
-            g.beginPath();g.arc(0,0,r*(1.4+(still?0:ease(0,3,distance)*1.9)),0,Math.PI*2);g.stroke();
-            if(!still && distance<1.7){
-                g.globalAlpha=.38*ease(1.7,.6,distance);
-                g.fillStyle=red;
-                g.beginPath();g.arc(0,0,r*2,0,Math.PI*2);g.fill();
-            }
-        }
-        g.restore();
-    }
-    const age=tick-(game.action?.tick??-5);
-    if(age<0 || age>1.5 || still)return;
-    const j=jumps[game.index-1];
-    const rnd=random(j.tick);
-    const y=line-u*j.from.height;
+function dot(g,x,y,r,near,ready,air,art){
     g.save();
-    g.globalAlpha=1-ease(.35,1.55,age);
-    for(let i=0;i<15;i++){
-        const dx=anchor-u*age*(.35+rnd()*.98);
-        const dy=y-u*(.11+rnd()*.34)*Math.sin(age*2.12);
-        brush(g,dx,dy,dx-u*rnd()*.16,dy+2,1+rnd()*3,game.action.hit?red:soot);
+    g.translate(x,y);
+    g.strokeStyle=ivory;
+    g.lineWidth=2;
+    g.fillStyle=air?ivory:red;
+    g.beginPath();g.arc(0,0,r,0,Math.PI*2);g.fill();g.stroke();
+    if(air){
+        g.strokeStyle=red;g.stroke();
+        g.fillStyle=red;
+        g.beginPath();g.arc(0,0,r*.43,0,Math.PI*2);g.fill();
+    }
+    if(near){
+        const d=r*(ready?3.5:3.8+near*3);
+        stamp(g,art.ink[4],0,0,d,d,ready?1:.74);
     }
     g.restore();
 }
 
-function grove({canvas,back,sun,transport,ru}){
+function marks(g,{tick,w,u,x,line,still},game,art){
+    const ring=distance=>still?1:ease(0,3,distance)+.02;
+    function airMark(j,target){
+        const dx=x(target),distance=target-tick;
+        const p=(target-j.tick)/(j.landing-j.tick);
+        const height=j.block?j.block.height+.3:j.move==='flip'?1.16:.91;
+        const y=line-u*(j.from.height+(j.to.height-j.from.height)*p+height*4*p*(1-p));
+        const active=target===game.echo;
+        dot(g,dx,y,Math.max(5,u*.084),active?ring(distance):0,active && Math.abs(distance)*beat<game.window,true,art);
+    }
+    if(game.echo)airMark(jumps[game.index-1],game.echo);
+    let combo=game.combo+(game.echo?1:0);
+    for(let i=game.index;i<jumps.length;i++){
+        const j=jumps[i],dx=x(j.tick);
+        if(dx>w+u)break;
+        const distance=j.tick-tick,y=line-u*j.from.height;
+        const ready=Math.abs(distance)*beat<game.window;
+        const active=i===game.index && !game.echo;
+        dot(g,dx,y,Math.max(5,u*.089),active?ring(distance):0,ready,false,art);
+        const second=followUp(i,combo);
+        if(second)airMark(j,second);
+        combo+=second?2:1;
+    }
+    const age=tick-(game.action?.tick??-5);
+    if(age<0 || age>1.35 || still)return;
+    const j=jumps[game.index-1];
+    const y=line-u*j.from.height;
+    stamp(g,art.ink[6],x(j.tick),y-u*.23,u*(.75+.7*age),u*.54,1-ease(.21,1.35,age));
+}
+
+function grove({canvas,back,sun,transport,ru},art){
     const game=cadence();
-    const view=scenery(back,sun);
+    const view=scenery(back,sun,art);
     const scores=ranking(canvas,game,ru,'grove',transport.tracks);
     const hint=document.createElement('div');
     hint.className='cadence';
     canvas.parentElement.append(hint);
     const instruction=ru?'Тап, когда метка под ногами':'Tap when the mark reaches your feet';
     const strike=()=>{
-        if(game.strike(transport.audioTime()))transport.foley.fire('grove',game.action.tick*beat);
+        if(game.strike(transport.audioTime()))transport.foley.fire('grove',game.last.tick*beat,game.last);
     };
     function key(e){
         if(e.key!=='Enter'||e.repeat||!transport.snapshot().playing)return;
@@ -92,30 +106,37 @@ function grove({canvas,back,sun,transport,ru}){
             const {g,t}=frame;
             game.advance(t);
             scores.update(t);
-            const cam=camera(frame,game.action);
-            const {anchor,u,line,tick}=cam;
-            const body=pose(t,game);
+            const cam=camera(frame,game);
+            const {tick}=cam;
+            const body=pose(cam.time,game);
             const hall=halls.some(j=>tick>=j.start+1 && tick<j.end+1);
             const area=hall?'gallery':cam.city>.5?'roofs':'shore';
             const miss=t-game.slipped<.52;
-            const label=miss?(ru?'Мимо':'Miss'):game.combo?'× '+game.combo:instruction;
+            const air=game.echo || followUp(game.index,game.combo);
+            let label=game.combo?'× '+game.combo:instruction;
+            if(miss)label=ru?'Мимо':'Miss';
+            else if(game.level && game.index<jumps.length){
+                const extra=air && game.target-tick<3.6 && t-game.promoted>.57;
+                label+='  ·  '+(extra?(ru?'Второй тап в воздухе':'Tap again in the air')
+                    :(ru?'Уровень ':'Level ')+(game.level+1));
+            }
             const hidden=t>=game.finish;
             if(hint.hidden!==hidden)hint.hidden=hidden;
             if(hint.textContent!==label)hint.textContent=label;
             hint.classList.toggle('landed',game.combo>0 || miss);
-            const data={hits:game.hits,combo:game.combo,nextTick:game.nextTick,
+            const data={hits:game.hits,combo:game.combo,nextTick:game.target,level:game.level,echo:game.echo??'',
                 section:area,action:body.hit?body.move:'recover'};
             for(const [k,v] of Object.entries(data)){
                 if(canvas.dataset[k]!==String(v))canvas.dataset[k]=String(v);
             }
             view.mountain(g,cam);
-            gallery(g,cam);
-            ground(g,cam);
-            runner(g,anchor,line-body.height*u,u,tick,body);
-            screens(g,cam,game);
+            gallery(g,cam,art);
+            ground(g,cam,art);
+            screens(g,cam,game,art);
+            runner(g,cam,game,body,art);
             view.river(g,cam);
             view.petals(g,cam);
-            marks(g,cam,game);
+            marks(g,cam,game,art);
         },
         dispose(){
             canvas.removeEventListener('keydown',key);
@@ -125,4 +146,9 @@ function grove({canvas,back,sun,transport,ru}){
     };
 }
 
-export const prepare=url=>canvasScene(url,null,ink,grove);
+export async function prepare(url){
+    const [art,scene]=await Promise.all([
+        prints(),canvasScene(url,null,ink,context=>grove(context,art)),
+    ]);
+    return scene;
+}

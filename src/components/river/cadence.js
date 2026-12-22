@@ -83,7 +83,7 @@ export function validCadence(kind,taps){
 
 export function cadence(){
     return {
-        ...grove, now:0, hits:0, best:[], run:[], index:0,
+        ...grove, now:0, hits:0, airHits:0, best:[], run:[], index:0,
         action:null, previous:null, slipped:-Infinity, echo:null,
         promoted:-Infinity, last:null,
         get combo(){return this.run.length;},
@@ -122,6 +122,7 @@ export function cadence(){
             }
             this.last={at:t,tick:this.target,until:this.target*beat+this.window,air:!!this.echo};
             if(this.echo){
+                this.airHits++;
                 this.echo=null;
             }else{
                 this.echo=followUp(this.index,this.combo);
@@ -131,7 +132,10 @@ export function cadence(){
             }
             this.run.push(t);
             if(this.combo>this.best.length)this.best=this.run;
-            if(this.combo%10===0)this.promoted=t;
+            if(this.combo%10===0){
+                this.promoted=t;
+                this.accentEnd=this.target;
+            }
             return true;
         },
     };

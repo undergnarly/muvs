@@ -1,27 +1,24 @@
 import { clamp, random } from './current';
 import { cut, stamp, brush, layer, red, ivory, soot } from './paper';
 
-function reedBed(){
-    // Paint once at low resolution. Enlarging the softened silhouette
-    // gives foreground defocus without applying a live filter to the game.
-    const g=layer(360,113),rnd=random(82);
-    for(let i=0;i<220;i++){
-        const x=rnd()*360,top=103-rnd()**2*(58+42*Math.cos(x*.044));
-        brush(g,x,117,x+34*rnd()-17,top,rnd()*6+1,soot,.58);
-        if(i%14===0)brush(g,x,115,x-9,top-8,8,red,.9);
+function reedBed(grass){
+    const g=layer(360,113);
+    for(let i=0;i<5;i++){
+        const h=[102,57,83,111,67][i];
+        stamp(g,grass[i%3],36+i*70,114-h*.5,118,h,.87);
     }
     const b=layer(360,113);
-    b.filter='blur(3px)';
+    b.filter='blur(2px)';
     b.drawImage(g.canvas,0,0);
     return b.canvas;
 }
 
-export function scenery(back,sun){
+export function scenery(back,sun,art){
     const hills=cut(back,628,0,626,623);
     const temple=cut(back,0,0,625,620);
     const grove=cut(back,630,632,624,622);
     const sakura=cut(back,0,632,626,622);
-    const reeds=reedBed();
+    const reeds=reedBed(art.grass);
     const water=layer(1,1);
     function mountain(g,{w,h,tick,still,line,bass,notes,zoom,city,dusk}){
         const scale=Math.min(h,w*1.48);
