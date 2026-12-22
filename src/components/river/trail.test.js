@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cadence } from './cadence.js';
 import { beat } from './rhythm.js';
-import { decks, jumps, pose } from './trail.js';
+import { accent, decks, jumps, pose } from './trail.js';
 
 test('each gap has a real departure and landing, all hurdles rest on a deck',()=>{
     for(const {tick,from,to,landing,block} of jumps){
@@ -29,8 +29,10 @@ test('each pair of paper screens encloses eight bars of solid gallery floor',()=
 
 test('both timing extremes and hands-off misses reach the same landing',()=>{
     for(const offset of [-.17,.17,null]){
-        const game=cadence();
         for(const jump of jumps){
+            // Start at base difficulty for both extremes of the input window.
+            const game=cadence();
+            game.advance((jump.tick-1)*beat);
             if(offset!==null)assert.ok(game.strike(jump.tick*beat+offset));
             const at=(jump.block?.tick??jump.landing-.53)*beat;
             while(game.now+.1<at)game.advance(game.now+.1);
@@ -43,5 +45,21 @@ test('both timing extremes and hands-off misses reach the same landing',()=>{
             game.advance(landing);
             assert.ok(Math.abs(pose(landing,game).height-jump.to.height)<.001);
         }
+    }
+});
+
+test('the image slows by half, then catches the untouched song before the next target',()=>{
+    for(const gap of [.7,1,2,4]){
+        const game={promoted:10*beat,target:10+gap};
+        const time=game.promoted+.1*beat;
+        assert.ok(Math.abs(accent(time,game).time-game.promoted-.05*beat)<1e-8);
+        assert.deepEqual(accent(time,game,true),{time,weight:0});
+        let prev=game.promoted;
+        for(let i=1;i<=100;i++){
+            const frame=accent(game.promoted+i*gap*beat/100,game);
+            assert.ok(frame.time>prev);
+            prev=frame.time;
+        }
+        assert.ok(Math.abs(prev-game.target*beat)<1e-8);
     }
 });

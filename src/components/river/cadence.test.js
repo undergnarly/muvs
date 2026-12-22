@@ -15,23 +15,63 @@ test('the authored route has room to land, and reaches both rooftops on the drop
     }
 });
 
-test('a full mixed-timing parkour streak validates against the same map on the server',()=>{
+test('progressively denser pairs are playable and validate on the server',()=>{
     const g=cadence();
+    let pairs=0;
     for(const [i,c] of route.entries()){
-        const at=c.tick*beat+(i%2?.165:-.16);
+        const at=c.tick*beat+(i%2?.091:-.088);
         to(g,at);
         assert.ok(g.strike(at));
-        assert.equal(g.combo,i+1);
         assert.equal(g.action.move,c.move);
         assert.equal(g.nextTick,route[i+1]?.tick??684);
+        if(g.echo){
+            assert.ok(g.echo>c.tick && g.echo<g.nextTick);
+            const t=g.echo*beat-.055;
+            to(g,t);
+            assert.ok(g.strike(t));
+            assert.equal(g.action.tick,c.tick);
+            pairs++;
+        }
+        assert.equal(g.combo,i+1+pairs);
     }
+    assert.equal(g.hits,route.length);
+    assert.ok(pairs>100);
     assert.ok(validCadence('grove',g.best));
-    assert.ok(validCadence('grove',g.best.slice(55,86)));
+    assert.ok(!validCadence('grove',g.best.filter((_,i)=>i!==26)));
+    assert.ok(!validCadence('grove',route.map(c=>c.tick*beat)));
     for(const bad of [[],[8,8],[8,12],[8,24],[8.5],[9],[0],[684],[NaN],[8,16,24,32,40]]){
         assert.ok(!validCadence('grove',bad.map(x=>x*beat)));
     }
     to(g,g.finish+.05);
     assert.equal(g.strike(g.now),false);
+});
+test('the tenth mark has a camera accent and missing the follow-up resets difficulty',()=>{
+    const g=cadence();
+    for(let i=0;i<10;i++){
+        to(g,route[i].tick*beat);
+        assert.ok(g.strike(g.now));
+    }
+    assert.equal(g.promoted,g.now);
+    assert.equal(g.level,1);
+    assert.ok(g.window<.175);
+    assert.equal(g.echo,null);
+    while(!g.echo && g.combo<17){
+        to(g,g.nextTick*beat);
+        assert.ok(g.strike(g.now));
+    }
+    assert.ok(g.echo);
+    const next=g.nextTick,record=g.best.length;
+    to(g,g.echo*beat+.18);
+    assert.equal(g.level,0);
+    assert.equal(g.window,.175);
+    assert.equal(g.combo,0);
+    assert.equal(g.nextTick,next);
+    assert.equal(g.best.length,record);
+    assert.ok(validCadence('grove',g.best));
+    to(g,next*beat);
+    assert.ok(g.strike(g.now));
+    assert.equal(g.combo,1);
+    assert.equal(g.echo,null);
 });
 test('misses break the combo without moving the route, seeking cannot join two streaks',()=>{
     const g=cadence();

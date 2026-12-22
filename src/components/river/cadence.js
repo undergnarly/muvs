@@ -52,50 +52,86 @@ arrangement.forEach((phrase,i)=>{
     if(start===368 || start===624)mark(start+14,'J');
 });
 
+// An extra mid-air stroke lives between existing takeoffs. No obstacles
+// move or spawn when a player changes level. Never double a promotion.
+const windows=[tolerance,.15,.13,.115,.1];
+const tier=n=>Math.min(windows.length-1,Math.floor(n/10));
+export function followUp(i,combo){
+    const level=tier(combo);
+    if(!level || combo%10===9 || !route[i+1])return null;
+    const {tick}=route[i];
+    const gap=route[i+1].tick-tick;
+    if(level===1 && (i%3!==1 || gap<3))return null;
+    if(level===2 && i%2)return null;
+    if(level===3 && i%3===0)return null;
+    if(level===4 && i%5===0)return null;
+    // The fast offbeats still give a single thumb at least 320 ms.
+    return tick+(level>=3 && i%2 ? (gap>=3?1.5:.75) : 1);
+}
+
 export function validCadence(kind,taps){
-    if(kind!=='grove' || !Array.isArray(taps) || !taps.length || taps.length>route.length)return false;
+    if(kind!=='grove' || !Array.isArray(taps) || !taps.length || taps.length>2*route.length)return false;
     if(!Number.isFinite(taps[0]))return false;
-    const first=route.findIndex(c=>c.tick===Math.round(taps[0]/beat));
-    return first>=0 && first+taps.length<=route.length &&
-        taps.every((t,i)=>Number.isFinite(t) && Math.abs(route[first+i].tick*beat-t)<=tolerance);
+    let i=route.findIndex(c=>c.tick===Math.round(taps[0]/beat)),echo=null;
+    for(const [combo,t] of taps.entries()){
+        const tick=echo??route[i]?.tick;
+        if(!tick || !Number.isFinite(t) || Math.abs(tick*beat-t)>windows[tier(combo)])return false;
+        echo=echo?null:followUp(i++,combo);
+    }
+    return true;
 }
 
 export function cadence(){
     return {
         ...grove, now:0, hits:0, best:[], run:[], index:0,
-        action:null, previous:null, slipped:-Infinity,
+        action:null, previous:null, slipped:-Infinity, echo:null,
+        promoted:-Infinity, last:null,
         get combo(){return this.run.length;},
+        get level(){return tier(this.combo);},
+        get window(){return windows[this.level];},
         get nextTick(){return route[this.index]?.tick??endTick;},
+        get target(){return this.echo??this.nextTick;},
+        miss(t){
+            this.run=[];
+            this.echo=null;
+            this.slipped=t;
+            this.promoted=-Infinity;
+        },
         advance(t){
             if(t<this.now-.05 || t>this.now+.8){
-                this.run=[];
+                this.miss(-Infinity);
                 this.index=0;
                 while(route[this.index] && this.nextTick*beat+tolerance<t)this.index++;
-                this.action=this.previous=null;
-                this.slipped=-Infinity;
+                this.action=this.previous=this.last=null;
             }
             this.now=t;
-            while(route[this.index] && t>this.nextTick*beat+tolerance){
-                this.run=[];
-                this.slipped=this.nextTick*beat+tolerance;
-                this.action={...route[this.index++],at:this.slipped,hit:false};
+            while(route[this.index] && t>this.target*beat+this.window){
+                if(!this.echo)this.action={...route[this.index],at:t,hit:false};
+                const isJump=!this.echo;
+                this.miss(this.target*beat+this.window);
+                if(isJump)this.index++;
             }
         },
         strike(t){
             this.advance(t);
             if(t<this.first-tolerance || t>=this.finish || !route[this.index])return false;
-            if(Math.abs(this.nextTick*beat-t)>tolerance){
-                // A second finger in the same window can't score twice.
-                if(this.action && t<=this.action.tick*beat+tolerance)return false;
-                this.run=[];
-                this.slipped=t;
+            if(Math.abs(this.target*beat-t)>this.window){
+                if(this.last && t<=this.last.until)return false;
+                this.miss(t);
                 return false;
             }
-            this.hits++;
+            this.last={at:t,tick:this.target,until:this.target*beat+this.window,air:!!this.echo};
+            if(this.echo){
+                this.echo=null;
+            }else{
+                this.echo=followUp(this.index,this.combo);
+                this.hits++;
+                this.previous=this.action;
+                this.action={...route[this.index++],at:t,hit:true};
+            }
             this.run.push(t);
             if(this.combo>this.best.length)this.best=this.run;
-            this.previous=this.action;
-            this.action={...route[this.index++],at:t,hit:true};
+            if(this.combo%10===0)this.promoted=t;
             return true;
         },
     };
