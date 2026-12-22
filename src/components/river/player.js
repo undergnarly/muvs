@@ -121,7 +121,7 @@ function enterVisual(lite=false) {
         canvas.setAttribute('aria-label',track.kind==='duel'
             ?say('Бей в такт слева или справа','Tap left or right on the beat')
             :water?say('Тап на первую долю для гребка, свайп для поворота','Tap on beat one to row, drag to steer')
-            :say('Тап в такт, чтобы рубить бамбук','Tap on the beat to cut bamboo'));
+            :say('Тап, когда красная метка под ногами','Tap when the red mark reaches your feet'));
         canvas.addEventListener('webglcontextlost',e=>{
             if(request!==revision)return;
             e.preventDefault();

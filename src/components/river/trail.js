@@ -1,8 +1,81 @@
-// Two footfalls per bar, with a passing pose between contacts.
-export const stepPose=tick=>[0,0,1,1,3,3,4,4][Math.floor(tick*2)%8];
+import { route } from './cadence.js';
+import { beat } from './rhythm.js';
+import { clamp, ease, mix } from './current.js';
 
-// Project each rooted stalk into the narrow lane beside the swordsman.
-export function targetPose(remaining,period,side){
-    const depth=1+1.84*Math.max(0,remaining)/period;
-    return {depth,x:side*.438/depth};
+// The ground is specified in beats along the track and runner heights
+// above the water. Only the camera moves. Even the far edge is fixed.
+export const pace=1.075;
+const tile=(start,kind,height)=>({start,kind,height,end:740});
+// Entrance and exit jumps stay on the chart. The intervening eight
+// bars play through a continuous elevated timber gallery.
+export const halls=[192,320,544].map(start=>({start,end:start+32}));
+export const decks=[tile(-30,'bank',.34)];
+export const hurdles=[];
+export const jumps=route.map(({tick,duration,move},index)=>{
+    const from=decks.at(-1);
+    const portal=halls.find(h=>tick===h.start || tick===h.end);
+    if(portal)move='screen';
+    else if(from.kind==='hall')move=index%2?'vault':'hurdle';
+    const landing=tick+duration;
+    let to=from,block;
+    if(move==='vault' || move==='hurdle'){
+        block={tick:tick+.77,height:move==='vault'?.49:.27};
+        hurdles.push({...block,from,move});
+    }else{
+        from.end=tick+.42;
+        const city=(landing>=128 && landing<383)||(landing>=448 && landing<639);
+        const bank=landing>640 || (landing>383 && landing<425) || (tick>34 && index%5===0);
+        const height=city?1.35+[.27,0,.15,.34,.1][index%5]:bank?.26:.36+.13*(index%2);
+        const inside=portal?.start===tick;
+        const kind=inside?'hall':city?'roof':bank?'bank':'pier';
+        to=tile(landing-.26,kind,inside?1.46:height);
+        decks.push(to);
+    }
+    return {tick,move,landing,from,to,block,screen:portal?tick+.94:null};
+});
+
+export function pose(time,game){
+    const tick=time/beat;
+    let i=game.index;
+    // Seeking mid-flight shows a safe recovery, never a free hit.
+    while(i && jumps[i-1].tick>tick)i--;
+    const jump=jumps[i-1];
+    const slip=ease(0,.08,time-game.slipped)*(1-ease(.08,.35,time-game.slipped));
+    const ground={move:'run',height:jump?.to.height??decks[0].height,
+        hit:true,land:0,progress:0,slip};
+    if(!jump || tick>=jump.landing+.35)return ground;
+    const {from,to,landing,block,move}=jump;
+    const action=game.action?.tick===jump.tick?game.action:game.previous?.tick===jump.tick?game.previous:null;
+    const hit=!!action?.hit;
+    const start=hit?Math.max(jump.tick,action.at/beat):jump.tick+.37;
+    const p=clamp((tick-start)/(landing-start));
+    if(p===1){
+        ground.land=Math.sin(Math.PI*(tick-landing)/.35);
+        return ground;
+    }
+    if(p===0)return {...ground,height:from.height};
+
+    // A missed gap puts the shoulders at the far lip for a two-hand
+    // scramble. The master and all subsequent markers stay in sync.
+    const arc=4*p*(1-p);
+    let height=mix(from.height,to.height,p);
+    let hand;
+    if(!hit && !block){
+        const catchHeight=Math.max(-.15,to.height-.46);
+        height=mix(mix(from.height,catchHeight,ease(0,.63,p)),to.height,ease(.64,1,p));
+        hand={x:(to.start-tick)*pace*100,y:(height-to.height)*100,
+            weight:ease(.36,.64,p)*(1-ease(.75,1,p))};
+    }else if(block){
+        const over=block.tick;
+        // A late tap still clears the box. Pivot around its top face.
+        const q=tick<over?.5*clamp((tick-start)/(over-start)):.5+.5*clamp((tick-over)/(landing-over));
+        height+=4*q*(1-q)*(block.height+(hit?.16:.016));
+        if(move==='vault'||!hit)hand={
+            x:(over-tick)*pace*100,y:(height-from.height-block.height)*100,
+            weight:ease(.12,.38,q)*(1-ease(.5,.71,q)),
+        };
+    }else{
+        height+=arc*(move==='flip'?1.16:move==='climb'?1.04:.87);
+    }
+    return {move,progress:p,hit,height,hand,land:0,slip};
 }

@@ -63,7 +63,7 @@ test('a missed swing has air only, a hit has steel and a promotion has a longer 
     assert.ok(played[6].playbackRate.value<played[2].playbackRate.value);
 });
 
-test('cut audio follows pause, seek and mute without modifying the music',async()=>{
+test('takeoff sound follows pause, seek and mute without modifying the music',async()=>{
     const {fx,audio,played}=rehearsal();
     await fx.prepare('grove');
     fx.fire('grove',9.95);

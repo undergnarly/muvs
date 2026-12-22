@@ -123,8 +123,8 @@ export function figure(g,img,rect,x,y,size,side) {
 }
 
 export async function canvasScene(url,cast,art,make) {
-    const [image,back,levels]=await Promise.all([load(cast),load(art),profile(url)]);
-    const sprites=characterSheet(image);
+    const [image,back,levels]=await Promise.all([cast?load(cast):null,load(art),profile(url)]);
+    const sprites=image && characterSheet(image);
     const sun=sunDisc(), grain=paper();
     return {mount(canvas,source,transport,ru) {
         const g=canvas.getContext('2d',{alpha:false});

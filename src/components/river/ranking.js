@@ -249,7 +249,7 @@ export function ranking(canvas,game,ru,kind,tracks) {
         board.replaceChildren();
         const final=element(board,'div','score-card');
         const summary=[say('За этот трек  ','This run  ')+format(kind,value(),ru)];
-        if(kind==='grove')summary.push(say('Срублено  ','Cuts  ')+game.hits);
+        if(kind==='grove')summary.push(say('Прыжков  ','Jumps  ')+game.hits);
         if(collection){
             viewer(final,tracks,tracks.findIndex(track=>track.kind===kind),ru,collection,summary.join(' · '));
         }else{
