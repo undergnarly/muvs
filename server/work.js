@@ -5,6 +5,7 @@ const path = require('node:path');
 const { randomBytes } = require('node:crypto');
 const { registerFeedback, deviceFor, ownNotes, visibleComments, useEdition } = require('./work-feedback');
 const scope = require('./work-scope');
+const rehearsal = require('./work-rehearsal');
 const { registerDownloads, extensions } = require('./work-downloads');
 const express = require('express');
 const multer = require('multer');
@@ -68,7 +69,7 @@ const entry = (project) => {
   };
 };
 function adminView(p) {
-  const { files, quickOwners, focusBefore, ...rest } = scope.selection(p);
+  const { files, quickOwners, focusBefore, ...rest } = rehearsal.owner(scope.selection(p));
   return { ...rest, comments: visibleComments(rest), plan: !!p.plan, focusAvailable: scope.available(p) };
 }
 function writeJSON(filename, value) {
@@ -251,11 +252,19 @@ module.exports = function work({ dataDir, requireAdmin }) {
     const p = get(req.params.slug);
     const f = p.files?.find((f) => f.id === req.params.id);
     good(f, 'Материал не найден.', 404);
+    if (rehearsal.active(p) && f.id === 'studio22ira07' && f.mime.startsWith('text/javascript')) {
+      good(/^[a-f0-9]{32,64}$/.test(f.file), 'Не найдено.', 404);
+      return res.type('text/javascript').send(rehearsal.player(fs.readFileSync(path.join(assets, f.file), 'utf8')));
+    }
     return media(res, assets, f.file, f.mime, f.download);
   });
   api.get('/admin/:slug/plan', (req, res) => {
     const p = get(req.params.slug);
     good(p.plan, 'Монтажный лист пока не создан.', 404);
+    if (rehearsal.active(p)) {
+      good(/^[a-f0-9]{32,64}$/.test(p.plan), 'Не найдено.', 404);
+      return res.type('html').send(rehearsal.plan(fs.readFileSync(path.join(assets, p.plan), 'utf8')));
+    }
     if (scope.active(p)) {
       const html = fs.readFileSync(path.join(assets, p.plan), 'utf8');
       const notice =

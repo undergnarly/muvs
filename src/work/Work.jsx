@@ -1027,7 +1027,7 @@ function Queue({ p, stopMain, refresh, onError, listenRef, select }) {
     const data = qs.map((x) => [
       x.scene,
       x.clip,
-      precise(x.a[1]),
+      precise(x.sceneAt ?? x.a[1]),
       x.prompt,
       savedChoice(x, answer(p, x.id).v) || 'Не решено',
       answer(p, x.id).n || '',
@@ -1113,7 +1113,7 @@ function Queue({ p, stopMain, refresh, onError, listenRef, select }) {
             <div key={q.id} className="wk-qgrid wk-slide">
               <div>
                 <div className="wk-label">
-                  {q.scene} · {precise(q.a[1])} {q.page ? ' · стр. ' + q.page : ''}
+                  {q.scene} · {precise(q.sceneAt ?? q.a[1])} {q.page ? ' · стр. ' + q.page : ''}
                 </div>
                 <h2>{q.prompt}</h2>
                 <p>{q.tip}</p>
@@ -1122,7 +1122,7 @@ function Queue({ p, stopMain, refresh, onError, listenRef, select }) {
                     className="wk-ghost"
                     onClick={() => {
                       halt();
-                      select(q.track, q.a[1], true);
+                      select(q.track, q.sceneAt ?? q.a[1], true);
                     }}
                   >
                     <AudioLines />В сцене
