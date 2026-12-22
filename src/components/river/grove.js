@@ -2,7 +2,7 @@ import ink from './sumi.webp';
 import { cadence, followUp } from './cadence';
 import { beat } from './rhythm';
 import { ease } from './current';
-import { canvasScene, ivory, red, stamp } from './paper';
+import { canvasScene, stamp } from './paper';
 import { ranking } from './ranking';
 import { accent as impact, apex, halls, jumps, pose } from './trail';
 import { scenery } from './park';
@@ -12,6 +12,8 @@ import { height, pace, road, lens } from './road';
 import { prints } from './prints';
 import { framing, running, launch } from './arrival';
 import { headland, mooring } from './landing';
+import { countIn } from './foley';
+import { impactInk, mark, precise } from './downbeat';
 
 const rise=(tick,from,to,length)=>ease(from-length,from,tick)-ease(to,to+length,tick);
 function camera(frame,game,path){
@@ -41,44 +43,24 @@ function camera(frame,game,path){
         at,velocity,offset,distance,stage,travel:distance/pace-Math.max(0,launch-tick)*.17-5*(1-ease(launch,96,tick)),size:u*height};
 }
 
-function dot(g,x,y,r,near,ready,air,art){
-    g.save();
-    g.translate(x,y);
-    g.strokeStyle=ivory;
-    g.lineWidth=2;
-    g.fillStyle=air?ivory:red;
-    g.beginPath();g.arc(0,0,r,0,Math.PI*2);g.fill();g.stroke();
-    if(air){
-        g.strokeStyle=red;g.stroke();
-        g.fillStyle=red;
-        g.beginPath();g.arc(0,0,r*.43,0,Math.PI*2);g.fill();
-    }
-    if(near){
-        const d=r*(ready?3.5:3.8+near*3);
-        stamp(g,art.ink[4],0,0,d,d,ready?1:.74);
-    }
-    g.restore();
-}
-
-function marks(g,{tick,w,u,x,line,still},game,art){
-    const ring=distance=>still?1:ease(0,3,distance)+.02;
+function marks(g,{t,tick,w,u,x,line,still},game,art){
     function airMark(j,target){
-        const dx=x(target),distance=target-tick;
+        const dx=x(target),distance=target-t/beat;
         const p=(target-j.tick)/(j.landing-j.tick);
         const height=j.block?j.block.height+.14:apex(j.move);
         const y=line-u*(j.from.height+(j.to.height-j.from.height)*p+height*4*p*(1-p));
         const active=target===game.echo;
-        dot(g,dx,y,Math.max(4,u*.061),active?ring(distance):0,active && Math.abs(distance)*beat<game.window,true,art);
+        mark(g,dx,y,Math.max(4,u*.061),distance,active,Math.abs(distance)*beat<game.window,true,still,art);
     }
     if(game.echo)airMark(jumps[game.index-1],game.echo);
     let combo=game.combo+(game.echo?1:0);
     for(let i=game.index;i<jumps.length;i++){
         const j=jumps[i],dx=x(j.tick);
         if(dx>w+u)break;
-        const distance=j.tick-tick,y=line-u*j.from.height;
+        const distance=j.tick-t/beat,y=line-u*j.from.height;
         const ready=Math.abs(distance)*beat<game.window;
         const active=i===game.index && !game.echo;
-        dot(g,dx,y,Math.max(4,u*.065),active?ring(distance):0,ready,false,art);
+        mark(g,dx,y,Math.max(4,u*.065),distance,active,ready,false,still,art);
         const second=followUp(i,combo);
         if(second)airMark(j,second);
         combo+=second?2:1;
@@ -98,11 +80,14 @@ function grove({canvas,back,sun,transport,ru},art){
     const hint=document.createElement('div');
     hint.className='cadence';
     canvas.parentElement.append(hint);
-    const instruction=ru?'Тап, когда метка под ногами':'Tap when the mark reaches your feet';
+    const instruction=ru?'Тап в бит, когда метка у ног':'Tap on the beat at your feet';
+    const guide=countIn(transport.foley);
     const strike=()=>{
         if(game.strike(transport.audioTime())){
             const {tick,air}=game.last;
-            transport.foley.fire('grove',tick*beat,{air,blade:game.action.move==='strike'});
+            transport.foley.fire('grove',tick*beat,{
+                air,blade:game.action.move==='strike',exact:precise(game.last),promoted:game.combo%10===0,
+            });
         }
     };
     function key(e){
@@ -121,6 +106,7 @@ function grove({canvas,back,sun,transport,ru},art){
                 seeks=game.seeks;
                 path.reset();
             }
+            guide(t,game);
             path.change(t/beat,game.combo);
             scores.update(t);
             const cam=camera(frame,game,path);
@@ -134,7 +120,10 @@ function grove({canvas,back,sun,transport,ru},art){
             let label=game.combo?'× '+game.combo:instruction;
             if(miss)label=ru?'Мимо':'Miss';
             else if(foe)label=(game.combo?'× '+game.combo+'  ·  ':'')+(ru?'Тап для удара':'Tap to strike');
-            else if(game.level && game.index<jumps.length){
+            else if(game.last && game.combo && t-game.last.at<.29 && precise(game.last)
+                && !game.echo && game.combo%10!==0 && game.target-tick>1){
+                label+=ru?'  ·  Точно':'  ·  On beat';
+            }else if(game.level && game.index<jumps.length){
                 const extra=air && game.target-tick<3.6 && t-game.promoted>.57;
                 label+='  ·  '+(extra?(ru?'Второй тап в воздухе':'Tap again in the air')
                     :(ru?'Уровень ':'Level ')+(game.level+1));
@@ -155,9 +144,11 @@ function grove({canvas,back,sun,transport,ru},art){
             ground(g,cam,art);
             screens(g,cam,game,art);
             guards(g,cam,game,art);
+            impactInk(g,cam,game,body,art);
             if(cam.stage==='run')runner(g,cam,game,body,art);
             view.river(g,cam);
             view.petals(g,cam);
+            view.near(g,cam);
             if(tick>=launch)marks(g,cam,game,art);
         },
         dispose(){

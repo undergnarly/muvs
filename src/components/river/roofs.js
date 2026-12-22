@@ -48,7 +48,7 @@ export function ground(g,{w,x,u,line},art){
             const {image,ridge}=art.roofs[index];
             const h=(d+.045*u)*image.height/(image.height-ridge);
             const overhang=Math.min(.29*u,(right-left)*.2);
-            span(g,image,left-overhang,right+overhang,y-h*ridge/image.height,h,w,149,deck,x,5.1);
+            span(g,image,left-overhang,right+overhang,y-h*ridge/image.height,h,w,149,deck,x,3.25);
         }else if(kind==='bank'){
             // Ground the broken brush edge in the water. Leave the
             // grass and both tips of the cutout untouched.
@@ -61,7 +61,7 @@ export function ground(g,{w,x,u,line},art){
             g.fill();
             span(g,art.bank,left,right,y-d*.66,d*1.81,w,91,deck,x,4.3);
         }else if(kind==='pier'){
-            span(g,art.pier,left,right,y-d*.07,d*1.16,w,89,deck,x,3.85);
+            span(g,art.pier,left,right,y-d*.07,d*1.16,w,89,deck,x,2.85);
         }else{
             const count=Math.round((end-start)/1.95);
             for(let i=0;i<count;i++){
@@ -88,7 +88,7 @@ export function gallery(g,{w,x,u,line},art){
         if(!visible(a,b,w))continue;
         const y=line-u*deck.height;
         const h=u*3.14;
-        span(g,art.hall,a-u*.5,b+u*.5,y-h*.845,h,w,87,deck,x,11);
+        span(g,art.hall,a-u*.5,b+u*.5,y-h*.845,h,w,87,deck,x,7.6);
     }
 }
 

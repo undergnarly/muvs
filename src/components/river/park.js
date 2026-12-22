@@ -1,4 +1,6 @@
-import { clamp, random } from './current';
+import { pace } from './road';
+import { launch } from './arrival';
+import { clamp, ease, random } from './current';
 import { cut, stamp, brush, layer, red, ivory, soot } from './paper';
 
 function reedBed(grass){
@@ -11,6 +13,58 @@ function reedBed(grass){
     b.filter='blur(2px)';
     b.drawImage(g.canvas,0,0);
     return b.canvas;
+}
+
+// Pre-blur small copies once. Keep the passing silhouettes outside the
+// play lane and use travelled distance so they never jump on a miss.
+function foreground(art){
+    function soft(sprite,height=sprite.height,blur=1.2){
+        const h=Math.round(400*height/sprite.width);
+        const g=layer(420,h+20);
+        g.filter=`blur(${blur}px)`;
+        g.drawImage(sprite,0,0,sprite.width,height,10,10,400,h);
+        return g.canvas;
+    }
+    const bough=soft(art.tree);
+    const eave=soft(art.roofs[0].image,136);
+    const rushes=art.grass.map(img=>soft(img,img.height,2.5));
+    return (g,{w,h,tick,travel,still,city,line,velocity})=>{
+        if(still || tick<=launch)return;
+        const strength=ease(launch,launch+6,tick);
+        const scale=Math.min(h,w*1.6);
+        const path=Math.min(w*.136,h*.106,112)*pace*travel;
+        // Near reeds travel 3.25 times the course speed. Leave strips
+        // of open reflection between clusters of different widths.
+        const gap=scale*.94,scroll=path*3.25;
+        for(let i=Math.floor(scroll/gap)-1;i<=(scroll+w)/gap+1;i++){
+            const rnd=random(107+i);
+            const x=i*gap-scroll+rnd()*gap*.46;
+            const d=(.38+.32*rnd())*(h-line);
+            const alpha=strength*(.45+.13*rnd());
+            stamp(g,rushes[Math.abs(i)%3],x,h-d*.33,d*(i%2?-1:1)*1.51,d,alpha);
+            stamp(g,rushes[1],x+d*.44,h-d*.17,-d,d*.72,alpha*.75);
+        }
+        // Pine tips give way to passing tiled eaves in the city.
+        const span=scale*1.69,overhead=path*2.62;
+        for(let i=Math.floor(overhead/span)-1;i<=(overhead+w)/span+1;i++){
+            const cx=i*span-overhead;
+            const width=scale*(i%2?.93:1.25);
+            if(cx< -width || cx>w+width)continue;
+            const tip=Math.min(h*.225,width*.28);
+            if(city<1)stamp(g,bough,cx,tip-width*.285,width,width*.57,
+                strength*.51*(1-city),Math.PI+.06);
+            if(city>0)stamp(g,eave,cx,h*.014,width*1.22,tip*1.28,strength*.56*city,Math.PI-.057);
+        }
+        const wind=clamp((velocity-1)*.92);
+        if(!wind)return;
+        const rnd=random(811);
+        for(let i=0;i<13;i++){
+            const x=(rnd()-travel*(.17+rnd()*.14)%1+1)%1*(w+scale*.27);
+            const y=i%2?line+(h-line)*(.11+rnd()*.71):h*(.1+rnd()*.3);
+            brush(g,x,y,x-scale*(.06+rnd()*.19),y+rnd()*3,1.15+rnd()*2.2,
+                i%3?ivory:soot,wind*(i%3?.6:.24));
+        }
+    };
 }
 
 export function scenery(back,sun,art){
@@ -119,5 +173,5 @@ export function scenery(back,sun,art){
             brush(g,x,y,x+d,y+d*Math.sin(tick*1.8+i),d*.74,red,.81*clamp(5-5*f));
         }
     }
-    return {mountain,river,petals};
+    return {mountain,river,petals,near:foreground(art)};
 }

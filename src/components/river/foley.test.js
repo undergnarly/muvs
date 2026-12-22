@@ -1,6 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createFoley} from './foley.js';
+import {createFoley,countIn} from './foley.js';
+import {beat} from './rhythm.js';
+
+test('guide plays the three pickups once per bar only at the start',()=>{
+    const heard=[];
+    const guide=countIn({fire:(kind,time)=>heard.push([kind,Math.round(time/beat)])});
+    for(let index=0;index<6;index++){
+        const target=28+index*4;
+        for(let i=-400;i<=0;i++)guide((target+i/100)*beat,{index,target});
+    }
+    assert.deepEqual(heard,[25,26,27,29,30,31,33,34,35,37,38,39].map(n=>['grove',n]));
+});
 
 function rehearsal(missing){
     const audio=Object.assign(new EventTarget(),{paused:false,currentTime:10,volume:1});
@@ -63,15 +74,34 @@ test('a missed swing has air only, a hit has steel and a promotion has a longer 
     assert.ok(played[6].playbackRate.value<played[2].playbackRate.value);
 });
 
-test('aerial accents sound higher than the takeoff and running strikes use the Oud swing',async()=>{
+test('Veiled hits combine wood and air, steel on guards and a drum at each ten',async()=>{
     const {fx,played,fetches}=rehearsal();
     await fx.prepare('grove');
-    fx.fire('grove',10);
+    assert.deepEqual(fetches,['bamboo.wav','swing.wav','wood.wav','drum.wav','blade.wav']);
+    fx.fire('grove',10,{});
     fx.fire('grove',10,{air:true});
-    assert.deepEqual(fetches,['bamboo.wav','swing.wav']);
-    fx.fire('grove',10,{blade:true});
-    assert.equal(played[2].buffer,'swing.wav');
-    assert.ok(played[1].playbackRate.value>played[0].playbackRate.value);
+    assert.deepEqual(played.map(v=>v.buffer),['wood.wav','bamboo.wav','wood.wav','bamboo.wav']);
+    assert.ok(played[2].playbackRate.value>played[0].playbackRate.value);
+    fx.fire('grove',10,{blade:true,promoted:true});
+    assert.deepEqual(played.slice(4).map(v=>v.buffer),['swing.wav','blade.wav','drum.wav']);
+    assert.equal(played[5].when,played[6].when);
+});
+
+test('the count-in is softer than the tap, skips stale beats and never bleeds into Oud',async()=>{
+    const {audio,fx,played}=rehearsal();
+    await fx.prepare('grove');
+    fx.fire('grove',9.65,{guide:true});
+    assert.equal(played.length,0);
+    fx.fire('grove',10.03,{guide:true});
+    assert.equal(played[0].buffer,'wood.wav');
+    fx.fire('grove',10,{exact:true});
+    assert.ok(played[0].gain.value<played[1].gain.value);
+    audio.currentTime=56;
+    fx.fire('grove',56,{exact:true});
+    assert.ok(played[3].gain.value>played[1].gain.value);
+    await fx.prepare('duel');
+    fx.fire('grove',56,{guide:true});
+    assert.equal(played.length,5);
 });
 
 test('takeoff sound follows pause, seek and mute without modifying the music',async()=>{
@@ -79,7 +109,7 @@ test('takeoff sound follows pause, seek and mute without modifying the music',as
     await fx.prepare('grove');
     fx.fire('grove',9.95);
     assert.equal(played[0].when,2);
-    assert.equal(played[0].buffer,'bamboo.wav');
+    assert.equal(played[0].buffer,'wood.wav');
     audio.paused=true;
     audio.dispatchEvent(new Event('pause'));
     assert.ok(played[0].stopped);
@@ -87,11 +117,11 @@ test('takeoff sound follows pause, seek and mute without modifying the music',as
     audio.paused=false;
     audio.muted=true;
     fx.fire('grove',10);
-    assert.equal(played.length,1);
+    assert.equal(played.length,2);
     audio.muted=false;
     fx.fire('grove',10);
     audio.dispatchEvent(new Event('seeking'));
-    assert.ok(played[1].stopped);
+    assert.ok(played[2].stopped);
     assert.equal(audio.currentTime,10);
     assert.equal(audio.volume,1);
 });

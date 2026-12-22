@@ -1,10 +1,15 @@
+import { beat } from './rhythm.js';
+import { ease } from './current.js';
+
 const samples={
+    wood:new URL('./foley/wood.wav',import.meta.url).href,
+    drum:new URL('./foley/drum.wav',import.meta.url).href,
     swing:new URL('./foley/swing.wav',import.meta.url).href,
     blade:new URL('./foley/blade.wav',import.meta.url).href,
     bamboo:new URL('./foley/bamboo.wav',import.meta.url).href,
     oar:new URL('./foley/oar.wav',import.meta.url).href,
 };
-const layers={duel:['swing','blade'],grove:['bamboo','swing'],koto:['oar'],dub:['oar']};
+const layers={duel:['swing','blade'],grove:['bamboo','swing','wood','drum','blade'],koto:['oar'],dub:['oar']};
 const pitches=[1,.963,1.026,.986,1.05,.946];
 
 // Keep the song on its native media element. Unlock a separate, shared
@@ -60,6 +65,15 @@ export function createFoley(audio,Context=globalThis.AudioContext||globalThis.we
         if(kind!==active || audio.paused || audio.seeking || audio.muted || !audio.volume || !ctx)return;
         if(ctx.state!=='running'){unlock();return;}
         const now=audio.currentTime;
+        const tick=now/beat;
+        // Less space between transients once the bass drops.
+        const mix=kind==='grove'? .65+.18*ease(48,68,tick)+.17*ease(112,128,tick):1;
+        if(kind==='grove' && action?.guide){
+            if(now-at>.055 || at-now>.08)return;
+            const delay=Math.max(0,at-now-(ctx.baseLatency||0));
+            sound('wood',ctx.currentTime+delay,.124*mix,1.44);
+            return;
+        }
         // Give a slightly early tap up to 32 ms of help. Subtract the
         // recorded attack and device latency. Late taps fire immediately.
         const lead=at-now-.022-(ctx.baseLatency||0);
@@ -71,12 +85,34 @@ export function createFoley(audio,Context=globalThis.AudioContext||globalThis.we
             sound('swing',when,(action.hit?.235:.094)*level,accent?.86:pitch);
             if(action.hit)sound('blade',when,.166*level,accent?.74:1+(pitch-1)*.38);
         }else if(kind==='grove'){
-            if(action?.blade)sound('swing',when,.255,pitch);
-            else sound('bamboo',when,action?.air?.17:.21,(action?.air?1.18:.84)*pitch);
+            const edge=action?.exact?1:.82;
+            if(action?.blade){
+                sound('swing',when,.38*mix,pitch);
+                sound('blade',when,.31*mix*edge,.96);
+            }else{
+                const air=action?.air;
+                sound('wood',when,(air?.32:.42)*mix*edge,air?1.5:1);
+                sound('bamboo',when,(air?.21:.28)*mix,(air?1.18:.84)*pitch);
+            }
+            if(action?.promoted)sound('drum',when,.33*mix,1);
         }else{
             sound('oar',when,kind==='dub'?.205:.14,pitch*(kind==='dub'?.93:1));
         }
         last=now;
     }
     return {prepare,fire,stop};
+}
+
+// A short count-in teaches the first four bars. The player supplies
+// the downbeat. After that only a successful gesture makes a sound.
+export function countIn(foley){
+    let previous=-1;
+    return (time,game)=>{
+        const n=Math.floor((time+.04)/beat);
+        if(n===previous)return;
+        previous=n;
+        const lead=game.target-n;
+        if(game.index<4 && lead>=1 && lead<=3)
+            foley.fire('grove',n*beat,{guide:true});
+    };
 }
