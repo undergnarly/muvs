@@ -121,10 +121,19 @@ function arrange(hits,bpm,origin=hits[0]?.time||0) {
 function match(hits,bank) {
   const samples={};
   for(const lane of new Set(bank.map(s=>s.lane))){
-    const options=bank.filter(s=>s.lane===lane);
+    const all=bank.filter(s=>s.lane===lane);
+    const frequent=all.filter(s=>s.group==='frequent'&&s.uses>0);
+    const options=frequent.length?frequent:all;
     const group=hits.filter(h=>h.lane===lane);
-    const distance=s=>sum(group.map(h=>sum(s.tone.map((x,k)=>(x-h.tone[k])**2))));
-    samples[lane]=options.map(s=>[s.id,distance(s)]).sort((a,b)=>a[1]-b[1])[0][0];
+    // Mean distance keeps the frequency preference independent of take length.
+    // Similar hits lean towards the most reused sound. Preserve the old
+    // nearest-timbre rule for bass and banks without a personal selection.
+    const most=frequent.reduce((n,s)=>Math.max(n,s.uses),0);
+    const score=s=>{
+      const distance=sum(group.map(h=>sum(s.tone.map((x,k)=>(x-h.tone[k])**2))));
+      return distance/Math.max(1,group.length)+(most ? .07*(1-Math.sqrt(s.uses/most)) : 0);
+    };
+    samples[lane]=options.map(s=>[s.id,score(s)]).sort((a,b)=>a[1]-b[1])[0][0];
   }
   return samples;
 }

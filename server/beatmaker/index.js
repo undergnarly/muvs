@@ -29,9 +29,16 @@ module.exports=({root,check,atomic,voiceType,header})=>{
   const summaryProfile=()=>Object.fromEntries(Object.entries(profile()).map(([k,v])=>[k,{count:v.points.length,id:v.id}]));
   const voices=()=>Object.fromEntries(Object.entries(profile()).map(([k,v])=>[k,v.points]));
   const incoming=path.join(base,'incoming');
+  let currentBank;
   const bank=()=>{
     const file=path.join(bankDir,'bank.json');
-    return fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):[];
+    const stat=fs.statSync(file,{throwIfNoEntry:false});
+    if(!stat){currentBank=null;return [];}
+    // Bank updates publish an atomic rename. Don't parse the full catalog
+    // for each individual WAV request when starting a pattern.
+    const key=[stat.ino,stat.size,stat.mtimeMs,stat.ctimeMs].join(':');
+    if(currentBank?.key!==key)currentBank={key,list:JSON.parse(fs.readFileSync(file,'utf8'))};
+    return currentBank.list;
   };
   const upload=multer({storage:multer.diskStorage({destination(req,file,cb){
     fs.mkdir(incoming,{recursive:true,mode:0o700},err=>cb(err,incoming));
@@ -106,7 +113,7 @@ module.exports=({root,check,atomic,voiceType,header})=>{
   router.get('/',(req,res)=>{
     const projects=fs.existsSync(takes)?fs.readdirSync(takes).filter(n=>n.endsWith('.json'))
       .map(n=>summary(read(n.slice(0,-5)))).sort((a,b)=>b.updated-a.updated):[];
-    res.json({projects,profile:summaryProfile(),bank:bank().map(({id,lane,name})=>({id,lane,name}))});
+    res.json({projects,profile:summaryProfile(),bank:bank().map(({id,lane,name,group,uses,label})=>({id,lane,name,group,uses,label}))});
   });
   router.get('/samples/:id',(req,res)=>{
     const {id}=req.params;
@@ -161,7 +168,9 @@ module.exports=({root,check,atomic,voiceType,header})=>{
       const seconds=pcm.length/16000;
       const bars=Number(req.body.bars||0);
       check([0,1,2,4,8].includes(bars));
-      const result=await analyze({pcm,bpm,bank:samples,profiles:voices(),click:bpm>0&&req.body.click==='1'});
+      const favorites=new Set(samples.filter(s=>s.group==='frequent'&&s.uses>0).map(s=>s.lane));
+      const candidates=samples.filter(s=>!favorites.has(s.lane)||s.group==='frequent'&&s.uses>0);
+      const result=await analyze({pcm,bpm,bank:candidates,profiles:voices(),click:bpm>0&&req.body.click==='1'});
       if(bars&&bpm&&req.body.click==='1'){
         result.pattern.bars=bars;
         result.pattern.notes=result.pattern.notes.filter(n=>n.step<16*bars);

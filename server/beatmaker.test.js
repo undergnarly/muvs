@@ -35,3 +35,19 @@ test('matching considers timbre within the correct instrument',()=>{
   const bank=[{id:'other',lane:'hat',tone:[0,0]}, {id:'long',lane:'kick',tone:[1,.3]}, {id:'short',lane:'kick',tone:[.12,.08]}];
   assert.equal(match([{lane:'kick',tone:[.08,.1]}],bank).kick,'short');
 });
+
+test('personal lanes prefer recurring sources without losing the sound of the take',()=>{
+  const bank=[
+    {id:'old',lane:'kick',tone:[0,0]},
+    {id:'browse',lane:'kick',group:'library',uses:1,tone:[0,0]},
+    {id:'sharp',lane:'kick',group:'frequent',uses:3,tone:[0,.05]},
+    {id:'soft',lane:'kick',group:'frequent',uses:16,tone:[0,.1]},
+    {id:'sub',lane:'bass',tone:[1,0]},
+    {id:'pluck',lane:'bass',tone:[0,1]},
+  ];
+  const tap={lane:'kick',tone:[0,0]};
+  assert.deepEqual(match([],bank),{kick:'soft',bass:'sub'});
+  for(const n of [1,16])assert.equal(match(Array(n).fill(tap),bank).kick,'soft');
+  bank[3].tone=[.9,.5];
+  assert.deepEqual(match([tap,{lane:'bass',tone:[0,1]}],bank),{kick:'sharp',bass:'pluck'});
+});

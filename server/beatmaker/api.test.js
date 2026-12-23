@@ -58,6 +58,14 @@ test('private sample bank, upload and edit roundtrip protect original audio and 
   assert.equal(take.pattern.notes.length,8);
   assert.equal(pattern.bars,1);
   assert.ok(take.detected.every(h=>h.personal&&h.lane==='hat'));
+  const favorite={id:'mv-hat-example',lane:'hat',tone:[0,0,0,1],name:'MV test',group:'frequent',uses:8,label:'Hat sample'};
+  fs.writeFileSync(path.join(root,'bank.json'),JSON.stringify([favorite,...bank]));
+  fs.writeFileSync(path.join(root,favorite.id+'.wav'),wav);
+  const metadata=await api('').then(r=>r.json());
+  assert.deepEqual(metadata.bank[0],{id:favorite.id,lane:'hat',name:'MV test',group:'frequent',uses:8,label:'Hat sample'});
+  assert.equal((await fetch(url+'/samples/'+favorite.id)).status,401);
+  assert.equal((await api('/samples/'+favorite.id,{headers:{Range:'bytes=0-9'}})).status,206);
+  assert.equal((await api('/takes/'+id).then(r=>r.json())).pattern.samples.hat,'hat-01');
   const del=await api('/profile/hat',{method:'DELETE',headers:{'content-type':'application/json'},body:JSON.stringify({id:profile.hat.id})});
   assert.deepEqual(await del.json(),{});
   assert.equal((await api('/profile/hat')).status,404);
@@ -99,4 +107,6 @@ test('private sample bank, upload and edit roundtrip protect original audio and 
   assert.equal((await api(layerPath,{method:'DELETE',headers:{'content-type':'application/json'},body:JSON.stringify({revision:4})})).status,200);
   assert.equal((await api(layerPath)).status,404);
   assert.equal(fs.readdirSync(path.join(dataDir,'studio','beatmaker','incoming')).length,0);
+  const more=await record(wav).then(r=>r.json());
+  assert.equal(more.pattern.samples.hat,favorite.id);
 });
