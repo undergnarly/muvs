@@ -1,3 +1,14 @@
+// A rehearsal can be inserted before older shared tracks or appended by a later upload.
+// Keep route order while choosing the highest version number of each recording.
+export function currentVersions(tracks) {
+  const heads = new Map();
+  for (const t of tracks) {
+    const old = heads.get(t.series);
+    if (!old || old.number < t.number) heads.set(t.series, t);
+  }
+  return [...heads.values()];
+}
+
 // A facilitator cue can be opened and annotated, but only an explicit tap may start it.
 export function routeFor(tracks, index) {
   const first = tracks.findIndex((t) => !t.manualOnly);

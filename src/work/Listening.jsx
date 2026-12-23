@@ -18,7 +18,7 @@ import {
   Headphones,
 } from 'lucide-react';
 import './listening.css';
-import { listeningPass, routeFor, startAtScene } from './playlist';
+import { currentVersions, listeningPass, routeFor, startAtScene } from './playlist';
 const keys = [
   ['small', 'Пауза чуть', '+0,3 с'],
   ['more', 'Пауза больше', '+0,8 с'],
@@ -50,10 +50,6 @@ function write(k, v) {
   }
 }
 const makeId = () => crypto.randomUUID();
-const ordered = (tracks) =>
-  [...new Set(tracks.map((t) => t.series))].map(
-    (s) => tracks.filter((t) => t.series === s).sort((a, b) => b.number - a.number)[0],
-  );
 function preview(base, queue, museum) {
   const m = new Map((base.marks || []).map((a) => [a.id, a]));
   let finished = (museum ? base.museum : base)?.finished;
@@ -86,13 +82,13 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
   const endpoint = api + '/listen',
     store = (reviewer ? 'muvs.review.listen.' : 'muvs.listen.') + p.slug + '.',
     [pass] = useState(() =>
-      listeningPass(p.slug, ordered(p.tracks), new URLSearchParams(location.search).get('route')),
+      listeningPass(p.slug, currentVersions(p.tracks), new URLSearchParams(location.search).get('route')),
     ),
     { tracks } = pass,
     museum = pass.id === 'museum',
     positionKey = store + (museum ? 'position.museum' : 'position');
   const updated = useMemo(() => {
-    const current = listeningPass(p.slug, ordered(p.tracks), pass.id);
+    const current = listeningPass(p.slug, currentVersions(p.tracks), pass.id);
     const latest = current.tracks;
     return current.id !== pass.id || latest.length !== tracks.length || latest.some(
       (t, i) => t.id !== tracks[i]?.id || !!t.manualOnly !== !!tracks[i]?.manualOnly,

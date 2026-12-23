@@ -34,7 +34,7 @@ import {
 } from 'lucide-react';
 import './work.css';
 import Listening from './Listening';
-import { listeningRoutes } from './playlist';
+import { currentVersions, listeningRoutes } from './playlist';
 
 const pathParts = location.pathname.split('/').filter(Boolean);
 const admin = pathParts[0] === 'admin';
@@ -353,13 +353,14 @@ async function analyze(file, buckets = 260) {
   }
 }
 function Uploader({ p, receive, previous = '', after }) {
+  const latest = currentVersions(p.tracks);
   const [busy, setBusy] = useState(''),
     [error, setError] = useState(''),
-    [parent, setParent] = useState(previous),
+    [parent, setParent] = useState(() => {
+      const track = p.tracks.find((t) => t.id === previous);
+      return track ? latest.find((t) => t.series === track.series).id : '';
+    }),
     [aligned, setAligned] = useState(false);
-  const latest = Array.from(new Set(p.tracks.map((t) => t.series))).map((s) =>
-    p.tracks.filter((t) => t.series === s).at(-1),
-  );
   const selected = latest.find((t) => t.id === parent);
   const paired = !!(selected?.edition && selected.scene && selected.wav && p.plan);
   const stereo = p.slug === 'ingredient-sound';
@@ -375,6 +376,7 @@ function Uploader({ p, receive, previous = '', after }) {
       files = Array.from(f.elements.audio.files);
     setError('');
     try {
+      if (parent && !selected) throw Error('Версия обновилась. Выбери запись ещё раз.');
       if (parent && files.length > 1) throw Error('Для новой версии выбери один файл.');
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
@@ -439,9 +441,10 @@ function Uploader({ p, receive, previous = '', after }) {
           }}
         >
           <option value="">Отдельная запись</option>
+          {parent && !selected && <option value={parent} disabled>Выбери обновлённую запись</option>}
           {latest.map((t) => (
             <option key={t.id} value={t.id}>
-              Новая версия · {t.title}
+              {t.title} · версия {t.number}
             </option>
           ))}
         </select>
@@ -532,10 +535,7 @@ function Admin({ p, mutate, receive, mode, setMode, active, select }) {
     mutate({ action: 'link', mode: what }).then(() => setInput(false));
   }
   const shared = p.tracks.filter((t) => t.shared).length;
-  const bySeries = new Map();
-  for (const t of p.tracks)
-    if (!bySeries.has(t.series) || bySeries.get(t.series).number < t.number) bySeries.set(t.series, t);
-  const latest = Array.from(bySeries.values());
+  const latest = currentVersions(p.tracks);
   const edition = latest[0]?.edition;
   const displayEdition = latest.some((t) => t.alignedTo) ? edition + '+' : edition;
   const ready =

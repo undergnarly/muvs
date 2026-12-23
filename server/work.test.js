@@ -447,6 +447,19 @@ test('An aligned private version keeps cue times while preserving every earlier 
   assert.equal(fs.readdirSync(media).length, 4);
 });
 
+test('Preview, upload and sharing agree on versions independent of insertion order', async () => {
+  const { currentVersions } = await import('../src/work/playlist.js');
+  const rec = (series, number) => ({ series, number, id: series + '-' + number });
+  const pending = [rec('05', 4), rec('08', 3), rec('08Б', 1), rec('09', 2)];
+  const published = [rec('05', 3), rec('08', 2), rec('09', 1)];
+  const rows = Object.freeze([...pending, ...published, rec('08', 1)]);
+  assert.deepEqual(currentVersions(rows), pending);
+  assert.deepEqual(currentVersions(published), published);
+  const replaced = rec('08', 4);
+  assert.deepEqual(currentVersions([...rows, replaced]), [pending[0], replaced, ...pending.slice(2)]);
+  assert.deepEqual(currentVersions([]), []);
+});
+
 test('Facilitator cues stay reachable without joining continuous playback', async () => {
   const { routeFor } = await import('../src/work/playlist.js');
   const cue = { duration: 10, manualOnly: true };
