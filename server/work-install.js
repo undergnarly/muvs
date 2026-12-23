@@ -14,7 +14,7 @@ module.exports = ({ api, assets, root, save, fileFor, good }) => {
     if (
       !fs.existsSync(project) ||
       JSON.parse(fs.readFileSync(project, 'utf8')).soundV13 ||
-      Date.now() > Date.parse('2026-12-23T11:31Z') ||
+      Date.now() > Date.parse('2026-12-23T12:36Z') ||
       hash(req.get('X-Work-Delivery') || '') !==
         '364f785e61fb15aeb714247700d803632f6ee0be82707cc04c8bd110206b7b73'
     )
@@ -67,6 +67,48 @@ module.exports = ({ api, assets, root, save, fileFor, good }) => {
       fs.closeSync(fd);
       started.delete(h);
     }
+  });
+  // Museum only. Buffer a bounded set of exact offsets so a timeout on one
+  // audio chunk does not stall all the others. Files never leave staging.
+  const slices = new Map();
+  for (const [start,end] of [[32328000,57556800],[59385600,80006400],[82742400,89769600]]) {
+    for (let a = start; a < end; a += 131072) slices.set(a,Math.min(131072,end-a));
+  }
+  function museum() {
+    const m = load(), t = m.state.tracks[6];
+    good(t.scene === 'M' && m.files[t.wavDigest] === 94915484 && /^[0-9a-f]{64}$/.test(t.wavDigest));
+    return t.wavDigest;
+  }
+  function held(h,a) { return part(h) + '.piece-' + a; }
+  api.put('/deliver-sound-v13-museum/:op', allowed, express.raw({ limit: '128kb' }), (req,res) => {
+    const h = museum(), op = req.params.op;
+    good(!started.has(h), 'Busy', 409);
+    let at = pos(h);
+    if (op === 'flush') {
+      const missing = [];
+      for (const [a,len] of slices) {
+        const f = held(h,a);
+        if (!fs.existsSync(f)) {
+          if (at >= 0 && at < a + len) missing.push(a);
+          continue;
+        }
+        const buf = fs.readFileSync(f);
+        good(buf.length === len);
+        if (at < 0 || at >= a+len) fs.unlinkSync(f);
+        else if (at >= a) {
+          fs.appendFileSync(part(h),buf.subarray(at-a),{mode:0o600});
+          fs.unlinkSync(f);
+          at = pos(h);
+        }
+      }
+      return res.json({offset:at,missing});
+    }
+    const a = Number(op);
+    good(String(a) === op && slices.has(a) && Buffer.isBuffer(req.body) && req.body.length === slices.get(a));
+    const to = held(h,a);
+    if (at >= 0 && at < a+req.body.length && !fs.existsSync(to))
+      fs.writeFileSync(to,req.body,{flag:'wx',mode:0o600});
+    res.json({ok:true});
   });
   api.put('/deliver-sound-v13/:hash/:offset', allowed, express.raw({ limit: '5mb' }), async (req, res) => {
     const { hash: h, offset } = req.params;
