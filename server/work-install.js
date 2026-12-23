@@ -37,6 +37,37 @@ module.exports = ({ api, assets, root, save, fileFor, good }) => {
     if (!fs.existsSync(file)) fs.writeFileSync(file, req.body, { mode: 0o600, flag: 'wx' });
     res.json(Object.fromEntries(Object.keys(load().files).map((h) => [h, pos(h)])));
   });
+  // Copy only byte ranges verified against this scene's previous approved audio.
+  const sameRanges = new Map([["5w",[5,"wavDigest","b01e45d691474f2fda01d89a793b176a29f6293955973c8319a58f33ccf7fecb",[[0,119592000,0],[120816000,128721600,0],[133056000,197288971,0]]]],["5m",[5,"mp3Digest","d1e4b4287cc2e0db242273a52feafc3fe14caf95cb777f63dfb8e9e065a54229",[[3840,16619520,0],[16792320,17879040,0],[18485760,27403321,0]]]],["6w",[6,"wavDigest","751e929046cbec2786e0c0ad9099b117947bea0cc354dc893f1d380792fa2555",[[14400,72000,0],[23515200,32328000,-391680],[57556800,59385600,-1054080],[80006400,82742400,-1826208],[89769600,94915483,571536]]]],["7w",[7,"wavDigest","a7469dc01e945438621b4c8364388f9a5a3ea7c6f34206be4464d4c6dbb23650",[[0,155750400,0],[156960000,164880000,0],[169214400,211112971,0]]]],["7m",[7,"mp3Digest","9f6e14b138466b936494cc3d70df8cf32f813f14f6e4cb9ccfbfcade93560013",[[3840,21638400,0],[23500800,29323343,0]]]]]);
+  api.put('/deliver-sound-v13-copy/:key/:offset', allowed, (req, res) => {
+    const {key, offset} = req.params;
+    good(sameRanges.has(key));
+    const [i,k,from,ranges] = sameRanges.get(key);
+    const m = load(), h = m.state.tracks[i][k], a = Number(offset);
+    const old = JSON.parse(fs.readFileSync(project,'utf8')).tracks.filter(t => t.shared)[i];
+    good(old.id === m.state.prior[i].id && old[k] === from && /^[0-9a-f]{64}$/.test(h));
+    const span = ranges.find(([s,e]) => a >= s && a < e);
+    good(span && Number.isSafeInteger(a) && a >= 0 && span[1] < m.files[h]);
+    good(!started.has(h) && pos(h) === a, 'Resume', 409);
+    const src = path.join(assets,from);
+    const end = Math.min(a + 48*1024*1024, span[1]);
+    good(a + span[2] >= 0 && fs.lstatSync(src).isFile() && end + span[2] <= fs.statSync(src).size);
+    const fd = fs.openSync(src,'r');
+    started.add(h);
+    try {
+      const buf = Buffer.alloc(1024 * 1024);
+      for (let p = a; p < end;) {
+        const n = fs.readSync(fd, buf, 0, Math.min(buf.length,end-p), p + span[2]);
+        good(n > 0);
+        fs.appendFileSync(part(h),buf.subarray(0,n),{mode:0o600});
+        p += n;
+      }
+      res.json({offset:pos(h)});
+    } finally {
+      fs.closeSync(fd);
+      started.delete(h);
+    }
+  });
   api.put('/deliver-sound-v13/:hash/:offset', allowed, express.raw({ limit: '5mb' }), async (req, res) => {
     const { hash: h, offset } = req.params;
     const limit = load().files[h];
