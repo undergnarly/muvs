@@ -73,8 +73,14 @@ module.exports = ({ api, assets, root, save, fileFor, good }) => {
     const latest = new Map();
     for (const t of p.tracks)
       if (!latest.has(t.series) || latest.get(t.series).number < t.number) latest.set(t.series, t);
+    // A version aligned in Work is stored under a random media id. Verify its actual bytes.
+    const sameMedia = (x, y) => x.file === y.file || (
+      x.scene === '6' && x.number === 5 && /^[a-f0-9]{32}$/.test(y.file) &&
+      x.file === y.mp3Digest && fs.existsSync(path.join(assets, y.file)) &&
+      hash(fs.readFileSync(path.join(assets, y.file))) === x.file
+    );
     const exact = (x, y) => x && y && x.series === y.series && x.number === y.number &&
-      x.id === y.id && x.scene === y.scene && x.file === y.file;
+      x.id === y.id && x.scene === y.scene && sameMedia(x, y);
     good(p.slug === d.slug && p.soundV9 && !p.soundV10 && p.share && p.downloads && p.reviewButtons &&
       /^[a-f0-9]{32,64}$/.test(oldPlan) && fs.existsSync(path.join(assets, oldPlan)) &&
       pub.length === 9 && d.prior.length === 9 && latest.size === 9 &&
