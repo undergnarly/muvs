@@ -1,5 +1,5 @@
-import {useEffect,useRef,useState} from 'react';
-import {ChevronLeft,ChevronRight,Download,FileAudio,Headphones,Pause,Play,Repeat1,Save,Square,Undo2,Volume2,VolumeX} from 'lucide-react';
+import {useEffect,useMemo,useRef,useState} from 'react';
+import {Check,ChevronLeft,ChevronRight,Download,FileAudio,Headphones,Pause,Play,Repeat1,Save,Search,Square,Undo2,Volume2,VolumeX,X} from 'lucide-react';
 import {request,clock} from '../studio';
 import {Instrument} from './audio';
 import {lanes,exercises,demo,download,midi} from './pattern';
@@ -51,13 +51,72 @@ function Mix({value,move}){
   </div>;
 }
 
+const sampleGroups={frequent:'Частые',library:'Библиотека',design:'Дизайн',breaks:'Брейки',base:'Базовые'};
+const batch=24;
+function SampleSearch({label,choices,sample,audition,choose,close}){
+  const dialog=useRef(null);
+  const [query,setQuery]=useState(''),[source,setSource]=useState('all'),[limit,setLimit]=useState(batch);
+  useEffect(()=>{
+    const el=dialog.current;
+    el.showModal();
+    return ()=>el.close();
+  },[]);
+  const available=new Set(choices.map(s=>s.group||'base'));
+  const results=useMemo(()=>{
+    const words=query.toLowerCase().trim().split(/\s+/);
+    return choices.filter(s=>{
+      if(source!=='all'&&(s.group||'base')!==source)return false;
+      const text=[s.name,s.label,s.id].join(' ').toLowerCase();
+      return words.every(word=>text.includes(word));
+    });
+  },[choices,query,source]);
+  return <dialog className="bm-search" ref={dialog} aria-label={'Muvs Samples · '+label}
+    onCancel={e=>{e.preventDefault();close();}} onClick={e=>{if(e.target===dialog.current)close();}}>
+    <div>
+      <header>
+        <h2>Muvs Samples <span>· {label}</span></h2>
+        <button type="button" onClick={close} aria-label="Закрыть поиск"><X/></button>
+      </header>
+      <input type="search" aria-label="Поиск сэмплов" placeholder="Название или пак" value={query}
+        onChange={e=>{setQuery(e.target.value);setLimit(batch);}}/>
+      <div className="bm-filter">
+        <select value={source} aria-label="Группа сэмплов" onChange={e=>{setSource(e.target.value);setLimit(batch);}}>
+          <option value="all">Все группы</option>
+          {Object.entries(sampleGroups).filter(([key])=>available.has(key)).map(([key,name])=>
+            <option value={key} key={key}>{name}</option>)}
+        </select>
+        <small role="status">{results.length} из {choices.length}</small>
+      </div>
+      <div className="bm-results" key={source+' '+query}>
+        {results.slice(0,limit).map(s=><div key={s.id} className="bm-result">
+          <button type="button" className="bm-preview" aria-label={'Послушать '+(s.label||s.name)} onClick={()=>audition(s.id)}><Play/></button>
+          <button type="button" className="bm-pick" aria-pressed={s.id===sample} onClick={()=>{choose(s.id);close();}}>
+            <span>{s.label||s.name}<small>{sampleGroups[s.group||'base']}{s.uses>0?' · папок проектов '+s.uses:''}</small></span>
+            {s.id===sample&&<Check/>}
+          </button>
+        </div>)}
+        {results.length>limit&&<button type="button" className="bm-more" onClick={()=>setLimit(limit+batch)}>Ещё {Math.min(batch,results.length-limit)}</button>}
+        {!results.length&&<p>Попробуй другое название или группу.</p>}
+      </div>
+    </div>
+  </dialog>;
+}
+
 function Row({item,p,bank,step,start,half,change,swap,audition}){
   const [lane,label,,color]=item;
-  const choices=bank.filter(s=>s.lane===lane);
+  const [search,setSearch]=useState(false);
+  const choices=useMemo(()=>bank.filter(s=>s.lane===lane),[bank,lane]);
   const sample=p.samples[lane], muted=p.mute.includes(lane);
+  const frequent=choices.filter(s=>s.group==='frequent');
+  const base=choices.filter(s=>!s.group);
+  const selected=choices.find(s=>s.id===sample);
+  const extra=selected?.group&&selected.group!=='frequent'?selected:null;
+  const quick=[...frequent,...base,...(extra?[extra]:[])];
+  const extended=choices.length>base.length;
   function cycle(shift){
-    const index=choices.findIndex(s=>s.id===sample);
-    swap(lane,choices[(index+shift+choices.length)%choices.length].id);
+    if(!quick.length)return;
+    const index=quick.findIndex(s=>s.id===sample);
+    swap(lane,quick[(index+shift+quick.length)%quick.length].id);
   }
   function toggle(n){
     const rest=p.notes.filter(h=>h.lane!==lane||h.step!==n);
@@ -74,11 +133,19 @@ function Row({item,p,bank,step,start,half,change,swap,audition}){
       </button>
       <div className="bm-bank">
         <button onClick={()=>cycle(-1)} aria-label={'Предыдущий сэмпл '+label}><ChevronLeft/></button>
-        <select aria-label={'Сэмпл '+label} value={sample} onChange={e=>swap(lane,e.target.value)}>
-          {choices.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
+        <select aria-label={'Сэмпл '+label} title={selected?.label||selected?.name} value={sample} onChange={e=>swap(lane,e.target.value)}>
+          {!!frequent.length&&<optgroup label="Muvs · Частые">
+            {frequent.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
+          </optgroup>}
+          {!!base.length&&<optgroup label="Базовые">
+            {base.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
+          </optgroup>}
+          {extra&&<optgroup label="Выбрано"><option value={extra.id}>{extra.name}</option></optgroup>}
         </select>
         <button onClick={()=>cycle(1)} aria-label={'Следующий сэмпл '+label}><ChevronRight/></button>
       </div>
+      {extended&&<button className="bm-find" aria-haspopup="dialog" title="Muvs Samples" aria-label={'Muvs Samples · '+label} onClick={()=>setSearch(true)}><Search/></button>}
+      {search&&<SampleSearch {...{label,choices,sample,audition}} choose={id=>swap(lane,id)} close={()=>setSearch(false)}/>}
       <button className="bm-muted" aria-label={'Заглушить '+label} aria-pressed={muted} onClick={()=>change({...p,mute:muted?p.mute.filter(l=>l!==lane):[...p.mute,lane]})}>
         {muted?<VolumeX/>:<Volume2/>}
       </button>
@@ -414,7 +481,7 @@ export default function Beatmaker({lock}) {
       <button disabled={blocked||!dirty||!take.name.trim()} className="s-lime" onClick={save}><Save/>{dirty?'Сохранить':'Сохранено'}</button>
       <a href={url+'/original'} download><Download/>Исходник</a>
     </div>}
-    <p className="bm-guide">Нажми на клетку, чтобы добавить или убрать удар. Стрелки у названия сэмпла меняют звук на ходу. Сетка на 0% сохраняет твой ритм.</p>
+    <p className="bm-guide">Нажми на клетку, чтобы добавить или убрать удар. Стрелки меняют звук на ходу.{bank.some(s=>s.group)&&' Лупа открывает Muvs Samples. Слушай кнопкой ▶ и нажми на название, чтобы выбрать звук.'} Сетка на 0% сохраняет твой ритм.</p>
     </>}
   </main>;
 }
