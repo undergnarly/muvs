@@ -1,5 +1,7 @@
 # State
 
+2026-12-23 · 10-04. Beatmaker uses recurring personal one-shots for new takes. Search and audition are available per drum lane. The legacy bank remains compatible. See 10-04-SUMMARY.md.
+
 2026-12-21 · 10-03. Beatmaker monitoring now has a synced comparison fader. Original files feed playback, with a 24-bit fallback. Native kit clock and whole-frame starts keep hi-hats consistent on export. See 10-03-SUMMARY.md.
 
 2026-12-21 · Beatmaker 10-01/02. Same-origin microphone requests enabled site-wide by owner. Protected kit installed, backup scope updated, desktop and phone-width Chromium flows and MIDI/WAV verified. See docs/STUDIO.md and 10-02-SUMMARY.md. Source beatmaker.

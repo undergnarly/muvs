@@ -5,6 +5,7 @@
 - [x] 10-01 · Private transcription and a live drum sequencer.
 - [x] 10-02 · Guided calibration, vocal overdubs and note playback.
 - [x] 10-03 · Synced Mix fader and sample-accurate 24-bit WAV.
+- [x] 10-04 · Personal drum selection, searchable private bank and compatible saved patterns.
 
 ## Phase 09 — Pad Take
 

@@ -64,6 +64,12 @@ Apply the shared MUVS security base with microphone=(self) across the artist sit
 
 ## Beatmaker
 
+**Muvs Samples** is available from the magnifying glass on each extended drum lane. Search by source name, preview with the play button, and tap the name to substitute it. The arrows cycle through recurring sounds and the original kit. A manually selected library sound stays available in the quick list. Audio downloads only on demand.
+
+Private bank entries may add a display label, a group (frequent, library, design or breaks) and uses, the count of distinct project folders with an audio clip. New takes choose among frequent sounds for each lane, balancing mean spectral distance against a bounded frequency preference. With no detected hits, the most used choice wins. Lanes without recurring samples retain their previous matching behavior. Demo defaults use the first sound per lane. The personal voice profile still controls classification. Existing takes keep their saved sample IDs.
+
+The initial bank generator below produces the basic kit only. To extend it, keep every existing ID, lane and WAV unchanged. Install new immutable WAVs privately first, then atomically replace bank.json on the same volume with the merged manifest. Keep a private rollback copy. Never commit the manifest, paths, audio or project names. Do not add lanes without migrating saved patterns.
+
 Open [Beatmaker](https://muvs.dev/admin/studio/beatmaker) with the administrator session. Choose **Мои звуки** and make four separated repetitions of each desired sound. Examples can be reviewed, replaced and deleted. A spectral nearest-example match can override the baseline on future takes. No training audio goes to external inference services.
 
 **Новый бит** accepts voice recordings or a file up to 24 MiB and 60 seconds. Use headphones. With the click on, set the tempo and optionally choose 1, 2, 4 or 8 bars. A four-beat count precedes recording. File imports and free recording estimate tempo. Change the tempo to retime an existing sequence or use **Пересчитать по BPM** to rebuild from the untouched detected onset times. Zero grid strength retains the timing. The bank arrows switch samples live and the pads edit hits. Save edits before leaving. The demo is disposable.
