@@ -115,15 +115,6 @@ module.exports = function work({ dataDir, requireAdmin }) {
     fn(p);
     return save(p);
   }
-  // Ship only the pre-verified rehearsal edition. Retain the previous snapshot outside the web root.
-  if (process.env.NODE_ENV === 'production' && root === '/var/www/muvs-data/work' &&
-      Date.now() < Date.parse('2026-12-23T06:46:00Z')) {
-    try {
-      require('./work-review-23')({ root, assets, fileFor, get, save, good });
-    } catch {
-      console.warn('Rehearsal edition could not be verified. Check the published track list.');
-    }
-  }
   const cookieName = (slug) => 'work_' + slug;
   function review(req) {
     const p = get(req.params.slug);
