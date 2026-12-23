@@ -459,6 +459,55 @@ test('Facilitator cues stay reachable without joining continuous playback', asyn
   assert.equal(routeFor([{ duration: 9 }, { duration: 2 }], 0).next, 1);
 });
 
+test('The arrival file follows the train on each review path, with a direct start on 07', async () => {
+  const { listeningRoutes, routeFor, startAtScene } = await import('../src/work/playlist.js');
+  const slug = 'ingredient-sound';
+  const list = ['05', '06', '07', '08', '08Б', '09', 'Музей', '09М', '07Б', '09Б']
+    .map((id, i) => ({ id, title: id + ' · сцена', duration: 10, manualOnly: i >= 6 }))
+    .reverse();
+  const [a, b] = listeningRoutes(slug, list);
+  assert.equal(a.duration, 60);
+  assert.equal(b.duration, 70);
+  for (const path of [a, b]) {
+    assert.equal(new Set(path.tracks.map((t) => t.id)).size, 10);
+    assert.deepEqual(startAtScene(path, '07'), { track: '07', at: 0 });
+    assert.equal(startAtScene(path, '07Б'), null);
+    assert.equal(startAtScene(path, ''), null);
+    const ids = [];
+    let i = routeFor(path.tracks, 0).first;
+    while (i >= 0 && ids.length < 10) {
+      ids.push(path.tracks[i].id);
+      i = routeFor(path.tracks, i).next;
+    }
+    assert.deepEqual(ids, path === a ? ['05', '06', '07', '08', '08Б', '09'] :
+      ['Музей', '05', '06', '07', '08', '08Б', '09М']);
+    assert.equal(i, -1);
+  }
+  assert.equal(startAtScene({}, '07'), null);
+  assert.deepEqual(listeningRoutes(slug, list.map((t) =>
+    t.id === '08Б' ? { ...t, manualOnly: true } : t)), []);
+  assert.deepEqual(listeningRoutes(slug, list.map((t) =>
+    t.id === '08Б' ? { ...t, title: 'Новый трек' } : t)), []);
+});
+
+test('A private edition changes the public description only with a complete, approved selection', () => {
+  const { useEdition } = require('./work-feedback');
+  const p = { slug: 'ingredient-sound', description: 'previous', previewDescription: 'split',
+    previewEdition: 'new', tracks: [
+      { id: 'a', series: '1', number: 1, shared: true, edition: 'old' },
+      { id: 'b', series: '1', number: 2, shared: false, edition: 'new' },
+      { id: 'c', series: '2', number: 1, shared: false, edition: 'new' },
+    ] };
+  const good = (ok) => assert.ok(ok);
+  assert.throws(() => useEdition(p, { ids: ['b'], edition: 'new' }, good));
+  assert.equal(p.description, 'previous');
+  assert.deepEqual(p.tracks.filter((t) => t.shared).map((t) => t.id), ['a']);
+  useEdition(p, { ids: ['b', 'c'], edition: 'new' }, good);
+  assert.equal(p.description, 'split');
+  assert.equal(p.previewDescription, undefined);
+  assert.deepEqual(p.tracks.filter((t) => t.shared).map((t) => t.id), ['b', 'c']);
+});
+
 test('Both rehearsal routes run once and end before standby cues', async () => {
   const { listeningRoutes, listeningPass, routeFor } = await import('../src/work/playlist.js');
   const samples = [

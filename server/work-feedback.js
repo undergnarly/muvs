@@ -151,5 +151,10 @@ function useEdition(p, b, good) {
     409,
   );
   for (const t of p.tracks) t.shared = requested.has(t.id);
+  if (p.slug === 'ingredient-sound' && p.previewEdition === b.edition && p.previewDescription) {
+    p.description = p.previewDescription;
+    delete p.previewDescription;
+    delete p.previewEdition;
+  }
 }
 module.exports = { registerFeedback, ownNotes, deviceFor, visibleComments, useEdition };

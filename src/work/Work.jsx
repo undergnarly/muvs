@@ -1374,6 +1374,7 @@ function Review({ p, receive, refresh, onError }) {
   const continuous = series.filter(([t]) => !t.manualOnly);
   const hasCues = continuous.length < series.length;
   const routes = useMemo(() => listeningRoutes(slug, series.map(([t]) => t)), [series]);
+  const splitArrival = routes[0]?.order.includes('08Б');
   const canDownload = !admin && p.downloads && series.every(([t]) => t.format);
   const cloudPosition = admin && p.state?.['resume.' + active];
   const track = p.tracks.find((t) => t.id === active) || series[0]?.[0];
@@ -1568,7 +1569,9 @@ function Review({ p, receive, refresh, onError }) {
             &nbsp; / &nbsp; {series.length} аудио
           </div>
           <h1>{p.title}</h1>
-          {p.description && <p>{p.description}</p>}
+          {(admin && p.previewDescription ? p.previewDescription : p.description) && (
+            <p>{admin && p.previewDescription ? p.previewDescription : p.description}</p>
+          )}
         </div>
       </section>
       {(admin || p.reviewButtons) && track && routes.length > 0 && (
@@ -1577,7 +1580,10 @@ function Review({ p, receive, refresh, onError }) {
             <a key={r.id} className="lp-launch" href={(admin ? href(slug) : '/work/' + slug) + r.query}>
               <div>
                 <strong>{r.title} · {clock(Math.round(r.duration))}</strong>
-                <small>{r.id === 'museum' ? 'Музей → 05–08 → 09М с письмом' : '05–08 → 09 без письма'}</small>
+                <small>
+                  {r.id === 'museum' ? 'Музей → ' : ''}05–08 → {splitArrival && '08Б → '}
+                  {r.id === 'museum' ? '09М с письмом' : '09 без письма'}
+                </small>
               </div>
               <span className="wk-cta wk-button">
                 <Play />
@@ -1585,7 +1591,17 @@ function Review({ p, receive, refresh, onError }) {
               </span>
             </a>
           ))}
-          <small>Метки можно ставить на ходу. 07Б и 09Б включаются только вручную.</small>
+          {splitArrival ? (
+            <small>
+              <a href={(admin ? href(slug) : '/work/' + slug) + '?listen=1&from=07'}>
+                Слушать правки с 07
+              </a>
+              {' · '}В плеере 08Б стартует сразу после 08. На прогулке включите её по прибытии.
+              {' '}07Б и 09Б идут отдельно.
+            </small>
+          ) : (
+            <small>Метки можно ставить на ходу. 07Б и 09Б включаются только вручную.</small>
+          )}
         </nav>
       )}
       {(admin || p.reviewButtons) && track && !routes.length && (

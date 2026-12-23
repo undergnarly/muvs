@@ -12,18 +12,21 @@ export function routeFor(tracks, index) {
   return { manual, first: Math.max(0, first), next, total, prior };
 }
 
-const ingredientStops = ['05', '06', '07', '08'];
-const paths = [
-  { id: 'bureau', title: 'После бюро', order: [...ingredientStops, '09'] },
-  { id: 'museum', title: 'Через музей', order: ['Музей', ...ingredientStops, '09М'] },
-];
 const cues = ['07Б', '09Б'];
 
 // Use only the labels already visible to each listener. Require the complete set
 // so that a custom playlist or changed manual cue can never silently start playing.
 export function listeningRoutes(slug, latest) {
-  if (slug !== 'ingredient-sound' || latest.length !== 9) return [];
+  if (slug !== 'ingredient-sound' || ![9, 10].includes(latest.length)) return [];
   const byCode = new Map(latest.map((t) => [t.title?.split(' · ')[0], t]));
+  const stops = ['05', '06', '07', '08'];
+  // The continuous review simulates the operator starting the arrival recording.
+  // A download of 08 must still end with the train journey.
+  if (latest.length === 10) stops.push('08Б');
+  const paths = [
+    { id: 'bureau', title: 'После бюро', order: [...stops, '09'] },
+    { id: 'museum', title: 'Через музей', order: ['Музей', ...stops, '09М'] },
+  ];
   const all = [...paths[0].order, 'Музей', '09М', ...cues];
   if (all.some((key) => !byCode.has(key) ||
     !!byCode.get(key).manualOnly !== !paths[0].order.includes(key))) return [];
@@ -37,6 +40,14 @@ export function listeningRoutes(slug, latest) {
       tracks: [...play, ...rest.map((key) => ({ ...byCode.get(key), manualOnly: true }))],
     };
   });
+}
+
+// Deliberate deep links start on a scene, while the usual route keeps its own resume point.
+export function startAtScene(pass, from) {
+  if (from !== '07' || !pass.id || !pass.order?.includes('08Б')) return null;
+  const i = pass.order.indexOf(from);
+  const track = pass.tracks[i];
+  return track && !track.manualOnly ? { track: track.id, at: 0 } : null;
 }
 
 export function listeningPass(slug, latest, requested) {

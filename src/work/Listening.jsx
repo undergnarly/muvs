@@ -18,7 +18,7 @@ import {
   Headphones,
 } from 'lucide-react';
 import './listening.css';
-import { listeningPass, routeFor } from './playlist';
+import { listeningPass, routeFor, startAtScene } from './playlist';
 const keys = [
   ['small', 'Пауза чуть', '+0,3 с'],
   ['more', 'Пауза больше', '+0,8 с'],
@@ -99,6 +99,8 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
     );
   }, [p.tracks, p.slug, pass.id, tracks]);
   const [seed] = useState(() => {
+    const start = startAtScene(pass, new URLSearchParams(location.search).get('from'));
+    if (start) return start;
     const remote = (museum ? p.listen?.museum : p.listen)?.cursor,
       local = read(positionKey);
     const point = (local?.when || 0) > (remote?.when || 0) ? local : remote;
