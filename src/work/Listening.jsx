@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import './listening.css';
 import { currentVersions, listeningPass, routeFor, startAtScene } from './playlist';
+import { currentBrief } from './OwnerBrief';
 const keys = [
   ['small', 'Пауза чуть', '+0,3 с'],
   ['more', 'Пауза больше', '+0,8 с'],
@@ -501,9 +502,9 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
         </a>
       )}
       <div className="lp-head">
-        <a href={back} className="wk-row" onClick={() => sync.current(true)}>
+        <a href={back + (!reviewer && currentBrief(p) ? '#summary' : '')} className="wk-row" onClick={() => sync.current(true)}>
           <ArrowLeft />
-          Проект
+          {!reviewer && currentBrief(p) ? 'Итоги' : 'Проект'}
         </a>
         <div className="lp-status" role="status" data-warn={!!synced || held.length > 0}>
           <i />

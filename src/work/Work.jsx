@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import './work.css';
 import Listening from './Listening';
+import OwnerBrief, { currentBrief } from './OwnerBrief';
 import { currentVersions, listeningRoutes } from './playlist';
 
 const pathParts = location.pathname.split('/').filter(Boolean);
@@ -582,7 +583,9 @@ function Admin({ p, mutate, receive, mode, setMode, active, select }) {
         )}
         <button onClick={() => toggle('tasks')} aria-expanded={mode === 'tasks'}>
           <CheckCheck />
-          Задачи {p.tasks.filter((t) => t.done).length}/{p.tasks.length}
+          {currentBrief(p) && p.tasks.every(t => p.handoff.tasks?.includes(t.id))
+            ? 'Подсказки'
+            : 'Задачи ' + p.tasks.filter((t) => t.done).length + '/' + p.tasks.length}
         </button>
         <button onClick={() => toggle('allnotes')} aria-expanded={mode === 'allnotes'}>
           <MessageSquare />
@@ -603,7 +606,7 @@ function Admin({ p, mutate, receive, mode, setMode, active, select }) {
             <h2>
               {
                 {
-                  tasks: 'Чек-лист',
+                  tasks: currentBrief(p) ? 'Чек-лист по желанию' : 'Чек-лист',
                   access: 'Доступ заказчика',
                   allnotes: 'Замечания по всем версиям',
                   upload: 'Добавить аудио',
@@ -1574,6 +1577,12 @@ function Review({ p, receive, refresh, onError }) {
           )}
         </div>
       </section>
+      {admin && currentBrief(p) && (
+        <OwnerBrief key={p.handoff.sample} p={p} api={api} select={select} stop={() => {
+          stop();
+          listenRef.current?.();
+        }} />
+      )}
       {(admin || p.reviewButtons) && track && routes.length > 0 && (
         <nav className="lp-routes" aria-label="Слушать по маршруту">
           {routes.map((r) => (

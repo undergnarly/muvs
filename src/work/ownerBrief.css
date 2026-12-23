@@ -1,0 +1,50 @@
+.wk .wk-brief {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(270px, .85fr);
+  gap: 14px 32px;
+  padding: clamp(16px, 3vw, 26px);
+  background: linear-gradient(118deg, #242922, #1c1d20 70%);
+  border: 1px solid #424b3a;
+  border-radius: 20px;
+  margin: 18px 0;
+  scroll-margin-top: 78px;
+}
+.wk-brief .wk-label, .wk-brief summary, .wk-brief-line, .wk-clip {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.wk-brief .wk-label, .wk-clip[data-active='true'] button:first-child { color: var(--accent); }
+.wk .wk-brief h2 { margin: 6px 0; font-size: clamp(21px, 2.9vw, 27px); }
+.wk-brief details { grid-column: 1/-1; border-top: 1px solid #3c403b; padding-top: 8px; }
+.wk-brief summary { cursor: pointer; min-height: 42px; list-style: none; color: #d6d9d5; }
+.wk-brief summary::-webkit-details-marker { display: none; }
+.wk-brief details[open] summary svg { transform: rotate(180deg); }
+.wk .wk-brief-player > button { width: 100%; min-height: 50px; }
+.wk-brief-line { margin: 10px 0 0; justify-content: space-between; font-size: 14px; }
+.wk-brief time { font-variant-numeric: tabular-nums; color: var(--soft); }
+.wk .wk-brief input[type='range'] {
+  display: block;
+  width: 100%;
+  height: 26px;
+  min-height: 26px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.wk-clip { padding: 5px 0; justify-content: space-between; border-top: 1px solid var(--b); }
+.wk .wk-clip button:first-child { justify-content: flex-start; flex: 1; text-align: left; min-width: 0; padding: 8px 4px; white-space: normal; }
+.wk .wk-clip button:first-child span { overflow-wrap: anywhere; }
+.wk .wk-clip button:last-child { flex-shrink: 0; font-size: 13px; padding: 9px 10px; }
+.wk .wk-clip svg, .wk .wk-brief summary svg { width: 17px; height: 17px; flex-shrink: 0; }
+.wk .wk-brief details p { font-size: 13px; margin-top: 8px; }
+@media (max-width: 740px) {
+  .wk .wk-brief { grid-template-columns: minmax(0,1fr); gap: 11px; padding-bottom: 10px; }
+  .wk .wk-clip button:first-child { display: grid; grid-template-columns: 17px minmax(0,1fr); gap: 2px 8px; }
+  .wk .wk-clip button:first-child span { grid-column: 2; font-size: 14px; }
+  .wk .wk-clip button:first-child time { font-size: 12px; }
+  .wk-brief summary { font-size: 14px; }
+}
