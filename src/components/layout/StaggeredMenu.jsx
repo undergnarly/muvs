@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { FaInstagram, FaSoundcloud, FaBandcamp, FaTelegramPlane } from 'react-icons/fa';
 import { ROUTES } from '../../utils/constants';
+import { measure } from '../../utils/audience';
 import { visibleMix, visibleProject } from '../../utils/portfolio';
 import { RADIO_PUBLIC, RADIO_STATIONS } from '../../data/radio';
 import { HOME_MENU_PATH } from '../../utils/homeEntry';
@@ -417,6 +418,7 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
                                 <li key={s.label} className="sm-socials-item">
                                     <motion.a
                                         href={s.link}
+                                        onClick={()=>measure('social',s.label.toLowerCase())}
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         className="sm-socials-link"

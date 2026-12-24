@@ -1,3 +1,5 @@
+import { observeTrack, endTrack } from './listening.js';
+
 export const getTrackUrl = (track) => track?.audioFile || track?.audioUrl || track?.audio || track?.url || '';
 
 const EMPTY = { release: null, tracks: [], index: 0, current: 0, duration: 0, playing: false, muted: false, retained: false };
@@ -48,6 +50,7 @@ export function createAlbumTransport({ createAudio = () => new Audio(), acquireF
     function play() {
         if (!audio || !url) return;
         const version = ++attempt;
+        observeTrack(audio, state.tracks[state.index]);
         acquireFocus();
         Promise.resolve(audio.play()).catch(() => {
             if (version === attempt && audio?.paused) set({ playing: false });
@@ -56,6 +59,7 @@ export function createAlbumTransport({ createAudio = () => new Audio(), acquireF
 
     function setSource(source) {
         if (source === url) return;
+        endTrack(audio, !!source);
         pause();
         url = source;
         set({ current: 0, duration: 0 });
@@ -132,6 +136,7 @@ export function createAlbumTransport({ createAudio = () => new Audio(), acquireF
         },
         dispose() {
             if (!audio) return;
+            endTrack(audio);
             Object.entries(events).forEach(([name, handler]) => audio.removeEventListener(name, handler));
             this.followScene(null);
             this.dismiss();

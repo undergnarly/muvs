@@ -3,9 +3,11 @@ import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { createCachedStartupImport, startAfterLoaderPaint } from './utils/startupImports';
 import { initializeSiteLanguage } from './utils/useSiteLanguage';
+import { watchPublicPages } from './utils/audience';
 import './styles/global.css';
 
 initializeSiteLanguage();
+watchPublicPages();
 
 // The shared-link library does not load the site's 3D scene or public CMS data.
 const loadApp = createCachedStartupImport(() => import('./AppRoot.jsx'));

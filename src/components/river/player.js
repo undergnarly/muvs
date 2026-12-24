@@ -1,6 +1,8 @@
 import { createFoley } from './foley';
 import { trackScene } from './scenes';
 import { glass } from './glass';
+import { measure, watchPublicPages } from '../../utils/audience.js';
+import { endTrack, observeTrack } from '../../audio/listening.js';
 
 export function moduleFor(kind) {
     if(kind==='finale')return import('./finale');
@@ -10,6 +12,8 @@ export function moduleFor(kind) {
 }
 
 export function startPlayer(tracks, prepared) {
+watchPublicPages();
+measure('gameOpen','veiled-game');
 
 // The opening document intentionally has no imports from the main website.
 // Start music within the gesture and prepare only the selected visual.
@@ -134,6 +138,17 @@ function enterVisual(lite=false, ready=null) {
         },{once:true});
         screen.append(canvas);
         dispose=assets.mount(canvas,{},transport,ru,()=>choose(0));
+        if (!ending) {
+            measure('gameReady',track.id);
+            const firstInput = e => {
+                if (audio.paused || (e.type === 'keydown' && e.key !== 'Enter')) return;
+                measure('gamePlay',track.id);
+                canvas.removeEventListener('pointerdown',firstInput);
+                canvas.removeEventListener('keydown',firstInput);
+            };
+            canvas.addEventListener('pointerdown',firstInput);
+            canvas.addEventListener('keydown',firstInput);
+        } else measure('gameFinal','veiled-game');
         clearTimeout(slow);
         pending=false;
         updateNotice();
@@ -181,6 +196,8 @@ function choose(i) {
     buffering=false;
     source=index;
     if(tracks[index].kind==='dub')get('next').setAttribute('aria-label',say('Финал и рейтинги','Finale and rankings'));
+    endTrack(audio,true);
+    observeTrack(audio,tracks[index]);
     audio.src=tracks[index].stream || tracks[index].audioFile;
     play();
     enterVisual();
@@ -198,6 +215,7 @@ function advance() {
         return;
     }
     source=-1;
+    endTrack(audio,true);
     audio.pause();
     foley.stop();
     failed='';

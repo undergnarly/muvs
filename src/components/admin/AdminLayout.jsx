@@ -5,9 +5,11 @@ import {
     FaHome, FaMusic, FaNewspaper, FaSignOutAlt, FaTimes, FaUser,
 } from 'react-icons/fa';
 import './AdminLayout.css';
+import { excludeBrowser } from '../../utils/audience';
 
 const NAV_ITEMS = [
-    { path: '/admin', label: 'Dashboard', icon: FaHome },
+    { path: '/admin', label: 'Аудитория', icon: FaHome },
+    { path: '/admin/messages', label: 'Заявки', icon: FaEnvelope },
     { path: '/admin/news', label: 'News', icon: FaNewspaper },
     { path: '/admin/music', label: 'Music', icon: FaCompactDisc },
     { path: '/admin/dubplates', label: 'Dubplates', icon: FaCompactDisc },
@@ -15,7 +17,6 @@ const NAV_ITEMS = [
     { path: '/admin/radio', label: 'Radio', icon: FaBroadcastTower },
     { path: '/admin/projects', label: 'Projects', icon: FaCode },
     { path: '/admin/about', label: 'About', icon: FaUser },
-    { path: '/admin/messages', label: 'Messages', icon: FaEnvelope },
     { path: '/admin/settings', label: 'Settings', icon: FaCog },
 ];
 
@@ -27,7 +28,10 @@ const AdminLayout = () => {
     useEffect(() => {
         fetch('/api/auth/session')
             .then((response) => response.ok ? response.json() : { authenticated: false })
-            .then((result) => setSessionState(result.authenticated ? 'authenticated' : 'anonymous'))
+            .then((result) => {
+                if (result.authenticated) excludeBrowser();
+                setSessionState(result.authenticated ? 'authenticated' : 'anonymous');
+            })
             .catch(() => setSessionState('anonymous'));
     }, []);
     if (sessionState === 'checking') return null;
