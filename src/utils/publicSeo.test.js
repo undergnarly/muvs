@@ -189,3 +189,19 @@ test('CV has localized content and a stable share link without indexing personal
         assert.doesNotMatch(fallback, /Placeholder|mailto:|@gmail|localhost|AI CEO|github\.com\/[^/]+\/(fleetgram|add\.agent)/i);
     }
 });
+test('campaign landing has full localized copy, explicit language alternates and real examples only', () => {
+    const data = catalog();
+    data.projects = [{ id: 1770869932578, title: 'Websites', fullDescriptionRu: 'Реальная задача.\n\nМоя роль.', liveUrl: 'javascript:hack()' },
+        { title: 'Fable Labs' }, { title: 'Vibe Production' }];
+    data.mixes = [{ title: 'Test', id: 8087216343558 }];
+    const page = buildPublicSeo({ pathname: '/code', search: '?utm_source=ad&lang=ru&item=websites', data });
+    assert.equal(page.canonical, 'https://muvs.dev/code?item=websites&lang=ru');
+    assert.equal(page.schema.inLanguage, 'ru');
+    assert.equal(page.schema.mainEntity['@type'], 'CreativeWork');
+    assert.match(renderPublicSeoHead(page), /hreflang="en" href="https:\/\/muvs.dev\/code\?item=websites&amp;lang=en"/);
+    const html = renderPublicFallback(page);
+    assert.match(html, /Моя роль/);
+    assert.match(html, /https:\/\/bimxdv.com/);
+    assert.doesNotMatch(html, /javascript:|utm_source/);
+    assert.doesNotMatch(renderPublicSitemap(data), /fable-labs|vibe-production|item=test/);
+});

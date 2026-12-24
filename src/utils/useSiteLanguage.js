@@ -6,6 +6,8 @@ let current;
 
 function readLanguage() {
     if (current) return current;
+    current = supportedLanguage(new URLSearchParams(window.location.search).get('lang'));
+    if (current) return current;
     try {
         current = supportedLanguage(window.localStorage.getItem(languagePreferenceKey));
     } catch { /* Preference storage may be blocked. */ }
@@ -21,6 +23,10 @@ export function initializeSiteLanguage() {
 export function setSiteLanguage(value) {
     if (!supportedLanguage(value)) return;
     current = value;
+    const url = new URL(window.location.href);
+    url.searchParams.set('lang', value);
+    window.history.replaceState(window.history.state, '', url);
+    window.dispatchEvent(new Event('muvs:permalink-change'));
     try { window.localStorage.setItem(languagePreferenceKey, value); } catch { /* Use this session. */ }
     initializeSiteLanguage();
     subscribers.forEach(listener => listener());

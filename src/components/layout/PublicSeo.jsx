@@ -47,6 +47,10 @@ export default function PublicSeo({ data, ready = true }) {
             canonical.rel = 'canonical'; canonical.href = page.canonical; append(canonical);
         }
         if (page.indexable) {
+            for (const [locale, href] of Object.entries(page.alternates || {})) {
+                const alternate = document.createElement('link');
+                alternate.rel = 'alternate'; alternate.hreflang = locale; alternate.href = href; append(alternate);
+            }
             for (const [name, value] of Object.entries({ 'og:type': page.kind === 'release' ? 'music.album' : 'website',
                 'og:site_name': page.brand, 'og:title': page.title, 'og:description': page.description,
                 'og:url': page.canonical, 'og:image': page.image, 'og:image:alt': page.heading })) if (value) meta(name, value, true);

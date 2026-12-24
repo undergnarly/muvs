@@ -1,7 +1,8 @@
 import { engineeringCv } from '../data/engineeringCv.js';
 import { RADIO_PUBLIC, RADIO_STATIONS } from '../data/radio.js';
 export { RADIO_PUBLIC };
-import { localizedField, sectionLabel } from './siteLanguage.js';
+import { localizedField, sectionLabel, supportedLanguage } from './siteLanguage.js';
+import { portfolioSlides, visibleProject, visibleMix } from './portfolio.js';
 
 export const PUBLIC_ORIGIN = 'https://muvs.dev';
 export const PUBLIC_ROBOTS = 'index, follow, max-image-preview:large';
@@ -56,6 +57,7 @@ export function safePublicUrl(value) {
 
 function published(data, key) {
     return (Array.isArray(data[key]) ? data[key] : []).filter(item => item && typeof item === 'object' && item.active !== false)
+        .filter(item => key === 'projects' ? visibleProject(item) : key !== 'mixes' || visibleMix(item))
         .slice(0, 1000).sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
 }
 
@@ -76,7 +78,26 @@ function entry(item, url, language) {
 
 const cleanImage = value => safePublicUrl(value) || absolute(DEFAULT_IMAGE);
 
-export function buildPublicSeo({ pathname = '/', search = '', data = {}, language = 'en', radioPublic = RADIO_PUBLIC } = {}) {
+function localizedUrl(path, language) {
+    return path + (path.includes('?') ? '&' : '?') + 'lang=' + language;
+}
+
+export function buildPublicSeo(options = {}) {
+    const requested = supportedLanguage(new URLSearchParams(options.search).get('lang'));
+    const page = describePage({ ...options, language: requested || options.language });
+    if (!page.indexable || !page.canonical) return page;
+    page.alternates = { en: localizedUrl(page.canonical, 'en'), ru: localizedUrl(page.canonical, 'ru'), 'x-default': page.canonical };
+    if (requested) {
+        page.canonical = page.alternates[requested];
+        for (const link of [...page.navigation, ...page.items]) {
+            if (link.url?.startsWith('/')) link.url = localizedUrl(link.url, requested);
+        }
+    }
+    if (page.schema) Object.assign(page.schema, { url: page.canonical, inLanguage: page.language });
+    return page;
+}
+
+function describePage({ pathname = '/', search = '', data = {}, language = 'en', radioPublic = RADIO_PUBLIC } = {}) {
     data = object(data);
     const ru = language === 'ru';
     const settings = object(data.siteSettings);
@@ -149,6 +170,12 @@ export function buildPublicSeo({ pathname = '/', search = '', data = {}, languag
 
     if (path === '/') {
         result.items = releases.map(item => entry(item, `/${releaseSlug(item)}`, language));
+        if (siteDescription === 'Music & Code' || (!settings.siteDescriptionRu && ru)) {
+            result.description = ru ? 'MUVS — музыкант и разработчик на Бали. Релизы, ритм-игры, сайты, ИИ-аватары и инструменты для артистов.'
+                : 'MUVS is a music producer and developer based in Bali. Listen to the records, play a rhythm game or explore websites, AI avatars and tools for artists.';
+            result.paragraphs = [result.description];
+        }
+        result.items.push(...projects.map(item => entry(item, '/code?item=' + itemSlug(item), language)));
     } else if (path === '/music') {
         const heading = sectionLabel('music', 'Music', language);
         Object.assign(result, { heading, title: `${heading} — ${brand}`, canonical: absolute('/music'), paragraphs: [] });
@@ -164,6 +191,34 @@ export function buildPublicSeo({ pathname = '/', search = '', data = {}, languag
             image: cleanImage(selected?.coverImage || selected?.thumbnail || (isCode ? '/images/menu/code2.webp' : '/images/menu/mixes-trans.webp')),
             description: (description || (ru ? `${heading} — ${brand}.` : `${heading} by ${brand}.`)).slice(0, 220), paragraphs: description ? [description] : [],
             items: selected ? [] : items.map(item => entry(item, `${path}?item=${encodeURIComponent(itemSlug(item))}`, language)) });
+        if (isCode) {
+            result.labels.listen = ru ? 'Сайты и связь' : 'Live work and contact';
+            if (selected) {
+                const role = publicPlainText(localizedField(selected, 'type', language), 80);
+                if (role && role !== heading) result.title = heading + ' · ' + role + ' — ' + brand;
+                const full = localizedField(selected, 'fullDescription', language);
+                if (typeof full === 'string') {
+                    const paragraphs = full.slice(0, 9000).split(/\n\s*\n/).map(p => publicPlainText(p)).filter(Boolean);
+                    result.paragraphs = [...new Set([...result.paragraphs, ...paragraphs])];
+                }
+                for (const slide of [...portfolioSlides(selected, language), { url: selected.liveUrl }]) {
+                    const url = safePublicUrl(slide.url);
+                    if (!url?.startsWith('https://') || result.links.some(link => link.url === url)) continue;
+                    result.links.push({ url, title: publicPlainText(slide.title || heading, 140) + ' · ' + new URL(url).hostname });
+                }
+                result.mainEntity = { '@type': 'CreativeWork', name: heading, creator,
+                    description: result.description, image: result.image, ...(role ? { genre: role } : {}) };
+            } else {
+                result.description = ru ? 'Разработка сайтов, музыкальных приложений и ИИ-агентов. Кейсы MUVS для артистов, площадок и бизнеса.'
+                    : 'Websites, music tools and AI agents by MUVS. Explore live projects for artists, venues and businesses.';
+                result.paragraphs = [result.description];
+            }
+            const chat = safePublicUrl(settings.socialLinks?.telegram);
+            if (chat?.startsWith('https://t.me/')) result.links.push({ url: chat, title: ru ? 'Обсудить проект в Telegram' : 'Discuss a project on Telegram' });
+        } else if (!items.length) {
+            result.description = ru ? 'Диджейские миксы MUVS. Первая запись скоро появится здесь.' : 'DJ mixes by MUVS. The first session is coming soon.';
+            result.paragraphs = [result.description];
+        }
     } else if (radioPublic && path === '/radio') {
         const requested = new URLSearchParams(string(search)).get('item');
         const selected = requested ? RADIO_STATIONS.find(station => station.slug === normalizePublicSlug(requested)) : null;
@@ -198,6 +253,7 @@ export function buildPublicSeo({ pathname = '/', search = '', data = {}, languag
 
     if (result.indexable) result.schema = { '@context': 'https://schema.org', '@type': path === '/about' ? 'AboutPage' : 'WebPage',
         name: result.title, description: result.description, url: result.canonical, isPartOf: website, about: creator,
+        ...(result.mainEntity ? { mainEntity: result.mainEntity } : {}),
         ...(result.image ? { primaryImageOfPage: { '@type': 'ImageObject', url: result.image } } : {}) };
     return result;
 }
@@ -207,6 +263,9 @@ export function renderPublicSeoHead(page) {
     const tags = [`<title>${escapeHtml(page.title)}</title>`, meta('description', page.description), meta('robots', page.robots)];
     if (page.canonical) tags.push(`<link rel="canonical" href="${escapeHtml(page.canonical)}" data-muvs-seo="true" />`);
     if (page.indexable) {
+        for (const [locale, href] of Object.entries(page.alternates || {})) {
+            tags.push(`<link rel="alternate" hreflang="${locale}" href="${escapeHtml(href)}" data-muvs-seo="true" />`);
+        }
         for (const [name, content] of Object.entries({ 'og:type': page.kind === 'release' ? 'music.album' : 'website', 'og:site_name': page.brand,
             'og:title': page.title, 'og:description': page.description, 'og:url': page.canonical, 'og:image': page.image,
             'og:image:alt': page.heading })) if (content) tags.push(meta(name, content, true));

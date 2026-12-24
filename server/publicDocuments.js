@@ -64,8 +64,9 @@ function installPublicDocuments(app, { getPublicData, distDir, audioDir } = {}) 
             const { resolveHomeEntryTarget } = await homeEntryHelpers;
             const target = resolveHomeEntryTarget(data.siteSettings?.homeEntry, data.releases, original);
             if (target) return res.redirect(302, target);
-            const { defaultSiteLanguage } = await siteLanguage;
-            const language = defaultSiteLanguage(req.get('CF-IPCountry'), req.get('Accept-Language'));
+            const { defaultSiteLanguage, supportedLanguage } = await siteLanguage;
+            const language = supportedLanguage(original.searchParams.get('lang'))
+                || defaultSiteLanguage(req.get('CF-IPCountry'), req.get('Accept-Language'));
             res.vary('CF-IPCountry').vary('Accept-Language').set('Content-Language', language);
             const page = helpers.buildPublicSeo({ pathname: original.pathname, search: original.search, data, language });
             if (!page.indexable) res.set('X-Robots-Tag', NOINDEX);
