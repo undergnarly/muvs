@@ -1,12 +1,11 @@
-import { clamp, ease } from './current';
+import { ease } from './current';
+import { sentry, stunt } from './stunt';
 import { figure, slash, stamp } from './paper';
 import { gait } from './road';
 import { jumps } from './trail';
 import { beat } from './rhythm';
 
-// Rectangle bounds, the point on the contact plane and the painted
-// character's standing height in sheet pixels. Register the belt across
-// flight cels, the planted sole across stride cels and the palm on vaults.
+// Per-frame contact points in the original run sheet.
 function cel(x,y,right,bottom,pivot,base,unit=305){
     return [x,y,right-x,bottom-y,pivot,base,unit];
 }
@@ -16,65 +15,49 @@ const jog=Array.from({length:32},(_,i)=>{
     const x=(i%8)*192,y=(i>>3)*192;
     return cel(x,y,x+192,y+192,x+98,y+176,154);
 });
-const air=[
-    cel(1,69,320,365,187,360),
-    cel(341,20,644,376,515,343),
-    cel(665,10,1098,363,912,314),
-    cel(1099,56,1448,367,1270,351),
-    cel(6,406,333,687,176,705),
-    cel(375,402,642,692,526,705),
-    cel(720,399,1069,705,885,695),
-    cel(1097,409,1406,704,1284,718),
-    cel(2,737,356,1064,187,1044),
-    cel(361,744,665,1032,523,1040),
-    cel(691,733,1060,1000,867,1016),
-    cel(1067,722,1440,1037,1223,1026),
-];
-const fall=[
-    cel(2,6,412,408,198,402,347),
-    cel(443,8,789,406,608,394,347),
-    cel(880,1,1174,416,1084,395,345),
-    cel(39,419,370,815,228,806,342),
-    cel(421,436,810,809,619,794,350),
-    cel(822,542,1248,811,1026,790,352),
-    cel(4,918,398,1210,212,1201,343),
-    cel(406,832,779,1224,608,1176,350),
-    cel(791,882,1252,1228,1047,1207,350),
-];
+const sentries=jumps.filter(j=>j.move==='strike' || j.move==='kick');
+const gates=jumps.filter(j=>j.move==='slide');
 
-// Shared Oud cels. The guard stands on the same timber deck for the
-// whole approach, then staggers, falls and fades behind the runner.
-const fight=[
-    cel(328,60,621,312,453,302,268),
-    cel(635,13,918,311,770,302,268),
-    cel(941,55,1252,311,1070,302,268),
-    cel(9,412,310,625,128,615,268),
-    cel(322,320,623,625,465,615,268),
-    cel(939,330,1247,620,1095,615,268),
-];
-const guard=[
-    cel(1,646,285,932,143,914,247),
-    cel(630,644,892,937,771,914,247),
-    cel(4,945,305,1249,142,1231,247),
-    cel(320,952,621,1248,459,1231,247),
-    cel(631,950,916,1246,764,1231,247),
-    cel(944,981,1245,1246,1090,1231,247),
-];
-const sentries=jumps.filter(j=>j.move==='strike');
+// Low hanging banner with a clear slit below the bottom rail. Its
+// centre passes the runner on the held portion of the slide.
+function lintel(g,cx,y,size){
+    g.save();
+    g.translate(cx,y);
+    g.scale(size/100,size/100);
+    g.fillStyle='#181518';
+    g.fillRect(-39,-132,6,132);
+    g.fillRect(33,-132,6,132);
+    g.fillRect(-55,-128,110,9);
+    g.fillRect(-47,-70,94,8);
+    g.fillStyle='#93261f';
+    g.fillRect(-33,-119,66,50);
+    g.strokeStyle='#f5e8d5';
+    g.lineWidth=5;
+    g.beginPath();
+    g.moveTo(-16,-102);g.lineTo(0,-86);g.lineTo(16,-102);
+    g.stroke();
+    g.restore();
+}
 export function guards(g,{x,line,tick,u,size,w,still},game,art){
+    for(const gate of gates){
+        const cx=x(gate.tick+.84);
+        if(cx>=-size && cx<w+size)lintel(g,cx,line-gate.from.height*u,size);
+    }
     for(const enemy of sentries){
-        const x0=x(enemy.tick)+size*.72;
+        const airborne=enemy.move==='kick';
+        const target=enemy.tick+(airborne?1:0);
+        const x0=x(target)+size*(airborne?.88:.72);
         if(x0>w+size || x0<-size)continue;
         const y=line-u*enemy.from.height;
         const action=game.action?.tick===enemy.tick?game.action:null;
-        const age=tick-(action?.hit?Math.max(enemy.tick,action.at/beat):enemy.tick);
-        const down=action?.hit && age>=.08;
-        const frame=down?(age<.39?4:5):age< -1.3?0:age<-.54?1:age<-.03?2:3;
+        const contact=airborne?action?.kickAt:action?.hit?action.at:null;
+        const age=tick-Math.max(target,(contact??0)/beat);
+        const down=contact!=null && age>=.08;
         const scale=size*.98;
-        const cx=x0+scale*(down?.46*ease(.07,.71,age):-.09*ease(-1.1,0,age));
+        const cx=x0+scale*(down?.78*ease(.07,.68,age):-.09*ease(-1.1,0,age));
         g.save();
         g.globalAlpha=1-ease(.8,1.26,age);
-        figure(g,art.duel,guard[frame],cx,y,scale,-1);
+        sentry(g,cx,y,scale,age,down);
         if(down && !still){
             const impact=1-ease(.13,.68,age);
             stamp(g,art.ink[7],cx,y-size*.61,scale*1.29,scale*1.05,impact*.86);
@@ -83,42 +66,10 @@ export function guards(g,{x,line,tick,u,size,w,still},game,art){
         g.restore();
     }
 }
-// Numbered cels, never rotation or interpolation of a static cutout.
-// The upside-down frames in particular are individually painted.
-const sequences={
-    leap:[0,1,1,2,2,11,3],
-    flip:[0,4,5,5,6,6,7,3],
-    climb:[0,1,2,1,7,11,3],
-    hurdle:[0,7,7,11,3],
-    vault:[8,9,10,11,3],
-    screen:[0,7,7,7,8,8,6],
-    catch:[0,1,2,3,6],
-    trip:[4,5,6,6],
-};
-
-function artFrame(body,step){
-    if(body.move==='strike'){
-        if(!body.hit)return ['duel',5];
-        const k=Math.min(4,Math.floor(body.progress*5));
-        return ['duel',[1,2,3,4,0][k]];
-    }
-    if(body.move==='run'){
-        if(body.slip>.5 || body.land>.58)return ['recover',6];
-        return ['jog',step.frame];
-    }
-    const move=body.hit?body.move:body.move==='vault'||body.move==='hurdle'?'trip':'catch';
-    const seq=sequences[move];
-    const n=move==='catch'?[.15,.57,.74,.9,1].findIndex(end=>body.progress<=end)
-        :Math.min(seq.length-1,Math.floor(seq.length*body.progress));
-    return [body.hit && move!=='screen'?'flight':'recover',seq[n]];
-}
-
 export function runner(g,cam,game,body,art){
     const {size:u,line,tick,anchor,still,weight,distance}=cam;
     const y=line-body.height*cam.u;
     const step=gait(distance,cam.at);
-    const [sheet,index]=artFrame(body,step);
-    const rect=({jog,flight:air,recover:fall,duel:fight})[sheet][index];
     const p=body.progress,arc=Math.sin(p*Math.PI);
     const live=body.move!=='run';
     const phase=Math.floor(step.frame/6);
@@ -146,22 +97,9 @@ export function runner(g,cam,game,body,art){
             stamp(g,marks[8],anchor+u*.29,y-u*.48,u*1.34,u*.97,1-echo);
         }
     }
-    let dx=sheet==='jog'?step.shift*cam.u:0,dy=0;
-    const hand=body.hand;
-    if(hand){
-        let palm;
-        if(sheet==='flight' && index===9)palm=[590,984];
-        if(sheet==='flight' && index===10)palm=[799,982];
-        if(sheet==='recover' && index===2)palm=[1124,18];
-        if(sheet==='recover' && index===3)palm=[295,544];
-        if(palm){
-            const contact=ease(.03,.65,hand.weight);
-            dx=u*clamp(hand.x*cam.u/(u*100)-(palm[0]-rect[4])/rect[6],-.21,.21)*contact;
-            dy=u*clamp(hand.y*cam.u/(u*100)-(palm[1]-rect[5])/rect[6],-.34,.34)*contact;
-        }
+    if(live || body.land>0 || body.slip>0){
+        stunt(g,cam,body,art.jog,y);
+    }else{
+        figure(g,art.jog,jog[step.frame],anchor+step.shift*cam.u,y,u,1);
     }
-    g.save();
-    g.imageSmoothingQuality='high';
-    figure(g,art[sheet],rect,anchor+dx,y+dy,u,1);
-    g.restore();
 }

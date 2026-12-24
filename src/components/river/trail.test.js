@@ -8,7 +8,7 @@ test('each gap has a real departure and landing, all hurdles rest on a deck',()=
     for(const {tick,from,to,landing,block,move} of jumps){
         assert.ok(from.start<tick && from.end>tick);
         assert.ok(to.start<landing && to.end>landing);
-        if(move==='strike'){
+        if(['strike','slide','kick'].includes(move)){
             assert.equal(from,to);
         }else if(block){
             assert.equal(from,to);
@@ -64,5 +64,30 @@ test('promotion ink never changes the clock, including mid-jump',()=>{
             prev=frame.time;
         }
         assert.ok(Math.abs(prev-game.target*beat)<1e-8);
+    }
+});
+
+test('a slide stays on deck and only the second tap extends the flying kick',()=>{
+    for(const j of jumps.filter(j=>j.move==='slide' || j.move==='kick')){
+        for(const offset of [-.17,0,.17]){
+            const game=cadence();
+            assert.ok(game.strike(j.tick*beat+offset));
+            const at=(j.tick+1)*beat+offset;
+            const before=pose(at,game);
+            if(j.move==='slide'){
+                assert.equal(before.height,j.from.height);
+                assert.equal(before.move,'slide');
+                continue;
+            }
+            assert.equal(before.extension,0);
+            assert.ok(before.height>j.from.height);
+            assert.ok(game.strike(at));
+            const contact=pose(at+.15*beat,game);
+            assert.equal(contact.extension,1);
+            assert.ok(contact.height>j.from.height);
+            const landing=pose(j.landing*beat,game);
+            assert.equal(landing.move,'run');
+            assert.equal(landing.height,j.to.height);
+        }
     }
 });

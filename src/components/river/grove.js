@@ -108,10 +108,15 @@ function grove({canvas,back,sun,transport,ru},art){
             const area=hall?'gallery':cam.city>.5?'roofs':'shore';
             const miss=t-game.slipped<.52;
             const air=game.echo || followUp(game.index,game.combo);
-            const foe=!game.echo && jumps[game.index]?.move==='strike' && game.target-tick<2.7;
+            const next=!game.echo && game.target-tick<3.3 && jumps[game.index]?.move;
+            const kicking=game.echo && game.action?.move==='kick';
+            const score=game.combo?'× '+game.combo+'  ·  ':'';
             let label=game.combo?'× '+game.combo:instruction;
-            if(miss)label=ru?'Мимо':'Miss';
-            else if(foe)label=(game.combo?'× '+game.combo+'  ·  ':'')+(ru?'Тап для удара':'Tap to strike');
+            if(kicking)label=score+(ru?'Ещё тап — удар ногой':'Tap again to kick');
+            else if(next==='kick')label=score+(ru?'Тап — прыжок, ещё тап — удар':'Tap to jump, then tap to kick');
+            else if(next==='slide')label=score+(ru?'Тап — подкат':'Tap to slide');
+            else if(miss)label=ru?'Мимо':'Miss';
+            else if(next==='strike')label=score+(ru?'Тап для удара':'Tap to strike');
             else if(game.last && game.combo && t-game.last.at<.29 && precise(game.last)
                 && !game.echo && game.combo%10!==0 && game.target-tick>1){
                 label+=ru?'  ·  Точно':'  ·  On beat';
@@ -125,7 +130,8 @@ function grove({canvas,back,sun,transport,ru},art){
             if(hint.textContent!==label)hint.textContent=label;
             hint.classList.toggle('landed',game.combo>0 || miss);
             const data={speed:cam.velocity.toFixed(2),hits:game.hits,strikes:game.strikes,combo:game.combo,nextTick:game.target,level:game.level,echo:game.echo??'',
-                section:area,action:tick<running?cam.stage:body.hit?body.move:'recover'};
+                section:area,action:tick<running?cam.stage:!body.hit?'recover':
+                    body.move==='kick' && !body.extension?'jump':body.move};
             for(const [k,v] of Object.entries(data)){
                 if(canvas.dataset[k]!==String(v))canvas.dataset[k]=String(v);
             }

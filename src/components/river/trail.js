@@ -16,10 +16,10 @@ export const jumps=route.map(({tick,duration,move},index)=>{
     const from=decks.at(-1);
     const portal=halls.find(h=>tick===h.start || tick===h.end);
     if(portal)move='screen';
-    else if(from.kind==='hall' && move!=='strike')move=index%2?'vault':'hurdle';
+    else if(from.kind==='hall' && !['strike','kick','slide'].includes(move))move=index%2?'vault':'hurdle';
     const landing=tick+duration;
     let to=from,block;
-    if(move==='strike'){
+    if(['strike','kick','slide'].includes(move)){
         // The duel is on the same continuous deck as the approach.
         return {tick,move,landing,from,to,screen:null};
     }else if(move==='vault' || move==='hurdle'){
@@ -38,7 +38,7 @@ export const jumps=route.map(({tick,duration,move},index)=>{
     return {tick,move,landing,from,to,block,screen:portal?tick+.94:null};
 });
 
-export const apex=move=>move==='flip'?.68:move==='climb'?.6:move==='screen'?.67:.47;
+export const apex=move=>move==='flip'?.68:move==='climb'?.6:move==='screen'?.67:move==='kick'?.22:.47;
 
 export function pose(time,game,offset){
     const tick=time/beat;
@@ -53,10 +53,17 @@ export function pose(time,game,offset){
     const {from,to,landing,block,move}=jump;
     const action=game.action?.tick===jump.tick?game.action:game.previous?.tick===jump.tick?game.previous:null;
     const hit=!!action?.hit;
-    if(move==='strike'){
-        const age=tick-Math.max(jump.tick,(action?.at??0)/beat);
-        if(age<0 || tick>=landing)return ground;
-        return {...ground,move,hit,progress:age/(landing-jump.tick)};
+    if(move==='strike' || move==='slide' || move==='kick'){
+        const start=hit?Math.max(jump.tick,action.at/beat):jump.tick;
+        if(tick<start || tick>=landing)return ground;
+        const progress=(tick-start)/(landing-start);
+        if(move!=='kick' || !hit)return {...ground,move,hit,progress};
+        const age=tick-(action.kickAt??Infinity)/beat;
+        // Chamber the leg on takeoff. Only an accepted second input
+        // extends it, with enough time to plant after a late kick.
+        const extension=ease(0,.13,age)*(1-ease(.24,.57,age));
+        return {...ground,move,hit,progress,extension,
+            height:from.height+4*progress*(1-progress)*apex(move)};
     }
     const start=hit?Math.max(jump.tick,action.at/beat):jump.tick+.37;
     const p=clamp((tick-start)/(landing-start));

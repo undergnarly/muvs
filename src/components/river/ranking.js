@@ -251,6 +251,7 @@ export function ranking(canvas,game,ru,kind,tracks) {
         const summary=[say('За этот трек  ','This run  ')+format(kind,value(),ru)];
         if(kind==='grove'){
             summary.push(say('Прыжков  ','Jumps  ')+game.hits);
+            if(game.slides)summary.push(say('Подкатов  ','Slides  ')+game.slides);
             if(game.strikes)summary.push(say('Ударов  ','Strikes  ')+game.strikes);
             if(game.airHits)summary.push(say('В воздухе  ','In air  ')+game.airHits);
         }

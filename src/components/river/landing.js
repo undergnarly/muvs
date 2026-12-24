@@ -1,15 +1,8 @@
 import { clamp, ease, mix } from './current';
 import { dock, island, launch } from './arrival';
-import { figure, stamp, brush, ivory } from './paper';
+import { stamp, brush, ivory } from './paper';
 
-// The sole on the weight-bearing leg is the pivot. Each cel has its
-// own baseline so standing up does not make the deck move.
-const poses=[
-    [15,79,275,238,164,302,305], [345,79,245,238,467,302,305],
-    [650,79,252,238,784,302,305], [960,77,254,240,1086,302,305],
-    [42,325,224,332,165,642,299], [344,325,248,332,439,642,299],
-    [660,332,271,325,791,642,299], [962,360,260,297,1097,642,299],
-];
+import { stunt } from './stunt';
 
 export function headland(g,cam,art){
     const {x,line,u,w}=cam;
@@ -64,8 +57,9 @@ export function mooring(g,cam,art){
     const y=mix(deck+(here-cx)*tilt,line-u*island.height,out)
         -s*.108*4*out*(1-out);
     const foot=mix(here,cam.anchor,out);
-    const k=[14.7,15.3,15.93,16.56,17.74,18.17,18.59,19.26,
-        19.84,20.61,launch].findIndex(end=>t<end);
-    const frame=[0,1,2,3,4,5,6,7,5,6,7][k];
-    figure(g,art.passenger,poses[frame],foot,y,s,1);
+    const rise=ease(14.6,17.5,t);
+    const step=ease(17.5,19.3,t);
+    const move=t<17.5?'rise':'leap';
+    const progress=t<17.5?rise:t<19.3?step:out;
+    stunt(g,cam,{move,progress,hit:true,land:0,slip:0,kneel:1-rise},art.jog,y,foot);
 }

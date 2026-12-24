@@ -28,17 +28,20 @@ const arrangement=[
     4,9,5,10,6,9,3,10,9,4,5,7,           // return above the city
     1,0,8,                               // final descent
 ];
-// Replace selected ground props, never a gap, with a passing swordsman.
-// A strike shares the tap window, but has no mid-air follow-up.
-const sentries=new Set([68,88,100,116,136,158,176,200,216,240,264,284,310,328,350,376,
-    404,432,454,476,500,524,547,568,588,608,632,660]);
-const moves={D:'strike',J:'leap',V:'vault',S:'hurdle',F:'flip',A:'climb'};
-const duration={D:1.15,J:1.8,V:1.35,S:1.32,F:2,A:2};
+// Replace ground props only. Leave at least two beats to recover
+// after the second tap of each flying kick.
+const sentries=new Set([88,100,136,158,216,240,264,310,350,376,432,454,476,500,547,588,608,632]);
+const kicks=new Set([68,116,176,200,284,328,404,524,568,660]);
+const slides=new Set([52,80,102,152,188,232,272,312,344,392,440,456,504,552,600,648]);
+const moves={D:'strike',J:'leap',V:'vault',S:'hurdle',F:'flip',A:'climb',L:'slide',K:'kick'};
+const duration={D:1.15,J:1.8,V:1.35,S:1.32,F:2,A:2,L:1.55,K:2};
 const grove=performanceFor('grove');
 const endTick=Math.round(grove.finish/beat);
 export const route=[];
 function mark(tick,code){
     if(sentries.has(tick))code='D';
+    if(kicks.has(tick))code='K';
+    if(slides.has(tick))code='L';
     if(tick+duration[code]<endTick)
         route.push({tick,move:moves[code],duration:duration[code]});
 }
@@ -63,6 +66,8 @@ arrangement.forEach((phrase,i)=>{
 const windows=[tolerance,.15,.13,.115,.1];
 const tier=n=>Math.min(windows.length-1,Math.floor(n/10));
 export function followUp(i,combo){
+    if(route[i]?.move==='kick')return route[i].tick+1;
+    if(route[i]?.move==='slide')return null;
     const level=tier(combo);
     if(!level || combo%10===9 || !route[i+1] || route[i].move==='strike')return null;
     const {tick}=route[i];
@@ -89,7 +94,7 @@ export function validCadence(kind,taps){
 
 export function cadence(){
     return {
-        ...grove, seeks:0, now:0, hits:0, airHits:0, strikes:0, best:[], run:[], index:0,
+        ...grove, seeks:0, now:0, hits:0, airHits:0, strikes:0, slides:0, best:[], run:[], index:0,
         action:null, previous:null, slipped:-Infinity, echo:null,
         promoted:-Infinity, last:null,
         get combo(){return this.run.length;},
@@ -129,11 +134,16 @@ export function cadence(){
             }
             this.last={at:t,tick:this.target,until:this.target*beat+this.window,air:!!this.echo};
             if(this.echo){
+                if(this.action.move==='kick'){
+                    this.action.kickAt=t;
+                    this.strikes++;
+                }
                 this.airHits++;
                 this.echo=null;
             }else{
                 this.echo=followUp(this.index,this.combo);
                 if(route[this.index].move==='strike')this.strikes++;
+                else if(route[this.index].move==='slide')this.slides++;
                 else this.hits++;
                 this.previous=this.action;
                 this.action={...route[this.index++],at:t,hit:true};

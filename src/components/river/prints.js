@@ -2,9 +2,6 @@ import { load, characterSheet, layer } from './paper';
 import jog from './run.webp';
 import landing from './landing.webp';
 import pine from './pine.webp';
-import duel from './duel.webp';
-import flight from './flight.webp';
-import recover from './recover.webp';
 import houses from './houses.webp';
 import props from './props.webp';
 import strokes from './strokes.webp';
@@ -36,12 +33,11 @@ async function print(url,tone,reserve=false){
 export async function prints(){
     // Only the Veiled copies of the shared character sheets receive ink.
     const solid='#08080aec', wood='#0b0a0bae';
-    const [run,air,fall,enemies,town,kit,swash,cast,shore]=await Promise.all([
-        print(jog,solid),print(flight,solid,true),print(recover,solid,true),
-        print(duel,solid,true),print(houses,wood),print(props,wood),print(strokes),
+    const [run,town,kit,swash,cast,shore]=await Promise.all([
+        print(jog,solid),
+        print(houses,wood),print(props,wood),print(strokes),
         print(landing,null,true),print(pine),
     ]);
-    const passenger=slice(cast,[0,0,1254,1000],solid);
     const boat=slice(cast,[40,1012,1174,242],'#08070942');
     const tree=slice(shore,[0,0,1254,680]);
     const ink=[
@@ -50,8 +46,8 @@ export async function prints(){
         [7,930,399,243],[428,806,390,400],[858,891,358,255],
     ].map(rect=>slice(swash,rect));
     return {
-        passenger,boat,tree,
-        jog:run,duel:enemies,flight:air,recover:fall,ink,
+        boat,tree,
+        jog:run,ink,
         roofs:[[8,15,759,323,28],[781,62,751,269,26],[20,391,719,363,26]]
             .map(([x,y,w,h,ridge])=>({image:slice(town,[x,y,w,h]),ridge})),
         hall:slice(town,[766,446,768,300]), pier:slice(town,[7,864,729,141]),
