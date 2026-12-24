@@ -247,6 +247,44 @@ body.home-new-active {
 }
 
 /* ---- stop indicator dots (right side of viewport) ---- */
+.hn-latest {
+    position: fixed;
+    z-index: 6;
+    top: clamp(78px, 14.5dvh, 152px);
+    left: 50%;
+    transform: translate(-50%, -50%);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 14px 7px 8px;
+    min-height: 44px;
+    max-width: min(78vw, 420px);
+    background: #181818;
+    border-radius: 40px;
+    color: #fff;
+    text-decoration: none;
+    white-space: nowrap;
+    font: 500 13px/1.1 Urbanist, sans-serif;
+}
+.hn-record {
+    flex: none;
+    width: 29px;
+    height: 29px;
+    border-radius: 50%;
+    background: radial-gradient(circle,#181818 6%,#d4ff00 8% 29%,transparent 31%),
+                repeating-radial-gradient(circle,transparent 0 1px,#0006 1px 2px),
+                conic-gradient(#444,#151515,#999,#181818,#444,#151515,#999,#181818,#444);
+}
+.hn-latest-label { color: #d4ff00; }
+.hn-latest strong { overflow: hidden; text-overflow: ellipsis; font-size: 16px; }
+.hn-latest svg { flex: none; }
+.hn-latest:focus-visible { outline: 3px solid #d4ff00; outline-offset: 3px; }
+.hn-latest:hover { background: #070707; }
+@media (max-height: 530px) {
+    .hn-latest { top: 10%; max-width: 42vw; padding: 7px 10px; gap: 6px; }
+    .hn-latest-label { display: none; }
+}
+
 .home-new-canvas.is-reading {
     mask-image: linear-gradient(to bottom, transparent 94px, black 119px, black calc(100% - 101px), transparent calc(100% - 78px));
 }

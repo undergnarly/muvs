@@ -30,8 +30,8 @@ export const HUB_ITEMS = [
     { key: 'music', label: 'MUSIC', route: ROUTES.MUSIC },
     { key: 'radio', label: 'RADIO', route: ROUTES.RADIO },
     { key: 'about', label: 'ABOUT', route: ROUTES.ABOUT },
-    { key: 'code',  label: 'CODE',  route: ROUTES.CODE },
     { key: 'mixes', label: 'MIXES', route: ROUTES.MIXES },
+    { key: 'code',  label: 'CODE',  route: ROUTES.CODE },
 ];
 
 export const HUB_COUNT = HUB_ITEMS.length;

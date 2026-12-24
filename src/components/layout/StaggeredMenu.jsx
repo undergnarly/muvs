@@ -107,19 +107,6 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
                 })),
         },
         {
-            key: 'mixes',
-            label: 'MIXES',
-            path: ROUTES.MIXES,
-            children: [...mixes]
-                .sort((a, b) => (a.order || 0) - (b.order || 0))
-                .map((mix) => ({
-                    key: String(mix.id ?? itemSlug(mix)),
-                    label: mix.title || (ru ? 'МИКС БЕЗ НАЗВАНИЯ' : 'UNTITLED MIX'),
-                    meta: mix.recordDate || mix.date || '',
-                    path: `${ROUTES.MIXES}?item=${encodeURIComponent(itemSlug(mix))}`,
-                })),
-        },
-        {
             key: 'code',
             label: 'CODE',
             path: ROUTES.CODE,
@@ -130,6 +117,19 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
                     label: localizedField(project, 'title', language) || (ru ? 'ПРОЕКТ БЕЗ НАЗВАНИЯ' : 'UNTITLED PROJECT'),
                     meta: localizedField(project, 'type', language) || '',
                     path: `${ROUTES.CODE}?item=${encodeURIComponent(itemSlug(project))}`,
+                })),
+        },
+        {
+            key: 'mixes',
+            label: 'MIXES',
+            path: ROUTES.MIXES,
+            children: [...mixes]
+                .sort((a, b) => (a.order || 0) - (b.order || 0))
+                .map((mix) => ({
+                    key: String(mix.id ?? itemSlug(mix)),
+                    label: mix.title || (ru ? 'МИКС БЕЗ НАЗВАНИЯ' : 'UNTITLED MIX'),
+                    meta: mix.recordDate || mix.date || '',
+                    path: `${ROUTES.MIXES}?item=${encodeURIComponent(itemSlug(mix))}`,
                 })),
         },
         { key: 'about', label: 'ABOUT', path: ROUTES.ABOUT, children: [] },

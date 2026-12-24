@@ -323,14 +323,14 @@ const useSnapScroll = (numStops, { enabled = true, onOverscrollUp, initialIndex 
     useEffect(() => {
         if (!enabled) return undefined;
         let lastWheel = 0;
-        const step = (dir) => {
+        const step = (dir, swipe = false) => {
             if (dir === -1 && indexRef.current <= minIndexRef.current) {
-                overscrollUpRef.current?.();
+                overscrollUpRef.current?.(swipe);
                 return;
             }
             const next = Math.max(minIndexRef.current, Math.min(numStops - 1, indexRef.current + dir));
             if (next !== indexRef.current) {
-                beginSceneMotion('section-stop');
+                if (!swipe) beginSceneMotion('section-stop');
                 indexRef.current = next;
                 setCurrentIndex(next);
             }
@@ -360,7 +360,7 @@ const useSnapScroll = (numStops, { enabled = true, onOverscrollUp, initialIndex 
             const dx = touchX - endX;
             // Only act on vertical-dominant swipes.
             if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 40) {
-                step(dy > 0 ? 1 : -1);
+                step(dy > 0 ? 1 : -1, true);
             }
             touchY = null; touchX = null;
         };
@@ -458,7 +458,6 @@ const useReleaseSwitcher = (count, onSwitch, { enabled = true, visualEffectsRef 
                 const dir = dx > 0 ? 1 : -1;
                 const next = Math.max(0, Math.min(count - 1, indexRef.current + dir));
                 if (next !== indexRef.current) {
-                    beginSceneMotion('section-item');
                     indexRef.current = next;
                     setCurrent(next);
                     onSwitchRef.current?.(next);
@@ -2458,8 +2457,8 @@ export const Scene3DShell = ({
     const [activeKey, setActiveKey] = useState(hubInit?.entered || 'music');
     const reading = hub && (activeKey === 'about' || activeKey === 'code') && !showDebug && !siteSettings?.cameraTunerEnabled;
     const [pages, setPages] = useState([]);
-    const activeStopCount = reading ? 1 + Math.max(1, pages.length)
-        : hub && activeKey === 'radio' ? 1
+    const activeStopCount = hub && activeKey === 'radio' ? 1
+        : reading ? 1 + Math.max(1, pages.length)
         : hub && activeKey === 'music' ? Math.min(3, stopCount) : stopCount;
     useLayoutEffect(() => {
         const stops = reading && pages.length ? [cfg.stops[0], ...pages] : cfg.stops.slice(0, activeStopCount);
@@ -2574,10 +2573,10 @@ export const Scene3DShell = ({
     const effectiveMixes = activeSection.tvMixes;
     const currentMix = effectiveMixes?.[mixIndex] || null;
 
-    const startTravelBack = useCallback(() => {
+    const startTravelBack = useCallback((swipe = false) => {
         const st = hubStateRef.current;
         if (!st || st.phase !== 'section') return;
-        beginSceneMotion('hub-return');
+        if (!swipe) beginSceneMotion('hub-return');
         captureHubTravelLane(st);
         st.phase = 'travel';
         st.dir = -1;
@@ -2687,11 +2686,11 @@ export const Scene3DShell = ({
         goTo(nextStop, true, nextStop);
     }, [activeKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    const startTravelIn = useCallback((entryStop = 0) => {
+    const startTravelIn = useCallback((entryStop = 0, swipe = false) => {
         const st = hubStateRef.current;
         if (!st || st.phase !== 'menu') return;
         approachSection('enter');
-        beginSceneMotion('hub-entry');
+        if (!swipe) beginSceneMotion('hub-entry');
         captureHubTravelLane(st);
         goTo(entryStop, true, entryStop);
         st.phase = 'travel';
@@ -2713,7 +2712,7 @@ export const Scene3DShell = ({
         setHubPhase('foreign');
     }, []);
 
-    const hubEnter = useCallback(() => {
+    const hubEnter = useCallback((swipe = false) => {
         const st = hubStateRef.current;
         if (!st || st.phase !== 'menu') return;
         const item = HUB_ITEMS[hubMod(st.menuIndex)];
@@ -2721,16 +2720,16 @@ export const Scene3DShell = ({
             const entryStop = hubSections[item.key]?.entryStop ?? 0;
             if (item.key !== activeKey) jumpSectionItem(0);
             setActiveKey(item.key);
-            startTravelIn(entryStop);
+            startTravelIn(entryStop, swipe === true);
         } else {
             startForeign(item);
         }
     }, [activeKey, hubSections, jumpSectionItem, startTravelIn, startForeign]);
 
-    const hubRotateBy = useCallback((d) => {
+    const hubRotateBy = useCallback((d, swipe = false) => {
         const st = hubStateRef.current;
         if (!st || st.phase !== 'menu' || !Number.isFinite(d) || d === 0) return;
-        beginSceneMotion('hub-item');
+        if (!swipe) beginSceneMotion('hub-item');
         st.menuIndex += d;
         setRingIndex(hubMod(st.menuIndex));
     }, []);
@@ -2771,9 +2770,9 @@ export const Scene3DShell = ({
         let vAcc = 0;
         let vAccT = 0;
 
-        const tryEnter = () => {
+        const tryEnter = (swipe = false) => {
             if (Date.now() - mountT < 700) return;
-            hubEnter();
+            hubEnter(swipe);
         };
 
         const onWheel = (e) => {
@@ -2814,9 +2813,9 @@ export const Scene3DShell = ({
             const dy = touchY - endY;
             const dx = touchX - endX;
             if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 40) {
-                hubRotateBy(dx > 0 ? -1 : 1);
+                hubRotateBy(dx > 0 ? -1 : 1, true);
             } else if (dy > Math.abs(dx) && dy > 70) {
-                tryEnter();
+                tryEnter(true);
             }
             touchY = null;
             touchX = null;
@@ -3112,6 +3111,22 @@ export const Scene3DShell = ({
 
             {hub && hubPhase === 'menu' && (
                 <>
+                    {HUB_ITEMS[ringIndex].key === 'music' && displayItems[0]?.title && (
+                        <a className="hn-latest" href={scenePublicPath({ hub, phase: 'section', section: 'music', item: displayItems[0], search: window.location.search })}
+                            onClick={event => {
+                                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                                event.preventDefault();
+                                jumpSectionItem(0);
+                                hubEnter();
+                            }}>
+                            <span className="hn-record" aria-hidden="true" />
+                            <span className="hn-latest-label">{ru ? 'Новый релиз' : 'Latest release'}</span>
+                            <strong>{displayItems[0].title}</strong>
+                            <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+                                <path d="M4 16 16 4M5 4h11v11" fill="none" stroke="currentColor" strokeWidth="1.7" />
+                            </svg>
+                        </a>
+                    )}
                     <div className="mp3d-counter" aria-hidden="true">
                         {String(hubDisplayIndex(ringIndex) + 1).padStart(2, '0')} / {String(HUB_ITEMS.length).padStart(2, '0')}
                     </div>
