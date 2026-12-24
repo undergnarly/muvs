@@ -50,6 +50,7 @@ import {
     hubMod, hubDisplayIndex, hubSmoothstep, hubMenuPose, hubCameraDistance, lerpPose,
 } from './RingMenu';
 import { ProjectDock } from './ProjectDock';
+import { visibleMix, visibleProject } from '../../utils/portfolio';
 import './HomeNewPage.css';
 
 const hubActionRu = Object.freeze({ music: 'К МУЗЫКЕ', mixes: 'К МИКСАМ', code: 'ОТКРЫТЬ КОД', about: 'ОБО МНЕ', radio: 'К РАДИО' });
@@ -2498,7 +2499,8 @@ export const Scene3DShell = ({
     }), [displayItems, simple, tvMixes, portfolio, richText, bottomAction]);
 
     const mixesItems = useMemo(() => {
-        const source = mixes || [];
+        const source = (mixes || []).filter(visibleMix);
+        if (!source.length) return [{ id: 'upcoming', title: 'Mixes', pending: true }];
         return [...source]
             .sort((a, b) => (a.order || 0) - (b.order || 0))
             .map((mix) => ({
@@ -2510,7 +2512,7 @@ export const Scene3DShell = ({
     }, [mixes]);
 
     const codeItems = useMemo(() => {
-        const source = projects || [];
+        const source = (projects || []).filter(visibleProject);
         return [...source]
             .sort((a, b) => (a.order || 0) - (b.order || 0))
             .map((project) => ({
@@ -2545,7 +2547,7 @@ export const Scene3DShell = ({
             items: mixesItems,
             simple: true,
             tvMixes: mixesItems,
-            comingSoon: true,
+            comingSoon: !!mixesItems[0]?.pending,
             portfolio: null,
             richText: true,
             bottomAction: null,
@@ -2932,7 +2934,7 @@ export const Scene3DShell = ({
     // return to the central menu. replaceState avoids remounting the canvas.
     useEffect(() => {
         const next = scenePublicPath({ hub, phase: hubPhase, section: activeKey,
-            item: effectiveMixes ? currentMix : currentRelease, search: window.location.search });
+            item: effectiveMixes ? (currentMix?.pending ? null : currentMix) : currentRelease, search: window.location.search });
         if (!next) return;
         if (`${window.location.pathname}${window.location.search}` !== next || window.location.hash) {
             window.history.replaceState(null, '', next);

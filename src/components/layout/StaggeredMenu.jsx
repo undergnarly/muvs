@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { FaInstagram, FaSoundcloud, FaBandcamp, FaTelegramPlane } from 'react-icons/fa';
 import { ROUTES } from '../../utils/constants';
+import { visibleMix, visibleProject } from '../../utils/portfolio';
 import { RADIO_PUBLIC, RADIO_STATIONS } from '../../data/radio';
 import { HOME_MENU_PATH } from '../../utils/homeEntry';
 import { useData } from '../../context/DataContext';
@@ -110,7 +111,7 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
             key: 'code',
             label: 'CODE',
             path: ROUTES.CODE,
-            children: [...projects]
+            children: projects.filter(visibleProject)
                 .sort((a, b) => (a.order || 0) - (b.order || 0))
                 .map((project) => ({
                     key: String(project.id ?? itemSlug(project)),
@@ -123,7 +124,7 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
             key: 'mixes',
             label: 'MIXES',
             path: ROUTES.MIXES,
-            children: [...mixes]
+            children: mixes.filter(visibleMix)
                 .sort((a, b) => (a.order || 0) - (b.order || 0))
                 .map((mix) => ({
                     key: String(mix.id ?? itemSlug(mix)),
@@ -276,7 +277,6 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
                                 key={swipeHintTarget}
                                 className={`sm-swipe-label${swipeHintTarget === 'MENU' ? ' is-clickable' : ''}`}
                                 type="button"
-                                aria-label={swipeHintTarget === 'MENU' ? openLabel : undefined}
                                 aria-controls={swipeHintTarget === 'MENU' ? panelId : undefined}
                                 disabled={swipeHintTarget !== 'MENU'}
                                 onClick={swipeHintTarget === 'MENU' ? toggleMenu : undefined}

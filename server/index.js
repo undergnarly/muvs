@@ -97,7 +97,7 @@ const requireAdmin = (req, res, next) => {
 
 const publicData = (db) => ({
   releases: (db.releases || []).filter((item) => item.active !== false),
-  mixes: (db.mixes || []).filter((item) => item.active !== false),
+  mixes: (db.mixes || []).filter((item) => item.active !== false && String(item.id) !== "8087216343558"),
   projects: (db.projects || []).filter((item) => item.active !== false),
   news: (db.news || []).filter((item) => item.active !== false),
   newsSettings: db.newsSettings || {},
