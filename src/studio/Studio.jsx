@@ -1,5 +1,5 @@
 import React, {useEffect,useRef,useState} from 'react';
-import {AudioLines, Bookmark, CalendarDays, ChevronRight, CirclePlus, Clapperboard, Download, Drum, Headphones, Layers, ListChecks, ListFilter, ListMusic, LockKeyhole, LogOut, MessageSquare, Music2, Pause, Play, Plus, RefreshCw, Search, X} from 'lucide-react';
+import {AudioLines, Bookmark, CalendarDays, ChevronRight, CirclePlus, Clapperboard, Download, Drum, Headphones, Layers, ListChecks, ListFilter, ListMusic, LockKeyhole, LogOut, MessageSquare, Music2, NotebookText, Pause, Play, Plus, RefreshCw, Search, X} from 'lucide-react';
 import {request,pad,clock,primary,openNotes,statuses} from './studio';
 import Deck from './Deck';
 import Night from './Night';
@@ -13,14 +13,15 @@ const Planner=React.lazy(()=>import('./planning/Planner.jsx'));
 const PadTake=React.lazy(()=>import('./PadTake.jsx'));
 const DJMixes=React.lazy(()=>import('./dj/DJMixes.jsx'));
 const Beatmaker=React.lazy(()=>import('./beatmaker/Beatmaker.jsx'));
-const pages=[['','Релизы',Headphones],['beatmaker','Beatmaker',Drum],['dj','DJ-миксы',ListMusic],['mastering','Мастеринг',AudioLines],['padtake','Pad Take',Layers],['content','Контент',Clapperboard],['calendar','Календарь',CalendarDays]];
+const Lyrics=React.lazy(()=>import('./lyrics/Lyrics.jsx'));
+const pages=[['','Релизы',Headphones],['lyrics','Тексты',NotebookText],['beatmaker','Beatmaker',Drum],['dj','DJ-миксы',ListMusic],['mastering','Мастеринг',AudioLines],['padtake','Pad Take',Layers],['content','Контент',Clapperboard],['calendar','Календарь',CalendarDays]];
 const section=location.pathname.replace(/\/$/,'').toLowerCase().split('/')[3]||'';
 const initial=new URLSearchParams(location.search);
 const planning=section==='content'||section==='calendar';
 const notes=initial.get('view')==='notes';
 function route(key,cid){
     const url=new URL('/admin/studio'+(key?'/'+key:''),location.origin);
-    if(cid)url.searchParams.set('release',cid);
+    if(cid&&key!=='lyrics')url.searchParams.set('release',cid);
     return url.pathname+url.search;
 }
 
@@ -49,7 +50,7 @@ function Login({reload}) {
     }
     return <main className="s-login"><Brand/><div className="s-gate"><Etching/><form onSubmit={enter}>
         <span className="s-kicker"><LockKeyhole/> Закрытая студия</span>
-        <h1>Твоя студия</h1><p>Релизы, мастеринг, контент и календарь.</p>
+        <h1>Твоя студия</h1><p>Релизы, тексты, мастеринг, контент и календарь.</p>
         <label>PIN админки MUVS<input autoFocus name="pin" type="password" required autoComplete="current-password" placeholder="Введите PIN"/></label>
         {error&&<p role="alert">{error}</p>}<button disabled={busy} className="s-lime">Войти в студию <ChevronRight/></button>
     </form></div></main>;
@@ -133,6 +134,14 @@ export default function Studio() {
     const collection=section&&cid==='all'?null:db&&monthlyCollection(db,cid,openedOn);
     const scope=collection?.id||'all';
     const cycles=useRef(null),signedIn=!!db;
+    useEffect(()=>{
+        if(!signedIn)return;
+        const current=document.querySelector('.s-unified nav [aria-current="page"]');
+        const nav=current?.parentElement;
+        if(nav&&current.getBoundingClientRect().right>nav.getBoundingClientRect().right){
+            nav.scrollLeft+=current.getBoundingClientRect().right-nav.getBoundingClientRect().right+12;
+        }
+    },[signedIn]);
     useEffect(()=>{
         const row=cycles.current,active=row?.querySelector('[aria-pressed=true]');
         if(!active)return;
@@ -228,7 +237,7 @@ export default function Studio() {
         </header>
         <span className="s-announcement" role="status">{unread.length?'Непрочитанных версий · '+unread.length:''}</span>
         {fresh&&<button className="s-refresh" onClick={reload}><RefreshCw/> Есть изменения на другом устройстве. Обновить</button>}
-        {section!=='beatmaker'&&<section className="s-cycles" aria-label="Выбор релиза" ref={cycles}>
+        {section!=='beatmaker'&&section!=='lyrics'&&<section className="s-cycles" aria-label="Выбор релиза" ref={cycles}>
             {section&&<button className="s-create s-all" disabled={switchLocked} aria-pressed={scope==='all'} onClick={()=>changeCollection('all')}><Layers/>Все релизы</button>}
             {db.collections.map(c=>{
                 const songs=db.tracks.filter(t=>t.collection===c.id),active=collection?.id===c.id;
@@ -239,7 +248,8 @@ export default function Studio() {
             <button className="s-create" disabled={switchLocked} onClick={()=>setCreate('section')}><CirclePlus/>Раздел</button>
         </section>}
         {section?<React.Suspense fallback={<p className="s-empty">Загружаю раздел…</p>}>
-            {section==='beatmaker'?<Beatmaker lock={lock}/>:
+            {section==='lyrics'?<Lyrics lock={lock}/>:
+                section==='beatmaker'?<Beatmaker lock={lock}/>:
                 section==='dj'?<DJMixes key={scope} db={db} collection={collection} lock={lock}/>:
                 section==='padtake'?<PadTake key={scope} db={db} collection={collection} lock={lock}/>:
                 section==='mastering'?<Mastering key={scope} db={db} collection={collection} lock={lock}/>:

@@ -16,7 +16,7 @@ export async function request(path='',method='GET',data) {
     }});
     if(res.status===401){window.dispatchEvent(new Event('studio-expired'));throw new Error('Войди снова');}
     const v=await res.json().catch(()=>null);
-    if(!res.ok||!v)throw new Error(v?.error||'Нет ответа от студии. Повтори позже.');
+    if(!res.ok||!v)throw Object.assign(new Error(v?.error||'Нет ответа от студии. Повтори позже.'),{status:res.status});
     return v;
 }
 export async function reference(file) {

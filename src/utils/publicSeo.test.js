@@ -41,7 +41,7 @@ test('square album artwork is used in release previews without replacing scene a
 
 test('private, legacy and test pages stay unlisted with raw noindex; unknown pages are true 404 descriptors', () => {
     const data = catalog();
-    for (const pathname of ['/dubplates', '/dubplates/', '/admin', '/admin/music', '/login', '/projects', '/projects/meditation', '/test', '/music-old']) {
+    for (const pathname of ['/dubplates', '/dubplates/', '/admin', '/admin/music', '/admin/studio/lyrics', '/login', '/projects', '/projects/meditation', '/test', '/music-old']) {
         const page = buildPublicSeo({ pathname, data });
         assert.equal(page.status, 200, pathname); assert.equal(page.indexable, false, pathname);
         assert.ok(renderPublicSeoHead(page).includes('noindex, nofollow, noarchive'));

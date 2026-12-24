@@ -15,7 +15,7 @@ const DubplatesPage = React.lazy(() => import('./components/pages/DubplatesPage'
 const Work = React.lazy(() => import('./work/Work.jsx'));
 const isWork = /^\/(?:admin\/)?work(?:\/[a-z0-9][a-z0-9-]{1,65})?\/?$/.test(window.location.pathname);
 const Studio = React.lazy(() => import('./studio/Studio.jsx'));
-const isStudio = /^\/admin\/studio(?:\/(?:mastering|content|calendar|padtake|dj|beatmaker))?\/?$/i.test(window.location.pathname);
+const isStudio = /^\/admin\/studio(?:\/(?:mastering|content|calendar|padtake|dj|beatmaker|lyrics))?\/?$/i.test(window.location.pathname);
 const isDubplates = /^\/dubplates\/?$/i.test(window.location.pathname);
 
 const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
