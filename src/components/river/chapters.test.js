@@ -10,13 +10,19 @@ test('the runner climbs out of the water, then comes home at dusk',()=>{
         const s=landscape(tick);
         assert.ok(Math.abs(s.fields+s.forest+s.summit-s.land)<1e-6);
         assert.ok(s.village<=s.fields);
-        if(tick>=236 && tick<=608)assert.equal(s.land,1);
+        if((tick>=236 && tick<=362)||(tick>=462 && tick<=608))assert.equal(s.land,1);
         if(tick<208 || tick>=644)assert.equal(s.land,0);
         for(const key of ['fields','village','land','forest','summit','evening']){
             assert.ok(s[key]>=0 && s[key]<=1);
             assert.ok(Math.abs(s[key]-landscape(tick-1)[key])<.06);
         }
     }
+});
+
+test('the river returns between the terraces and bamboo, not just after the last roof',()=>{
+    for(const tick of [394,410,430])assert.equal(landscape(tick).land,0);
+    assert.equal(landscape(414).name,'bend');
+    assert.equal(landscape(472).forest,1);
 });
 
 test('both river routes space three types of scenery between, not on, rocks',()=>{

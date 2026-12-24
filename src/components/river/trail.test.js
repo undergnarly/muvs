@@ -18,12 +18,20 @@ test('each gap has a real departure and landing, all hurdles rest on a deck',()=
     assert.equal(decks.find(d=>d.kind==='roof').start,127.74);
 });
 
-test('each pair of paper screens encloses eight bars of solid gallery floor',()=>{
+test('each pair of paper screens encloses eight bars, with one courtyard jump in the middle gallery',()=>{
     const screens=jumps.filter(j=>j.screen);
     assert.equal(screens.length,6);
     for(let i=0;i<screens.length;i+=2){
         assert.equal(screens[i].to.kind,'hall');
-        assert.equal(screens[i].to,screens[i+1].from);
+        if(screens[i].tick===320){
+            const courtyard=jumps.find(j=>j.tick===336);
+            assert.equal(courtyard.from,screens[i].to);
+            assert.equal(courtyard.to,screens[i+1].from);
+            assert.ok(courtyard.from.end<courtyard.to.start);
+            assert.equal(courtyard.to.kind,'hall');
+            assert.equal(courtyard.move,'flip');
+            assert.equal(courtyard.landing,338);
+        }else assert.equal(screens[i].to,screens[i+1].from);
         assert.equal(screens[i+1].tick-screens[i].tick,32);
         assert.equal(screens[i+1].to.kind,'roof');
     }

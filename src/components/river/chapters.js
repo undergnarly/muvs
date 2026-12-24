@@ -3,15 +3,17 @@ import { ease } from './current.js';
 // The track owns the geography. Accuracy and frame rate never change it.
 export function landscape(tick){
     const town=ease(284,316,tick);
-    const forest=ease(368,400,tick);
+    const bend=ease(362,394,tick);
+    const forest=ease(430,462,tick);
     const summit=ease(508,544,tick);
     const evening=ease(608,644,tick);
-    const land=ease(208,236,tick)-evening;
+    const fields=ease(208,236,tick)-bend;
+    const land=fields+(forest-evening);
     return {
-        land, fields:land*(1-forest), village:town-forest,
+        land, fields, village:town-bend,
         forest:forest-summit, summit:summit-evening, evening,
         name:tick<128?'river':tick<224?'harbour':tick<300?'terraces':
-            tick<384?'village':tick<526?'jungle':tick<628?'summit':'lanterns',
+            tick<384?'village':tick<448?'bend':tick<526?'jungle':tick<628?'summit':'lanterns',
     };
 }
 

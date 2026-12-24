@@ -7,16 +7,16 @@ import { clamp, ease, mix } from './current.js';
 // The ground is specified in beats along the track and runner heights
 // above the water. Only the camera moves. Even the far edge is fixed.
 const tile=(start,kind,height)=>({start,kind,height,end:740});
-// Entrance and exit jumps stay on the chart. The intervening eight
-// bars play through a continuous elevated timber gallery.
+// The second gallery opens onto a courtyard for the existing mid-phrase flip.
 export const halls=[192,320,544].map(start=>({start,end:start+32}));
 export const decks=[tile(island.start,'bank',island.height)];
 export const hurdles=[];
 export const jumps=route.map(({tick,duration,move},index)=>{
     const from=decks.at(-1);
     const portal=halls.find(h=>tick===h.start || tick===h.end);
+    const courtyard=tick===336;
     if(portal)move='screen';
-    else if(from.kind==='hall' && !['strike','kick','slide'].includes(move))move=index%2?'vault':'hurdle';
+    else if(!courtyard && from.kind==='hall' && !['strike','kick','slide'].includes(move))move=index%2?'vault':'hurdle';
     const landing=tick+duration;
     let to=from,block;
     if(['strike','kick','slide'].includes(move)){
@@ -30,15 +30,19 @@ export const jumps=route.map(({tick,duration,move},index)=>{
         const city=(landing>=128 && landing<383)||(landing>=448 && landing<639);
         const bank=landing>640 || (landing>383 && landing<425) || (tick>=64 && index%5===0);
         const height=city?1.35+[.27,0,.15,.34,.1][index%5]:bank?.26:.36+.13*(index%2);
-        const inside=portal?.start===tick;
+        const inside=portal?.start===tick || courtyard;
         // On the upland stretches, follow earthen ridges and canopy
         // ledges rather than building more roofs over the fields.
-        const ridge=!portal && ((landing>225 && landing<300) || (landing>383 && landing<526));
+        const ridge=!portal && ((landing>225 && landing<300) || (landing>=448 && landing<526));
         const kind=inside?'hall':ridge?'ridge':city?'roof':bank?'bank':'pier';
         to=tile(landing-.26,kind,inside?1.46:height);
+        if(courtyard){
+            from.openEnd=true;
+            to.openStart=true;
+        }
         decks.push(to);
     }
-    return {tick,move,landing,from,to,block,screen:portal?tick+.94:null};
+    return {tick,move,landing,from,to,block,screen:portal?tick+.94:null,courtyard};
 });
 
 export const apex=move=>move==='flip'?.68:move==='climb'?.6:move==='screen'?.67:move==='kick'?.22:.47;
