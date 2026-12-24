@@ -38,7 +38,7 @@ import { useObjectVideoTexture } from '../../hooks/useObjectVideoTexture';
 import { getObjectPosterSrc } from '../../data/objectLoops';
 import { MENU_ARTWORK, getObjectFallbackSrc } from '../../data/menuArtwork';
 import { RADIO_MENU_CAPTION, RADIO_STATIONS } from '../../data/radio';
-import { markMenuArtworkRendered, waitForMenuArtwork } from '../../utils/menuStartup';
+import { markMenuArtworkRendered } from '../../utils/menuStartup';
 import { getStartupDiveProgress } from '../../utils/startupDive';
 import { applyStartupDivePose } from '../../utils/startupDivePose';
 import { createCenteredCameraFrame, sampleCenteredHubFrame, sampleCenteredFlatFrame, captureHubTravelLane, hubCameraLane, rebaseHiddenHubLane } from '../../utils/centeredSectionCamera';
@@ -245,8 +245,6 @@ const itemImageUrls = (item) => {
     return [item.coverImage, item.thumbnail, item.backgroundImage, ...gallery]
         .filter((url, index, urls) => url && urls.indexOf(url) === index);
 };
-
-const primaryItemImage = (item) => item?.coverImage || item?.thumbnail || item?.backgroundImage || '';
 
 const buildDefaultStops = (count) => {
     const out = [];
@@ -1561,8 +1559,9 @@ const Scene = ({ releases, activeItemIndex = 0, activeItemOnly = false, sectionA
             <SceneGrainient floorView={floorView} />
             <Floor big={!!hub} />
             <WorldDust hubStateRef={hub?.stateRef} />
-            {hub && (
+            {hub && hub.phase !== 'section' && (
                 <group ref={ringRef}>
+                    <Suspense fallback={null}>
                     <RingMenu
                         hub={hub.cfg}
                         covers={hub.covers}
@@ -1579,6 +1578,7 @@ const Scene = ({ releases, activeItemIndex = 0, activeItemOnly = false, sectionA
                         shadowSettings={shadowSettings}
                         radioShadowProfiles={radioShadowProfiles}
                     />
+                    </Suspense>
                 </group>
             )}
             {hub ? (
@@ -2870,25 +2870,12 @@ export const Scene3DShell = ({
     }, [hub, displayItems]);
 
     useEffect(() => {
-        let cancelled = false;
-        // The exact menu posters/video/props are already warming. Optional
-        // below-menu CMS covers must not compete with the first scene's assets.
-        waitForMenuArtwork().then(() => {
-            if (cancelled) return;
-            [displayItems[0], mixesItems[0], codeItems[0], aboutItems[0], RADIO_STATIONS[0]]
-                .map(primaryItemImage).filter(Boolean)
-                .forEach((url) => preloadImage(url, 'low'));
-        }).catch(() => {});
-        return () => { cancelled = true; };
-    }, [aboutItems, codeItems, displayItems, mixesItems]);
-
-    useEffect(() => {
         if (hub && hubPhase !== 'section') return;
         const center = effectiveMixes ? mixIndex : releaseSwitcher.current;
         [center - 1, center, center + 1]
             .filter((index) => index >= 0 && index < effectiveItems.length)
             .flatMap((index) => itemImageUrls(effectiveItems[index]))
-            .forEach((url) => preloadImage(url, 'auto'));
+            .forEach((url) => preloadImage(getObjectPosterSrc(url), 'low'));
     }, [effectiveItems, effectiveMixes, hub, hubPhase, mixIndex, releaseSwitcher.current]);
 
     const hubProps = hub ? {

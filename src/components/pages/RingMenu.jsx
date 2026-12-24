@@ -177,7 +177,8 @@ const MixesBronzeParticles = ({ seed = 0, index, stateRef }) => {
 
 const RingCover = ({ url, size, onClick, motionEnabled = false, isMotionSettled, shadowSettings, shadowFloorY, shadowOffsetX = 0, shadowLimits }) => {
     const meshRef = React.useRef(null);
-    const tex = useProgressiveTexture(getObjectPosterSrc(url) || FALLBACK_COVER, {
+    const poster = motionEnabled ? getObjectPosterSrc(url) : getObjectFallbackSrc(url);
+    const tex = useProgressiveTexture(poster || getObjectPosterSrc(url) || FALLBACK_COVER, {
         loadFull: true,
         usePreview: false,
         fallback: getObjectFallbackSrc(url) || FALLBACK_COVER,

@@ -38,14 +38,14 @@ test('prefetched import rejections and synchronous loader errors stay handled un
     assert.equal(mounted, true, 'the HTML recovery remains reachable if the route module fails');
 });
 
-test('loader image preloads retain all approved menu posters but prioritize only the first route image', () => {
+test('loader warms only visible artwork, never the menu behind a direct link', () => {
     const source = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
     const preload = source.match(/window\.addEventListener\('muvs:loader-painted', function \(\) \{([\s\S]*?)\}, \{ once: true \}\);/)[1];
-    const posters = ['/videos/objects/music-v3-poster-q90.webp', '/videos/objects/mixes-v4-decoded-poster-q90.webp', '/videos/objects/code-v4-decoded-poster-q90.webp'];
-    for (const [pathname, expected] of [['/', posters[0]], ['/mixes/', posters[1]], ['/code', posters[2]], ['/veiled', posters[0]], ['/about', '/images/menu/about-portrait-v1.webp']]) {
+    for (const [pathname, expected] of [['/', '/videos/objects/music-v3-poster-q90.webp'], ['/mixes/', null], ['/code', null], ['/veiled', null], ['/about', null]]) {
         const links = [];
-        runInNewContext(preload, { location: { pathname }, document: { createElement: () => ({}), head: { appendChild: link => links.push(link) } } });
-        for (const poster of posters) assert.ok(links.some(link => link.href === poster));
+        runInNewContext(`(function () { ${preload} })()`, { location: { pathname }, document: { createElement: () => ({}), head: { appendChild: link => links.push(link) } } });
+        if (!expected) { assert.deepEqual(links, [], pathname); continue; }
+        assert.equal(links.length, 1);
         assert.equal(links.filter(link => link.fetchPriority === 'high').length, 1);
         assert.equal(links.find(link => link.fetchPriority === 'high').href, expected);
         for (const link of links) {

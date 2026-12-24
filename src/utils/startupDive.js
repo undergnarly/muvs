@@ -7,6 +7,7 @@ export function startupDiveEase(value) {
 }
 
 export function createStartupDive({
+    duration = STARTUP_DIVE_DURATION,
     request = requestAnimationFrame, cancel = cancelAnimationFrame,
     visible = () => document.visibilityState !== 'hidden',
     skip = () => Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || navigator.connection?.saveData),
@@ -43,7 +44,7 @@ export function createStartupDive({
             if (elapsed >= STARTUP_DIVE_HOLD) {
                 if (!started) { started = true; onStart(); }
                 if (skip()) { finish(true); return; }
-                const progress = Math.min(1, (elapsed - STARTUP_DIVE_HOLD) / STARTUP_DIVE_DURATION);
+                const progress = Math.min(1, (elapsed - STARTUP_DIVE_HOLD) / duration);
                 onProgress(startupDiveEase(progress));
                 if (progress >= 1) { finish(true); return; }
             }
@@ -65,6 +66,7 @@ export function departSplash(screen, onStart) {
     const plane = screen.querySelector('#splash-plane');
     const content = screen.querySelector('#splash-content');
     return createStartupDive({
+        duration: window.location.pathname === '/' ? STARTUP_DIVE_DURATION : 440,
         onStart: () => {
             plane?.style.setProperty('will-change', 'opacity');
             content?.style.setProperty('will-change', 'transform');

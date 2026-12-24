@@ -1,8 +1,6 @@
 import { MENU_ARTWORK, getObjectFallbackSrc } from '../data/menuArtwork';
-import { getMenuObjectLoops, getObjectPosterSrc } from '../data/objectLoops';
 import { preloadTexture } from '../hooks/useProgressiveTexture';
-import { objectVideoCache } from './objectVideoRuntime';
-import { createStartupGate, settleWithin } from './menuStartupGate';
+import { createStartupGate } from './menuStartupGate';
 import { updateSplashProgress } from './splashProgress';
 import { prepareMenuDecorationAssets } from './menuDecorations';
 
@@ -19,17 +17,16 @@ export const markMenuArtworkRendered = () => {
 export const hasMenuBeenRevealed = () => revealed;
 export const markMenuRevealed = () => { revealed = true; };
 
+const startsOnMenu = window.location.pathname === '/';
 const startup = createStartupGate({
-    waitForRender: () => Promise.all([renderReady, prepareMenuDecorationAssets(preloadTexture)]),
+    waitForRender: () => startsOnMenu ? Promise.all([renderReady, prepareMenuDecorationAssets(preloadTexture)]) : renderReady,
     prepare: async () => {
-        const decorationReady = prepareMenuDecorationAssets(preloadTexture);
-        const fallbackReady = Promise.all(MENU_ARTWORK.map((poster) => preloadTexture(getObjectFallbackSrc(poster))));
-        const postersReady = Promise.all(MENU_ARTWORK.map((poster) => settleWithin(preloadTexture(getObjectPosterSrc(poster)), 8000)))
-            .then(() => updateSplashProgress(65));
-        const videosReady = Promise.all(getMenuObjectLoops(MENU_ARTWORK).map((spec) => objectVideoCache.preload(spec)));
-        await fallbackReady;
+        // Inline fallbacks cost no requests. The visible mesh acquires its own
+        // video through useObjectVideoTexture when it enters the frustum.
         updateSplashProgress(25);
-        await Promise.all([postersReady, settleWithin(videosReady, 8500), decorationReady]);
+        if (startsOnMenu) await Promise.all(MENU_ARTWORK.map(src => preloadTexture(getObjectFallbackSrc(src))));
+        updateSplashProgress(65);
+        await renderReady;
         updateSplashProgress(90);
     },
 });
