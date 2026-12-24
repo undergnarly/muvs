@@ -47,6 +47,7 @@ import {
     RingMenu, HUB_ITEMS, HUB_SPACING, HUB_RETURN_KEY, DEFAULT_HUB,
     hubMod, hubDisplayIndex, hubSmoothstep, hubMenuPose, hubCameraDistance, lerpPose,
 } from './RingMenu';
+import { ProjectDock } from './ProjectDock';
 import './HomeNewPage.css';
 
 const hubActionRu = Object.freeze({ music: 'К МУЗЫКЕ', mixes: 'К МИКСАМ', code: 'ОТКРЫТЬ КОД', about: 'ОБО МНЕ', radio: 'К РАДИО' });
@@ -65,7 +66,7 @@ const stripHtml = (html) =>
 
 const RELEASE_SPACING = 14;
 const ownsSceneGesture = event => !document.querySelector('.staggered-menu-panel[aria-hidden="false"]')
-    && !document.querySelector('.release-video-dialog[open]')
+    && !document.querySelector('.release-video-dialog[open], .project-dialog[open]')
     && !event.target?.closest?.('.hn-player, .ap-wrap, input, textarea, select, [contenteditable], [role="slider"], .release-gallery-play');
 // Matches body font-family (Urbanist). Same family at multiple weights so
 // drei Text renders with the same look as DOM elements.
@@ -237,9 +238,9 @@ const toSlug = (r) => (r?.slug || r?.title || '')
 
 const sceneItemKey = (item, index = 0) => String(item?.id ?? item?.slug ?? (toSlug(item) || index));
 
-const itemImageUrls = (item) => {
+const itemImageUrls = (item, withGallery = true) => {
     if (!item) return [];
-    const gallery = Array.isArray(item.gallery)
+    const gallery = withGallery && Array.isArray(item.gallery)
         ? item.gallery.map((entry) => (typeof entry === 'string' ? entry : entry?.image))
         : [];
     return [item.coverImage, item.thumbnail, item.backgroundImage, ...gallery]
@@ -1515,12 +1516,12 @@ const Scene = ({ releases, activeItemIndex = 0, activeItemOnly = false, sectionA
                     ))}
                     {visibleReleaseEntries.map(({ release, index }) => (
                         <React.Fragment key={release.id ?? index}>
-                            <FloorPhotoSheets x={index * RELEASE_SPACING} z={photoZ} seed={index * 7} gallery={release.gallery}
+                            {!hub?.onPages && <FloorPhotoSheets x={index * RELEASE_SPACING} z={photoZ} seed={index * 7} gallery={release.gallery}
                                 loadFull={Math.abs(index - activeItemIndex) <= 1}
-                                onOpenVideo={index === activeItemIndex ? onOpenGalleryVideo : undefined} ru={ru} />
+                                onOpenVideo={index === activeItemIndex ? onOpenGalleryVideo : undefined} ru={ru} />}
                             <FloorText release={release} x={index * RELEASE_SPACING} z={floorTextZ} richText={richText} fullDescriptionOnly={fullDescriptionOnly} startupReady={hideBillboard}
                                 onPages={index === activeItemIndex ? hub?.onPages : undefined} />
-                            {showCodeCaption && <CodeShortDescription release={release} x={index * RELEASE_SPACING} codeCaption={codeCaption} />}
+                            {showCodeCaption && !hub?.onPages && <CodeShortDescription release={release} x={index * RELEASE_SPACING} codeCaption={codeCaption} />}
                             {!simple && <SupportFloorText x={index * RELEASE_SPACING} support={support} />}
                         </React.Fragment>
                     ))}
@@ -2874,9 +2875,9 @@ export const Scene3DShell = ({
         const center = effectiveMixes ? mixIndex : releaseSwitcher.current;
         [center - 1, center, center + 1]
             .filter((index) => index >= 0 && index < effectiveItems.length)
-            .flatMap((index) => itemImageUrls(effectiveItems[index]))
+            .flatMap((index) => itemImageUrls(effectiveItems[index], !reading))
             .forEach((url) => preloadImage(getObjectPosterSrc(url), 'low'));
-    }, [effectiveItems, effectiveMixes, hub, hubPhase, mixIndex, releaseSwitcher.current]);
+    }, [effectiveItems, effectiveMixes, hub, hubPhase, mixIndex, releaseSwitcher.current, reading]);
 
     const hubProps = hub ? {
         cfg: cfg.hub || DEFAULT_HUB,
@@ -3063,7 +3064,7 @@ export const Scene3DShell = ({
                 swipeHintTarget={swipeHintTarget}
             />
             {reading && sectionControls && currentIndex > 0 && (
-                <div className="hn-reading-title">{activeKey === 'about' ? (ru ? 'Обо мне' : 'About') : currentRelease?.title}</div>
+                <div className="hn-reading-title">{activeKey === 'about' ? (ru ? 'Обо мне' : 'About') : localizedField(currentRelease, 'title', language)}</div>
             )}
             {sectionControls && activeStopCount > sectionEntryStop + 1 && (
                 <StopIndicator count={activeStopCount} currentIndex={currentIndex} goTo={selectStop} startIndex={sectionEntryStop} />
@@ -3167,6 +3168,10 @@ export const Scene3DShell = ({
                     playing={mixPlaying}
                     onTogglePlay={toggleMixPlayback}
                 />
+            ) : sectionControls && activeKey === 'code' && reading && currentRelease ? (
+                <ProjectDock key={currentRelease.id} project={currentRelease} language={language}
+                    index={releaseSwitcher.current} count={effectiveItems.length} telegram={requestUrl}
+                    detail={currentIndex > 0} onDetails={selectStop} onPrev={releaseSwitcher.prev} onNext={releaseSwitcher.next} />
             ) : sectionControls && activeSection.bottomAction ? (
                 <BottomAction
                     single={activeKey === 'about' && activeStopCount === sectionEntryStop + 1}

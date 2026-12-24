@@ -293,7 +293,7 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
                                 </span>
                                 <span className="sm-swipe-label-copy">
                                     <span>{ru ? 'СВАЙП ВВЕРХ' : 'SWIPE UP'}</span>
-                                    <span>{ru ? (swipeHintTarget === 'MENU' ? 'К МЕНЮ' : 'К РЕЛИЗУ') : `TO ${swipeHintTarget}`}</span>
+                                    <span>{ru ? ({ MENU: 'К МЕНЮ', PROJECT: 'К ПРОЕКТУ', ABOUT: 'К НАЧАЛУ', MIX: 'К МИКСУ', RADIO: 'К РАДИО' }[swipeHintTarget] || 'К РЕЛИЗУ') : `TO ${swipeHintTarget}`}</span>
                                 </span>
                             </motion.button>
                         )}
