@@ -5,6 +5,10 @@
 //   alphaMaskSrc: '/videos/objects/music-alpha.png', width: 720, height: 720,
 // }
 export const OBJECT_LOOPS = Object.freeze({
+    '/images/code/aurora-listen.webp': Object.freeze({
+        posterSrc: '/images/code/aurora-poster.webp',
+        videoSrc: '/images/code/aurora-dialogue.mp4', alphaMaskSrc: '/images/code/aurora-alpha.png', width: 576, height: 576,
+    }),
     '/images/menu/music2.webp': Object.freeze({
         posterSrc: '/videos/objects/music-v3-poster-q90.webp',
         videoSrc: '/videos/objects/music-v3.mp4', alphaMaskSrc: '/videos/objects/music-alpha.png', width: 720, height: 720,

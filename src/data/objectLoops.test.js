@@ -48,6 +48,15 @@ test('Desktop replacements use version-matched decoded posters, video and origin
     }
 });
 
+test('Aurora uses the masked first frame and a dedicated silent project loop', () => {
+    const poster = '/images/code/aurora-listen.webp';
+    assert.equal(getObjectPosterSrc(poster), '/images/code/aurora-poster.webp');
+    const loop = getObjectLoop(poster);
+    assert.equal(loop.width, loop.height);
+    assert.equal(loop.videoSrc, '/images/code/aurora-dialogue.mp4');
+    assert.equal(loop.alphaMaskSrc, '/images/code/aurora-alpha.png');
+});
+
 test('unregistered covers remain static and unchanged', () => {
     assert.equal(getObjectPosterSrc('/images/menu/about-portrait-v1.webp'), '/images/menu/about-portrait-v1.webp');
     assert.equal(getObjectLoop('/images/menu/about-portrait-v1.webp'), null);
