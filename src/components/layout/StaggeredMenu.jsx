@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { FaInstagram, FaSoundcloud, FaBandcamp, FaTelegramPlane } from 'react-icons/fa';
 import { ROUTES } from '../../utils/constants';
-import { RADIO_STATIONS } from '../../data/radio';
+import { RADIO_PUBLIC, RADIO_STATIONS } from '../../data/radio';
 import { HOME_MENU_PATH } from '../../utils/homeEntry';
 import { useData } from '../../context/DataContext';
 import { isPlainMenuClick, menuFocusables, menuTabTarget } from '../../utils/menuAccessibility';
@@ -140,7 +140,7 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
                 path: `${ROUTES.RADIO}?item=${station.slug}`,
             })),
         },
-    ], [mixes, projects, releases, language, ru]);
+    ].filter(item => RADIO_PUBLIC || item.key !== 'radio'), [mixes, projects, releases, language, ru]);
 
     const handleLinkClick = (e, path) => {
         if (!isPlainMenuClick(e)) return;

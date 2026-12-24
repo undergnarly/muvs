@@ -51,7 +51,7 @@ import { settleWithin } from './utils/menuStartupGate';
 import { cancelSplashDrawing, completeSplashDrawing } from './utils/splashProgress';
 import { departSplash, finishStartupDive, guardStartupInput } from './utils/startupDive';
 import { MENU_ARTWORK, getObjectFallbackSrc } from './data/menuArtwork';
-import { RADIO_STATIONS } from './data/radio';
+import { RADIO_PUBLIC, RADIO_STATIONS } from './data/radio';
 import { resolveInitialHomeEntry } from './utils/homeEntryNavigation';
 import { HOME_MENU_PATH } from './utils/homeEntry';
 
@@ -63,15 +63,15 @@ const StartupFallback = () => (
             <p role="status">The 3D view couldn’t load. Your music is still here.</p>
             <nav aria-label="Static site navigation" style={{ display: 'flex', flexWrap: 'wrap', gap: 20, justifyContent: 'center', margin: '20px 0' }}>
                 <a href={ROUTES.MUSIC_OLD}>Music</a><a href={ROUTES.MIXES_OLD}>Mixes</a><a href={ROUTES.CODE_OLD}>Code</a>
-                <a href="#radio-fallback">Radio</a>
+                {RADIO_PUBLIC && <a href="#radio-fallback">Radio</a>}
             </nav>
-            <section id="radio-fallback" aria-label="Radio preview" style={{ margin: '24px auto', maxWidth: 500 }}>
+            {RADIO_PUBLIC && <section id="radio-fallback" aria-label="Radio preview" style={{ margin: '24px auto', maxWidth: 500 }}>
                 <h2>Radio — Coming soon</h2>
                 <p>Three eras. One frequency.</p>
                 <ul style={{ padding: 0, listStyle: 'none' }}>{RADIO_STATIONS.map(station => (
                     <li key={station.id} style={{ margin: '12px 0' }}><strong>{station.title}</strong> · {station.era}<br />{station.genres.join(' · ')}</li>
                 ))}</ul>
-            </section>
+            </section>}
             <a href={HOME_MENU_PATH} style={{ display: 'inline-block', padding: '12px 20px', border: '1px solid currentColor', borderRadius: 30 }}>Reload 3D menu</a>
         </div>
     </main>
@@ -253,7 +253,7 @@ function AppRoot() {
                 <Route path={ROUTES.NEWS} element={<NewsPage3D />} />
                 <Route path={ROUTES.MIXES} element={<MixesHubPage />} />
                 <Route path={ROUTES.CODE} element={<CodeHubPage />} />
-                <Route path={ROUTES.RADIO} element={<RadioHubPage />} />
+                <Route path={ROUTES.RADIO} element={RADIO_PUBLIC ? <RadioHubPage /> : <Navigate to={HOME_MENU_PATH} replace />} />
                 <Route path={ROUTES.LECTURE} element={<LecturePage3D />} />
                 <Route path={ROUTES.LECTURE_TEXT} element={<LectureTextPage3D />} />
                 <Route path={ROUTES.CV} element={<CVPage3D />} />

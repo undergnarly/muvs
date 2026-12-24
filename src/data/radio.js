@@ -1,4 +1,6 @@
 // Curated radio identities. Streams are deliberately unconfigured until launch.
+// One switch restores the public menu, direct links and search entries together.
+export const RADIO_PUBLIC = false;
 export const RADIO_MENU_CAPTION = 'Three eras. One frequency.<br />Coming soon.';
 
 const station = (value) => Object.freeze({

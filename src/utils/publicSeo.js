@@ -1,4 +1,5 @@
-import { RADIO_STATIONS } from '../data/radio.js';
+import { RADIO_PUBLIC, RADIO_STATIONS } from '../data/radio.js';
+export { RADIO_PUBLIC };
 import { localizedField, sectionLabel } from './siteLanguage.js';
 
 export const PUBLIC_ORIGIN = 'https://muvs.dev';
@@ -8,7 +9,7 @@ export const PRIVATE_ROBOTS = 'noindex, nofollow, noarchive';
 const DEFAULT_IMAGE = '/images/menu/music2.webp';
 const CORE_NAVIGATION = Object.freeze([
     { title: 'Home', url: '/' }, { title: 'Music', url: '/music' },
-    { title: 'Mixes', url: '/mixes' }, { title: 'Code', url: '/code' }, { title: 'About', url: '/about' },
+    { title: 'Code', url: '/code' }, { title: 'Mixes', url: '/mixes' }, { title: 'About', url: '/about' },
     { title: 'Radio', url: '/radio' },
 ]);
 const RESERVED = new Set(['music', 'mixes', 'code', 'about', 'radio', 'news', 'cv', 'lecture', 'lecture-text',
@@ -74,13 +75,14 @@ function entry(item, url, language) {
 
 const cleanImage = value => safePublicUrl(value) || absolute(DEFAULT_IMAGE);
 
-export function buildPublicSeo({ pathname = '/', search = '', data = {}, language = 'en' } = {}) {
+export function buildPublicSeo({ pathname = '/', search = '', data = {}, language = 'en', radioPublic = RADIO_PUBLIC } = {}) {
     data = object(data);
     const ru = language === 'ru';
     const settings = object(data.siteSettings);
     const brand = publicPlainText(settings.siteName, 64) || 'MUVS';
     const siteDescription = publicPlainText(ru ? settings.siteDescriptionRu : settings.siteDescription, 220) || (ru ? 'Музыка, миксы и код.' : 'Music, mixes and code.');
-    const navigation = CORE_NAVIGATION.map(item => ({ ...item, title: item.url === '/' && ru ? 'Главная' : sectionLabel(item.url.slice(1), item.title, language) }));
+    const navigation = CORE_NAVIGATION.filter(item => radioPublic || item.url !== '/radio')
+        .map(item => ({ ...item, title: item.url === '/' && ru ? 'Главная' : sectionLabel(item.url.slice(1), item.title, language) }));
     let path;
     try { path = decodeURIComponent(string(pathname).split(/[?#]/, 1)[0]); } catch { path = ''; }
     if (path.length > 1) path = path.replace(/\/+$/, '');
@@ -161,7 +163,7 @@ export function buildPublicSeo({ pathname = '/', search = '', data = {}, languag
             image: cleanImage(selected?.coverImage || selected?.thumbnail || (isCode ? '/images/menu/code2.webp' : '/images/menu/mixes-trans.webp')),
             description: (description || (ru ? `${heading} — ${brand}.` : `${heading} by ${brand}.`)).slice(0, 220), paragraphs: description ? [description] : [],
             items: selected ? [] : items.map(item => entry(item, `${path}?item=${encodeURIComponent(itemSlug(item))}`, language)) });
-    } else if (path === '/radio') {
+    } else if (radioPublic && path === '/radio') {
         const requested = new URLSearchParams(string(search)).get('item');
         const selected = requested ? RADIO_STATIONS.find(station => station.slug === normalizePublicSlug(requested)) : null;
         const heading = selected ? selected.title : sectionLabel('radio', 'Radio', language);
@@ -221,10 +223,10 @@ export function renderPublicRobots() {
     return `User-agent: *\nAllow: /\nSitemap: ${PUBLIC_ORIGIN}/sitemap.xml\n`;
 }
 
-export function renderPublicSitemap(data = {}) {
+export function renderPublicSitemap(data = {}, radioPublic = RADIO_PUBLIC) {
     data = object(data);
     const releases = releaseEntries(data);
-    const paths = ['/', '/mixes', '/code', '/about', '/radio', ...RADIO_STATIONS.map(station => `/radio?item=${station.slug}`),
+    const paths = ['/', '/code', '/mixes', '/about', ...(radioPublic ? ['/radio', ...RADIO_STATIONS.map(station => `/radio?item=${station.slug}`)] : []),
         ...(releases.length ? releases.map(item => `/${releaseSlug(item)}`) : ['/music'])];
     for (const key of ['mixes', 'projects']) for (const item of published(data, key)) {
         const slug = itemSlug(item);

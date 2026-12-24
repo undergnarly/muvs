@@ -139,7 +139,12 @@ test('release entry redirects only root documents with a temporary uncached same
     assert.equal(response.headers.get('cache-control'), 'no-store, max-age=0');
     const head = await h.get('/', { method: 'HEAD', redirect: 'manual' });
     assert.equal(head.status, 302); assert.equal(head.headers.get('location'), '/veiled'); assert.equal(await head.text(), '');
-    for (const uri of ['/?menu=1', '/?menu=1&utm_source=owner', '/veiled', '/radio', '/music', '/admin/settings', '/login', '/dubplates']) {
+    for (const uri of ['/radio', '/radio?item=y2k', '/RADIO/']) {
+        const paused = await h.get(uri, { redirect: 'manual' });
+        assert.equal(paused.status, 302);
+        assert.equal(paused.headers.get('location'), '/?menu=1');
+    }
+    for (const uri of ['/?menu=1', '/?menu=1&utm_source=owner', '/veiled', '/music', '/admin/settings', '/login', '/dubplates']) {
         const direct = await h.get(uri, { redirect: 'manual' });
         assert.equal(direct.status, 200, uri); assert.equal(direct.headers.get('location'), null, uri);
     }

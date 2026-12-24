@@ -55,6 +55,9 @@ function installPublicDocuments(app, { getPublicData, distDir, audioDir } = {}) 
                 return res.set('X-Robots-Tag', NOINDEX).type('text/html').send(html);
             }
             const helpers = await publicSeo;
+            if (!helpers.RADIO_PUBLIC && /^\/radio\/*$/i.test(original.pathname)) {
+                return res.redirect(302, '/?menu=1');
+            }
             if (original.pathname === '/robots.txt') return res.type('text/plain').send(helpers.renderPublicRobots());
             const data = await getPublicData();
             if (original.pathname === '/sitemap.xml') return res.type('application/xml').send(helpers.renderPublicSitemap(data));

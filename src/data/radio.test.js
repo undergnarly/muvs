@@ -44,7 +44,7 @@ test('canonical radio route and scene ownership are connected before the catch-a
     assert.match(constants, /RADIO: '\/radio'/);
     assert.match(app, /RadioHubPage.*from '\.\/components\/pages\/HomeNewPage'/);
     assert.match(app, /const scene3DPaths = \[[\s\S]*?ROUTES\.RADIO/);
-    const route = app.indexOf('<Route path={ROUTES.RADIO} element={<RadioHubPage />} />');
+    const route = app.indexOf('<Route path={ROUTES.RADIO} element={RADIO_PUBLIC ? <RadioHubPage /> : <Navigate to={HOME_MENU_PATH} replace />} />');
     assert.ok(route >= 0 && route < app.indexOf('<Route path="/:releaseSlug"'));
 });
 

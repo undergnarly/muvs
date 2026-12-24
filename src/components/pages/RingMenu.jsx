@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { Html, Text } from '@react-three/drei';
 import { ROUTES } from '../../utils/constants';
+import { RADIO_PUBLIC } from '../../data/radio';
 import { sanitizeCaptionHtml } from '../../utils/captionRichText';
 import { useProgressiveTexture } from '../../hooks/useProgressiveTexture';
 import { useObjectVideoTexture } from '../../hooks/useObjectVideoTexture';
@@ -32,7 +33,7 @@ export const HUB_ITEMS = [
     { key: 'about', label: 'ABOUT', route: ROUTES.ABOUT },
     { key: 'mixes', label: 'MIXES', route: ROUTES.MIXES },
     { key: 'code',  label: 'CODE',  route: ROUTES.CODE },
-];
+].filter(item => RADIO_PUBLIC || item.key !== 'radio');
 
 export const HUB_COUNT = HUB_ITEMS.length;
 export const HUB_SPACING = 14;
