@@ -1,5 +1,7 @@
 # State
 
+2026-12-25 · 12-24. Reproduced About's last line behind the contact pill with a 56px mobile browser bar. Reading canvas now uses the fixed controls' viewport instead of inheriting a taller 100vh shell. Verified ~39px final clearance at 400×742 and 320×568, resize, swipe in both directions, next arrow, single-page RU, production build and 20 camera checks.
+
 2026-12-25 · 12-14 (release link)–23. Music shortcut below the caption. Veiled now crosses terraces, villages and jungle; the two boat courses approach the same monument at different distances. Oud has a pre-drop sharpening exercise. The game shares album glass optics, inherits the running media element, and ends at the statue with swipeable rankings. Code uses projected ink gaps and Aurora's feathered listening/answer loop. Production build passed; 516 checks plus the opt-in native Chromium check passed. Tested mobile layouts, mock time handoff at 58.8s and mock scores, no real leaderboard writes. Existing HomeNewPage lint findings unchanged. Follow-ups before ads: remove the Test mix from discovery, add readable full case bodies and links to server documents, and measure the contact funnel.
 
 2026-12-25 · 12-14. /cv now serves the bilingual engineering CV, links to public projects and uses a dedicated print layout. Retains noindex. Production build passed. Node utils and data tests passed (425, one skipped). Verified RU and EN at desktop and phone widths.

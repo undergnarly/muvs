@@ -2,6 +2,8 @@
 
 ## Phase 12 — Public mobile showcase
 
+- [x] 12-24 · Keep the final About line clear of the fixed contact controls when mobile browser bars are open.
+
 - [x] 12-14–16 · Thumb-level release link, Veiled landscapes and river crossings.
 - [x] 12-17–19 · Sharpening QTE, error feedback, album glass and the four-board finale.
 - [x] 12-20–23 · Live audio handoff into Veiled, masked Aurora loop and perspective-aware Code labels.
