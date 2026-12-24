@@ -1,6 +1,6 @@
 # State
 
-2026-12-25 · 12-01–05. Mobile showcase: measured About/Code reading stops, Music → Code → Mixes → About → Radio, lighter first load, bilingual Code projects with screenshot galleries and Telegram drafts, and track-specific Veiled Game transitions. Build and 178 checks passed. Mobile UI tested with simulated transport events, not audio playback. After deployment apply the guarded portfolio edit once; further edits use the CMS. Source: muvs.
+2026-12-25 · 12-01–07. Measured About/Code reading stops, Music → Code → Mixes → About, lighter first load, bilingual Code projects with image previews and Telegram drafts, track-specific Veiled Game transitions. The backed-up portfolio edit was applied once; further edits use the CMS. Russian menu uses Fontfabric Bebas Neue Bold, text uses Manrope. Set RADIO_PUBLIC in src/data/radio.js to restore all stations. 207 checks passed. Mobile UI tested with simulated playback events, not audio playback. Source: muvs.
 
 2026-12-24 · 11-04–05. Studio supports optional word timings, a private alternate recording and local backing tracks. The production build, 45 tests and phone-width Chromium playback passed, including source changes, section repeat and a legacy take. Use explicit JSX imports to avoid case-insensitive module resolution collisions on Windows.
 
