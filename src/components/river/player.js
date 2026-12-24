@@ -1,4 +1,5 @@
 import { createFoley } from './foley';
+import { trackScene } from './scenes';
 
 // The opening document intentionally has no imports from the main website.
 // Start music within the gesture and prepare only the selected visual.
@@ -10,13 +11,10 @@ const covers=import.meta.glob('./covers/*.webp',{eager:true,query:'?url',import:
 const wide=matchMedia('(min-aspect-ratio: 1/1)');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const number=n=>String(n).padStart(2,'0');
-const names={
-    'veiled-shanti-roko':'koto', 'veiled-title-track':'grove',
-    'veiled-mantras':'duel', 'veiled-javanese-dub':'dub',
-};
 const shortcuts={shanti:'koto',veiled:'grove',oud:'duel',dub:'dub'};
-const kinds=Object.values(names);
-const query=new URLSearchParams(location.search).get('track')?.toLowerCase();
+const params=new URLSearchParams(location.search);
+const query=params.get('track')?.toLowerCase();
+if (params.get('from')==='release') stage.classList.add('from-release');
 let lang;
 try { lang=localStorage.getItem('muvs-language'); } catch { /* private browsing */ }
 const ru=lang?lang==='ru':navigator.language?.startsWith('ru');
@@ -34,7 +32,7 @@ if(import.meta.env.DEV && !tracks.length) {
     const data=await fetch('/api/data').then(r=>r.json());
     tracks=data.releases.find(r=>r.slug==='veiled')?.tracks??[];
 }
-tracks=tracks.map((track,i)=>({...track,kind:names[track.id]||kinds[i]}));
+tracks=tracks.map((track,i)=>({...track,kind:trackScene(track.id,i)}));
 let index=Math.max(0,tracks.findIndex(t=>t.kind===(shortcuts[query]||query)));
 let source=-1, revision=0, dispose, pending=false, buffering=false, failed='', slow;
 const foley=createFoley(audio);

@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { albumSession, claimAudioFocus, onAudioFocus } from '../../audio/albumSession';
 import { createAlbumTransport, getTrackUrl } from '../../audio/albumTransport';
 import AlbumPitchWave from './AlbumPitchWave';
+import { GameInvite } from './GameInvite';
 import { keyboardSeek } from '../../utils/playerSeek';
 import { AlbumGlassRefraction } from './AlbumGlassRefraction';
 import { useAlbumGlassRefraction } from './useAlbumGlassRefraction';
@@ -194,6 +195,8 @@ const AlbumPlayer = ({ releases = [], disabled = false }) => {
     return (
         <>
         <AlbumPitchWave url={url} playing={playing} readTime={transport.audioTime} />
+        <GameInvite release={release} tracks={tracks} index={index} ru={ru} pause={transport.pause}
+            active={playing && !drawer && scene?.release?.slug === 'veiled'} />
         <div ref={wrapRef}
             className={`ap-wrap${floating ? ' ap-wrap--floating' : ''}${mini ? ' ap-wrap--mini' : ''}`}
             style={albumGlassStyle} onKeyDown={(event) => {

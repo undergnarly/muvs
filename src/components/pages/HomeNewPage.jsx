@@ -66,7 +66,8 @@ const stripHtml = (html) =>
 
 const RELEASE_SPACING = 14;
 const ownsSceneGesture = event => !document.querySelector('.staggered-menu-panel[aria-hidden="false"]')
-    && !document.querySelector('.release-video-dialog[open], .project-dialog[open]')
+    && !document.querySelector('.release-video-dialog[open], .project-dialog[open], .game-dissolve')
+    && !event.target?.closest?.('.game-invite')
     && !event.target?.closest?.('.hn-player, .ap-wrap, input, textarea, select, [contenteditable], [role="slider"], .release-gallery-play');
 // Matches body font-family (Urbanist). Same family at multiple weights so
 // drei Text renders with the same look as DOM elements.

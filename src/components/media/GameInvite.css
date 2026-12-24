@@ -1,0 +1,55 @@
+@import '../river/paper.css';
+.game-invite {
+    position: fixed;
+    z-index: 6;
+    top: min(24dvh, calc(31dvh - 52px));
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    min-height: 44px;
+    padding: 0 16px;
+    border-radius: 50px;
+    color: #fff;
+    background: rgb(19 19 20 / 85%);
+    box-shadow: inset 0 0 0 1px #fff4, 0 4px 14px #0002;
+    font: 650 15px/1.1 Urbanist, sans-serif;
+    white-space: nowrap;
+    text-decoration: none;
+    touch-action: manipulation;
+}
+.game-invite svg { color: #d4ff00; }
+.game-invite span { font-size: 18px; }
+.game-invite:focus-visible { outline: 3px solid #d4ff00; outline-offset: 3px; }
+.game-invite:is(:hover, :active) { background: #121212; }
+.home-new-page:has(.staggered-menu-panel[aria-hidden="false"]) ~ .game-invite { display: none; }
+.game-dissolve {
+    position: fixed;
+    z-index: 10000;
+    inset: 0;
+    background: #fcf8f1;
+    isolation: isolate;
+    cursor: progress;
+    animation: enter-scene .48s cubic-bezier(.32,0,.35,1) both;
+}
+.game-dissolve img {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+@keyframes enter-scene { from { opacity: 0; transform: scale(1.04); } to { opacity: 1; transform: scale(1); } }
+@keyframes game-arrive { from { opacity: 0; transform: translate(-50%, 5px) scale(.96); } }
+@media (prefers-reduced-motion: no-preference) {
+    .game-invite { animation: game-arrive .36s .16s ease-out backwards; }
+}
+@media (max-height: 650px) {
+    .ap-pitch-wave:has(+ .game-invite) { top: 17dvh; height: 40px; }
+}
+@media (max-height: 490px) {
+    .game-invite { top: 10px; font-size: 13px; padding: 0 12px; gap: 5px; }
+}

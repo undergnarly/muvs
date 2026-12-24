@@ -1,3 +1,4 @@
+@import './paper.css';
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 :root {
     font: 500 15px/1.15 system-ui, sans-serif;
@@ -38,16 +39,8 @@ canvas:active { cursor: grabbing; }
    wash between the artwork and the controls in both rendering modes. */
 #cover, #scene { isolation: isolate; }
 #cover img, #scene canvas { z-index: -1; }
-#cover::before, #scene::before {
-    content: ''; position: absolute; inset: 0; pointer-events: none;
-    background:
-        url('./grain.svg') repeat,
-        linear-gradient(179deg,
-            rgb(0 0 0 / 64%), rgb(0 0 0 / 59%) 5%, rgb(0 0 0 / 47%) 10%,
-            rgb(0 0 0 / 33%) 15%, rgb(0 0 0 / 22%) 20%, rgb(0 0 0 / 17%) 25%,
-            rgb(0 0 0 / 14%) 30%, rgb(0 0 0 / 9%) 40%, rgb(0 0 0 / 6%) 50%,
-            rgb(0 0 0 / 5%) 70%, transparent 90%);
-}
+#stage.from-release { animation: none; }
+#stage.from-release :is(header, #player) { animation: appear .36s ease-out; }
 header {
     display: flex; justify-content: space-between; position: absolute;
     left: max(16px, env(safe-area-inset-left)); right: max(16px, env(safe-area-inset-right));
