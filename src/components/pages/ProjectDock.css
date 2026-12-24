@@ -18,17 +18,10 @@
     font-size: clamp(16px, 2.32vh, 21px);
     font-weight: 650;
     line-height: 1.4;
-    text-shadow: 0 1px 3px #000a, 0 2px 10px #0009;
+    text-shadow: 0 1px 2px #000a, 0 3px 6px #000b;
     text-wrap: pretty;
 }
 .project-summary .sr-only { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
-.project-summary::before {
-    content: "";
-    position: absolute;
-    inset: -28px -20%;
-    z-index: -1;
-    background: radial-gradient(ellipse, #10101094 0%, #10101075 36%, transparent 71%);
-}
 .project-dock {
     bottom: calc(6px + env(safe-area-inset-bottom));
     width: max-content;

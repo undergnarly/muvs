@@ -68,15 +68,14 @@ export function portfolioSettings(settings) {
     return { ...settings, codeNewConfig: { ...config, billboard: { ...config.billboard, titleY: 2.68, artistY: 2.52 } } };
 }
 
-if (typeof process !== 'undefined' && process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+export function editPortfolio(edit, snapshot) {
     const file = path.resolve(process.argv[2]);
     const before = fs.readFileSync(file);
     const db = JSON.parse(before);
-    db.projects = portfolioProjects(db.projects);
-    db.siteSettings = portfolioSettings(db.siteSettings);
+    edit(db);
     console.log('Portfolio:', db.projects.filter(p => p.active !== false).map(p => p.title));
     if (process.argv[3] === '--apply') {
-        const backup = path.join(path.dirname(file), 'backups', 'projects-before-20261225.json');
+        const backup = path.join(path.dirname(file), 'backups', snapshot);
         fs.writeFileSync(backup, before, { flag: 'wx', mode: 0o600 });
         const tmp = file + '.portfolio';
         fs.writeFileSync(tmp, JSON.stringify(db, null, 2), { flag: 'wx', mode: 0o600 });
@@ -84,4 +83,11 @@ if (typeof process !== 'undefined' && process.argv[1] && import.meta.url === pat
         fs.renameSync(tmp, file);
         console.log('CMS updated; backup saved.');
     }
+}
+
+if (typeof process !== 'undefined' && process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
+    editPortfolio(db => {
+        db.projects = portfolioProjects(db.projects);
+        db.siteSettings = portfolioSettings(db.siteSettings);
+    }, 'projects-before-20261225.json');
 }

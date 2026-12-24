@@ -250,7 +250,9 @@ body.home-new-active {
 .hn-latest {
     position: fixed;
     z-index: 6;
-    top: clamp(78px, 14.5dvh, 152px);
+    /* Midpoint between the bottom of the mark (~74px) and the scene
+       number (~23.5% of the viewport); the pill is centered on this line. */
+    top: clamp(92px, calc(37px + 11.75dvh), 184px);
     left: 50%;
     transform: translate(-50%, -50%);
     display: flex;
