@@ -535,6 +535,62 @@ test('The walk precedes the flood after the bureau. Both paths play Art, Tree an
   assert.deepEqual(listeningRoutes(slug, list.map(t => t.id === '07А' ? old : t)), []);
 });
 
+test('After the rehearsal, the old 07 link opens Art, then Tree and Columbus', async () => {
+  const { listeningRoutes, startAtScene, routeFor } = await import('../src/work/playlist.js');
+  for (const walk of ['04Б', '05']) {
+    const bureau = [walk,'06','07','08','09','10','10Б','11'];
+    const museum = ['Музей',...bureau.slice(1,7),'11М'];
+    const list = [...bureau,'Музей','11М','09Б','11Б'].map((id,i) => ({
+      id, series:id, title:id + ' · тест', duration:i + 1, manualOnly:i >= 8,
+    }));
+    const paths = listeningRoutes('ingredient-sound', list.slice().reverse());
+    assert.equal(paths.length, 2);
+    for (const p of paths) {
+      assert.deepEqual(p.order, p.id === 'bureau' ? bureau : museum);
+      assert.deepEqual(startAtScene(p, 'start'), {track:p.order[0], at:0});
+      assert.equal(p.arrival,'10Б');
+      assert.deepEqual(p.cues, ['09Б','11Б']);
+      assert.deepEqual(startAtScene(p,'07'), {track:'07', at:0});
+      assert.deepEqual(startAtScene(p,'09'), {track:'09', at:0});
+      assert.equal(startAtScene(p,'09Б'), null);
+      assert.equal(startAtScene(p,'11Б'), null);
+      for (let i = 0; i < p.tracks.length; i++) {
+        const q = routeFor(p.tracks,i);
+        assert.equal(q.next, i >= 7 ? -1 : i + 1);
+        assert.equal(q.manual, i >= 8);
+      }
+    }
+    assert.deepEqual(listeningRoutes('ingredient-sound',list.map(t => t.id === '09Б' ? {...t,manualOnly:false}:t)),[]);
+    assert.deepEqual(listeningRoutes('ingredient-sound',list.slice(1)),[]);
+  }
+});
+
+test('The merged train plays into the right ending and the door voice stays manual', async () => {
+  const { listeningRoutes, startAtScene, routeFor } = await import('../src/work/playlist.js');
+  const idList = ['05','06','07','08','09','10','11','Музей','11М','09Б','10Б','11Б'];
+  const list = idList.map((id, i) => ({
+    id, series: id, title: id + ' · тест', duration: i + 1, manualOnly: i >= 7,
+  }));
+  const paths = listeningRoutes('ingredient-sound', list);
+  assert.equal(paths.length, 2);
+  for (const p of paths) {
+    assert.equal(p.entranceCue, true);
+    assert.equal(p.arrival, null);
+    assert.deepEqual(p.cues, ['09Б','10Б','11Б']);
+    assert.deepEqual(p.order, p.id === 'bureau' ? idList.slice(0, 7)
+      : ['Музей','06','07','08','09','10','11М']);
+    assert.deepEqual(startAtScene(p, 'start'), { track: p.order[0], at: 0 });
+    assert.deepEqual(startAtScene(p, '07'), { track: '07', at: 0 });
+    assert.deepEqual(startAtScene(p, '10'), { track: '10', at: 0 });
+    assert.equal(startAtScene(p, '10Б'), null);
+    assert.equal(routeFor(p.tracks, 5).next, 6);
+    assert.equal(routeFor(p.tracks, 6).next, -1);
+    assert.equal(routeFor(p.tracks, 8).manual, true);
+    assert.equal(p.tracks[8].id, '10Б');
+    assert.equal(p.duration, p.id === 'bureau' ? 28 : 37);
+  }
+});
+
 test('A private edition changes the public description only with a complete, approved selection', () => {
   const { useEdition } = require('./work-feedback');
   const p = { slug: 'ingredient-sound', description: 'previous', previewDescription: 'split',

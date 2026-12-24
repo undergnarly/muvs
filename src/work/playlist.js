@@ -23,8 +23,6 @@ export function routeFor(tracks, index) {
   return { manual, first: Math.max(0, first), next, total, prior };
 }
 
-const cues = ['07Б', '09Б'];
-
 // Use only the labels already visible to each listener. Require the complete set
 // so that a custom playlist or changed manual cue can never silently start playing.
 export function listeningRoutes(slug, latest) {
@@ -32,22 +30,30 @@ export function listeningRoutes(slug, latest) {
   const byCode = new Map(latest.map((t) => [t.title?.split(' · ')[0], t]));
   // Only the bureau needs the walk to the workshop. The museum ends at the courtyard.
   const separateWalk = latest.length === 12;
-  const stops = separateWalk ? ['06', '07А', '05', '07', '08'] : ['05', '06', '07', '08'];
-  // The continuous review simulates the operator starting the arrival recording.
-  // A download of 08 must still end with the train journey.
-  if (latest.length >= 10) stops.push('08Б');
+  const renumbered = separateWalk && byCode.has('10Б');
+  const entranceCue = renumbered && !!byCode.get('10Б').manualOnly;
+  const cues = entranceCue ? ['09Б', '10Б', '11Б'] : renumbered ? ['09Б', '11Б'] : ['07Б', '09Б'];
+  const ending = renumbered ? '11' : '09';
+  const walk = renumbered && byCode.has('05') ? '05' : '04Б';
+  const stops = renumbered ? ['06', '07', '08', '09', '10'] :
+    separateWalk ? ['06', '07А', '05', '07', '08'] : ['05', '06', '07', '08'];
+  // In the continuous review the arrival plays straight after the train.
+  // They remain two files for the facilitator on the ground.
+  if (latest.length >= 10 && !entranceCue) stops.push(renumbered ? '10Б' : '08Б');
   const paths = [
-    { id: 'bureau', title: 'После бюро', order: separateWalk ? ['04Б', ...stops, '09'] : [...stops, '09'] },
-    { id: 'museum', title: 'Через музей', order: ['Музей', ...stops, '09М'] },
+    { id: 'bureau', title: 'После бюро', order: separateWalk ? [walk, ...stops, ending] : [...stops, ending] },
+    { id: 'museum', title: 'Через музей', order: ['Музей', ...stops, ending + 'М'] },
   ];
-  const all = [...paths[0].order, 'Музей', '09М', ...cues];
+  const all = [...paths[0].order, 'Музей', ending + 'М', ...cues];
   if (all.length !== latest.length || all.some((key) => !byCode.has(key) ||
     !!byCode.get(key).manualOnly !== !paths[0].order.includes(key))) return [];
   return paths.map(({ id, title, order }) => {
     const play = order.map((key) => ({ ...byCode.get(key), manualOnly: false }));
     const rest = [...cues, ...all.filter((key) => !order.includes(key) && !cues.includes(key))];
     return {
-      id, title, order,
+      id, title, order, cues, separateWalk,
+      entranceCue,
+      arrival: !entranceCue && latest.length >= 10 ? stops.at(-1) : null,
       query: id === 'museum' ? '?listen=1&route=museum' : '?listen=1',
       duration: play.reduce((sum, t) => sum + t.duration, 0),
       tracks: [...play, ...rest.map((key) => ({ ...byCode.get(key), manualOnly: true }))],
@@ -57,8 +63,8 @@ export function listeningRoutes(slug, latest) {
 
 // Deliberate deep links start on a scene, while the usual route keeps its own resume point.
 export function startAtScene(pass, from) {
-  if (!from || !pass.id || !pass.order?.includes('08Б')) return null;
-  if (from !== '07' && !pass.order.includes('07А')) return null;
+  if (!from || !pass.id || (!pass.arrival && !pass.entranceCue)) return null;
+  if (from !== '07' && !pass.separateWalk) return null;
   const i = from === 'start' ? 0 : pass.order.indexOf(from);
   if (i < 0) return null;
   const track = pass.tracks[i];

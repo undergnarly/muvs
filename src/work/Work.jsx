@@ -1352,6 +1352,7 @@ function Review({ p, receive, refresh, onError }) {
     [at, setAt] = useState(0),
     [rate, setRate] = useState(1),
     [stamp, setStamp] = useState(null),
+    [wholeTrack, setWholeTrack] = useState(false),
     [note, setNote] = useState(''),
     [name, setName] = useState(() => localRead('author')),
     [busy, pending] = useState(false),
@@ -1377,8 +1378,9 @@ function Review({ p, receive, refresh, onError }) {
   const continuous = series.filter(([t]) => !t.manualOnly);
   const hasCues = continuous.length < series.length;
   const routes = useMemo(() => listeningRoutes(slug, series.map(([t]) => t)), [series]);
-  const splitArrival = routes[0]?.order.includes('08Б');
-  const separateWalk = routes[0]?.order.includes('04Б');
+  const splitArrival = routes[0]?.arrival;
+  const separateWalk = routes[0]?.separateWalk;
+  const timeFeedback = p.slug === 'ingredient-sound' && !!p.reviewButtons;
   const canDownload = !admin && p.downloads && series.every(([t]) => t.format);
   const cloudPosition = admin && p.state?.['resume.' + active];
   const track = p.tracks.find((t) => t.id === active) || series[0]?.[0];
@@ -1420,13 +1422,14 @@ function Review({ p, receive, refresh, onError }) {
   };
   function select(id, position = 0, start = false) {
     if (track) {
-      memo.current[track.id] = { note, stamp };
+      memo.current[track.id] = { note, stamp, wholeTrack };
       const t = deck.current?.currentTime || 0;
       localWrite(slug + '.' + track.id, String(t));
     }
     const d = memo.current[id] || {};
     setNote(d.note || '');
     setStamp(d.stamp ?? null);
+    setWholeTrack(!!d.wholeTrack);
     requestId.current = null;
     tell('');
     problem('');
@@ -1512,9 +1515,18 @@ function Review({ p, receive, refresh, onError }) {
   }
   function capture() {
     stop();
+    setWholeTrack(false);
     setStamp(Number((deck.current?.currentTime || 0).toFixed(3)));
     tell('');
     field.current?.focus();
+  }
+  function markOnFocus() {
+    const el = deck.current;
+    if (!timeFeedback || !el || note || stamp !== null || wholeTrack) return;
+    if (el.getAttribute('src') !== mediaUrl || !(el.currentTime > 0) || el.ended) return;
+    stop();
+    setStamp(Number(Math.min(el.currentTime, duration).toFixed(3)));
+    tell('');
   }
   async function submit(approve = false) {
     if (busy) return;
@@ -1547,6 +1559,7 @@ function Review({ p, receive, refresh, onError }) {
       if (!approve) {
         setNote('');
         setStamp(null);
+        setWholeTrack(false);
       }
       tell(
         approve
@@ -1594,7 +1607,7 @@ function Review({ p, receive, refresh, onError }) {
                   {separateWalk
                     ? r.order.slice(0, -1).join(' → ') + ' → '
                     : <>{r.id === 'museum' ? 'Музей → ' : ''}05–08 → {splitArrival && '08Б → '}</>}
-                  {r.id === 'museum' ? '09М с письмом' : '09 без письма'}
+                  {r.order.at(-1)} {r.id === 'museum' ? 'с письмом' : 'без письма'}
                 </small>
               </div>
               <span className="wk-cta wk-button">
@@ -1603,7 +1616,7 @@ function Review({ p, receive, refresh, onError }) {
               </span>
             </a>
           ))}
-          {splitArrival ? (
+          {splitArrival || routes[0].entranceCue ? (
             <small>
               <a href={(admin ? href(slug) : '/work/' + slug) + '?listen=1&from=' + (separateWalk ? 'start' : '07')}>
                 {separateWalk ? 'С начала после бюро' : 'Слушать правки с 07'}
@@ -1611,8 +1624,11 @@ function Review({ p, receive, refresh, onError }) {
               {separateWalk && <> · <a href={(admin ? href(slug) : '/work/' + slug) + '?listen=1&route=museum&from=start'}>
                 С начала через музей
               </a></>}
-              <br />В плеере 08Б идёт сразу за 08. На прогулке включите её по прибытии.
-              {' '}07Б и 09Б включаются вручную.
+              <br />
+              {routes[0].entranceCue
+                ? 'Паровозик и анекдот идут одной записью. У двери ведущий включает 10Б «Заходим внутрь».'
+                : <>В плеере {splitArrival} идёт сразу за {routes[0].order.at(-3)}. На прогулке включите её по прибытии.</>}
+              {' '}Вручную включаются {routes[0].cues.join(', ')}.
             </small>
           ) : (
             <small>Метки можно ставить на ходу. 07Б и 09Б включаются только вручную.</small>
@@ -2057,8 +2073,13 @@ function Review({ p, receive, refresh, onError }) {
                   </button>
                 </div>
                 <p>
-                  Поставьте запись на нужный момент и нажмите «Отметить». Без отметки отзыв относится ко всей
-                  записи.
+                  {timeFeedback
+                    ? stamp !== null
+                      ? 'Время сохранено. Чтобы выбрать другой момент, нажмите «Отметить» на нужной секунде.'
+                      : wholeTrack || note
+                        ? 'Комментарий ко всей записи. Для точной привязки нажмите «Отметить».'
+                        : 'Нажмите на поле во время прослушивания. Запись остановится, а время добавится к комментарию.'
+                    : 'Поставьте запись на нужный момент и нажмите «Отметить». Без отметки отзыв относится ко всей записи.'}
                 </p>
                 {!admin && (
                   <input
@@ -2078,11 +2099,15 @@ function Review({ p, receive, refresh, onError }) {
                       {precise(stamp)}
                     </button>
                     <button
-                      className="wk-ghost wk-ic"
-                      aria-label="Убрать привязку"
-                      onClick={() => setStamp(null)}
+                      className={timeFeedback ? 'wk-ghost' : 'wk-ghost wk-ic'}
+                      aria-label={timeFeedback ? 'Ко всей записи' : 'Убрать привязку'}
+                      onClick={() => {
+                        setStamp(null);
+                        setWholeTrack(true);
+                      }}
                     >
                       <X />
+                      {timeFeedback && 'Ко всей записи'}
                     </button>
                   </div>
                 )}
@@ -2091,6 +2116,7 @@ function Review({ p, receive, refresh, onError }) {
                   rows={3}
                   maxLength={2400}
                   aria-label="Текст комментария"
+                  onFocus={markOnFocus}
                   placeholder={
                     admin && privateNote ? 'Личная заметка по монтажу' : 'Что стоит изменить в этой записи?'
                   }

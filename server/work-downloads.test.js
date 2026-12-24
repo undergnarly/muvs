@@ -148,7 +148,7 @@ test('The revised walk ZIP plays offline in either order, with only public files
   });
   const slug = 'ingredient-sound';
   const base = 'http://127.0.0.1:' + server.address().port + '/api/work/review/' + slug;
-  const codes = ['04Б','06','07А','05','07','08','08Б','09','Музей','09М','07Б','09Б'];
+  const codes = ['05','06','07','08','09','10','10Б','11','Музей','11М','09Б','11Б'];
   const tracks = codes.map((id, i) => {
     const file = (i + 1).toString(16).repeat(32);
     fs.writeFileSync(path.join(root, 'work/media', file), id);
@@ -167,12 +167,24 @@ test('The revised walk ZIP plays offline in either order, with only public files
   const files = new Map(await zip());
   assert.equal(files.size, 14);
   for (const [name, expected] of [
-    ['После бюро', codes.slice(0, 8)], ['Через музей', ['Музей', ...codes.slice(1, 7), '09М']],
+    ['После бюро', codes.slice(0, 8)], ['Через музей', ['Музей', ...codes.slice(1, 7), '11М']],
   ]) {
     const [format, ...list] = files.get(name + '.m3u8').trim().split('\r\n');
     assert.equal(format, '#EXTM3U');
     assert.deepEqual(list.map(f => files.get(f)), expected);
     assert.ok(list.every(f => !f.includes('/') && !f.includes('Архив')));
+  }
+  tracks.find(t => t.id === '10Б').manualOnly = true;
+  save();
+  const merged = new Map(await zip());
+  assert.equal(merged.size, 14);
+  for (const [file, expected] of [
+    ['После бюро', ['05','06','07','08','09','10','11']],
+    ['Через музей', ['Музей','06','07','08','09','10','11М']],
+  ]) {
+    const [head, ...audio] = merged.get(file + '.m3u8').trim().split('\r\n');
+    assert.equal(head, '#EXTM3U');
+    assert.deepEqual(audio.map(f => merged.get(f)), expected);
   }
   tracks[2].shared = false;
   save();
