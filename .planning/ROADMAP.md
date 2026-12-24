@@ -8,6 +8,7 @@
 - [x] 12-06–07 · Cyrillic font matching and reversible public Radio pause.
 - [x] 12-08–09 · Studio, AdsUp and Aurora gallery, mobile release pill, shared game pitch line.
 - [x] 12-10–12 · Track-locked speed, low gates, flying kicks, consistent silhouettes and foreground parallax.
+- [x] 12-13 · Preserve breathing room around square portfolio covers.
 
 ## Phase 11 — Private lyrics
 

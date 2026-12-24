@@ -1,5 +1,7 @@
 # State
 
+2026-12-25 · 12-13. Public portfolio update applied once with backup. Verified five published cases and touch controls on the deployed game using simulated time without writing leaderboard data. Limited square Code artwork height to clear both labels at 375×667; landscape previews retain their full width.
+
 2026-12-25 · 12-08–12. Featured Studio, AdsUp and Aurora before AI Agents and Websites. Portfolio change is guarded by a one-time CMS backup. The mobile release pill sits between header and scene number. All four games share the release pitch strip. Grove now reaches cruise at beat 128 independent of streaks; 16 slide gates and 10 two-beat kicks use the same chart as server validation. Local production build and 237 checks passed, with touch interactions tested at 390×780 on simulated transport (no audio playback). Source: muvs.
 
 2026-12-25 · 12-01–07. Measured About/Code reading stops, Music → Code → Mixes → About, lighter first load, bilingual Code projects with image previews and Telegram drafts, track-specific Veiled Game transitions. The backed-up portfolio edit was applied once; further edits use the CMS. Russian menu uses Fontfabric Bebas Neue Bold, text uses Manrope. Set RADIO_PUBLIC in src/data/radio.js to restore all stations. 207 checks passed. Mobile UI tested with simulated playback events, not audio playback. Source: muvs.
