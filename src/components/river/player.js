@@ -60,6 +60,7 @@ function select(i) {
     const {kind,title}=tracks[index];
     stage.dataset.kind=kind;
     get('title').textContent=title;
+    get('next').setAttribute('aria-label',labels.next);
     get('title').setAttribute('aria-label',title+' · '+labels.list);
     get('count').textContent=number(index+1)+' / '+number(tracks.length);
     cover.setAttribute('aria-label',labels.toggle+' · '+title);
@@ -81,13 +82,15 @@ function progress() {
 }
 
 function moduleFor(kind) {
+    if(kind==='finale')return import('./finale');
     if(kind==='duel')return import('./duel');
     if(kind==='grove')return import('./grove');
     return import('./voyage');
 }
 function enterVisual(lite=false) {
     const request=++revision;
-    const track=tracks[index];
+    const ending=stage.dataset.kind==='finale';
+    const track=ending?{kind:'finale'}:tracks[index];
     const last=dispose;
     dispose=undefined;
     const previous=screen.firstElementChild;
@@ -115,7 +118,7 @@ function enterVisual(lite=false) {
         const assets=await module.prepare(track.audioFile,track.kind);
         await delay;
         if(request!==revision)return;
-        const canvas=document.createElement('canvas');
+        const canvas=document.createElement(ending?'section':'canvas');
         canvas.tabIndex=0;
         canvas.setAttribute('aria-label',track.kind==='duel'
             ?say('Точи катану в бит, после дропа бей слева или справа','Tap to sharpen on beat, then fight left or right after the drop')
@@ -127,7 +130,7 @@ function enterVisual(lite=false) {
             enterVisual(true);
         },{once:true});
         screen.append(canvas);
-        dispose=assets.mount(canvas,{},transport,ru);
+        dispose=assets.mount(canvas,{},transport,ru,()=>choose(0));
         clearTimeout(slow);
         pending=false;
         updateNotice();
@@ -175,14 +178,32 @@ function choose(i) {
     failed='';
     buffering=false;
     source=index;
+    if(tracks[index].kind==='dub')get('next').setAttribute('aria-label',say('Финал и рейтинги','Finale and rankings'));
     audio.src=tracks[index].stream || tracks[index].audioFile;
     play();
     enterVisual();
 }
 function togglePlay(){
-    if(source===-1)choose(index);
+    if(stage.dataset.kind==='finale')choose(0);
+    else if(source===-1)choose(index);
     else if(audio.paused)play();
     else audio.pause();
+}
+function advance() {
+    if(source<0)return;
+    if(index!==tracks.length-1 || tracks[index].kind!=='dub'){
+        choose((index+1)%tracks.length);
+        return;
+    }
+    source=-1;
+    audio.pause();
+    foley.stop();
+    failed='';
+    buffering=false;
+    stage.dataset.kind='finale';
+    get('count').textContent=say('Финал','Finale');
+    document.title=say('Рекорды','Rankings')+' · Veiled · Muvs';
+    enterVisual();
 }
 function menuView(boards){
     get('choices').hidden=boards;
@@ -219,7 +240,7 @@ if(tracks.length) {
     cover.onclick=togglePlay;
     toggle.onclick=togglePlay;
     get('prev').onclick=()=>choose((index+tracks.length-1)%tracks.length);
-    get('next').onclick=()=>choose((index+1)%tracks.length);
+    get('next').onclick=()=>source<0?choose((index+1)%tracks.length):advance();
     get('title').onclick=get('list').onclick=openMenu;
     get('songs').textContent=labels.tracks;
     get('leaders').textContent=say('Рейтинги','Rankings');
@@ -231,12 +252,13 @@ if(tracks.length) {
         screen.firstElementChild?.focus({preventScroll:true});
     };
     menu.onclick=e=>{if(e.target===menu)menu.close();};
-    audio.onended=()=>choose((index+1)%tracks.length);
+    audio.onended=advance;
     audio.onplay=updatePlay;
     audio.onpause=()=>{buffering=false;updatePlay();updateNotice();};
     audio.onplaying=()=>{buffering=false;updatePlay();updateNotice();};
     audio.onwaiting=()=>{buffering=!audio.paused;updateNotice();};
     audio.onerror=()=>{
+        if(source<0)return;
         const track=tracks[index];
         if(track.stream && audio.getAttribute('src')===track.stream){
             audio.src=track.audioFile;

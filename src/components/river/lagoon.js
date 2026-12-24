@@ -1,5 +1,6 @@
 import { washModel } from './ink';
 import { bend, ease, random } from './current';
+import { approach } from './monument';
 
 // The falls stay on the far shore. Near palms pass the camera at their
 // actual depth and return to the far end only once fully out of sight.
@@ -29,9 +30,10 @@ export function lagoon(scene,u) {
         const a=u.aspect.value, lens=u.lens.value;
         const {x,y,z}=camera.position;
         const reach=141/lens;
-        const width=reach*Math.min(.99,.49+.31*a);
+        const near=1+.18*approach(s);
+        const width=near*reach*Math.min(.99,.49+.31*a);
         place(falls,x*.28-width*.006,-reach*.063,z-141,
-            width,reach*(.46+.045*Math.sin(s*.021)),stage.mist,.72,1);
+            width,reach*(.46*near+.006*Math.sin(s*.021)),stage.mist,.72,1);
 
         for(const bank of islands) {
             const at=bank.at+180*Math.ceil((s-30-bank.at)/180);

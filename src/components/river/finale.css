@@ -1,0 +1,29 @@
+.shrine { position:absolute; inset:0; outline:none; }
+.shrine canvas { pointer-events:none; }
+.shrine-end {
+    position:absolute; left:50%; transform:translateX(-50%); top:59%;
+    bottom:max(8px,env(safe-area-inset-bottom)); width:min(360px,92vw);
+    text-align:center; display:flex; flex-direction:column; align-items:stretch;
+    font-variant-numeric:tabular-nums;
+}
+.shrine-end[inert] { opacity:0; }
+.shrine-end > div { overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+.shrine-end > button {
+    margin:6px auto 0; border-radius:24px; color:ivory; background:#282326;
+    padding-inline:26px; font-size:14px; flex-shrink:0;
+}
+.shrine-end > button:hover { background:#a62e27; }
+.shrine-end .score-viewer { display:block; }
+.shrine-end .score-heading h2 { font-size:clamp(19px,3vh,26px); }
+.shrine-end .score-nav { margin:0 0 6px; position:sticky; top:0; background:#fcf8f1f5; }
+.shrine-end .oud-row { min-height:34px; max-height:42px; padding-block:4px; }
+.shrine-end .oud-row b { font-size:16px; }
+.shrine-end .no-scores { min-height:58px; }
+.shrine-end .gift-hint { padding-top:7px; margin:4px auto; }
+@media (orientation:landscape) and (min-aspect-ratio:1001/1000) {
+    .shrine-end { top:max(66px,16%); left:75%; width:min(360px,44vw); justify-content:center; }
+    .shrine-end > div { background:#fcf8f1d4; border-radius:18px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+    .shrine-end { transition:opacity .55s ease; }
+}

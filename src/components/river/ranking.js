@@ -178,7 +178,7 @@ function viewer(parent,tracks,index,ru,data,summary){
     prize(shell,data.gift,ru);
 }
 
-export async function showBoards(root,tracks,index,ru){
+export async function showBoards(root,tracks,index,ru,ending=false){
     const panel=document.createElement('div');
     root.replaceChildren(panel);
     panel.textContent=ru?'Загрузка…':'Loading…';
@@ -191,6 +191,7 @@ export async function showBoards(root,tracks,index,ru){
         if(!panel.isConnected)return;
         panel.replaceChildren();
         viewer(panel,tracks,index,ru,result);
+        if(ending)return;
         const edit=element(panel,'button','edit-profile',ru?'Изменить имя':'Edit name');
         const profile=nameForm(panel,ru,()=>{
             for(const name of panel.querySelectorAll('.oud-me .runner'))name.textContent=nickname||(ru?'Ты':'You');
@@ -208,6 +209,7 @@ export async function showBoards(root,tracks,index,ru){
         };
     }catch{
         panel.textContent=ru?'Рейтинг недоступен':'Ranking unavailable';
+        if(ending)element(panel,'button','edit-profile',ru?'Повторить':'Retry').onclick=()=>showBoards(root,tracks,index,ru,true);
     }
 }
 
@@ -313,7 +315,8 @@ export function ranking(canvas,game,ru,kind,tracks) {
             phase=next;
             if(phase!=='intro')input.blur();
             intro.hidden=phase!=='intro';
-            board.hidden=phase!=='results';
+            board.hidden=phase!=='results'||kind==='dub';
+            if(kind==='dub' && phase==='results')sync();
             high.hidden=!board.hidden;
             if(!board.hidden){
                 collection=undefined;

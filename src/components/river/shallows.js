@@ -7,7 +7,7 @@ import { clamp, dynamics, ease, helm, random, steer } from './current';
 import { profile } from './sound';
 import { skyWave } from './skyWave';
 import { pulse } from './pulse';
-import { monument } from './monument';
+import { monument, approach } from './monument';
 import { passages } from './passages';
 
 export async function prepare(url,kind) {
@@ -99,7 +99,8 @@ export async function prepare(url,kind) {
                 const size=h*height;
                 stamp(g,distant,w*x,h*.455-size*.5,size*figure.width/figure.height,size,alpha);
             }
-            stamp(g,tiles[jungle?0:1],w*(.52-.026*pan),h*.445,Math.max(w,.52*h),h*.345,.66*land);
+            const near=jungle?1+.18*approach(rhythm.game.distance):1;
+            stamp(g,tiles[jungle?0:1],w*(.52-.026*pan),h*.445,near*Math.max(w,.52*h),h*.345*near,.66*land);
             if(!jungle)stamp(g,tiles[0],w*(.31-.041*pan),h*.527,h*.23,h*.24,.88*land);
             for(let i=0;i<10;i++){
                 const side=i%2?-1:1, z=(i*.101+t*.032)%1;

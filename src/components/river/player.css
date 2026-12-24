@@ -72,6 +72,7 @@ header > * { pointer-events: auto; }
     max-width: calc(100% - 20px); min-height: 60px;
 }
 #player { color: #fff; }
+[data-kind="finale"] #player { display: none; }
 #player .ap-sheen { z-index: -2; }
 #player .ap {
     position: absolute; inset: 0; z-index: -1; pointer-events: none;

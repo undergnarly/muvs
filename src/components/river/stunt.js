@@ -52,7 +52,7 @@ export function stunt(g,cam,body,sheet,y,x=cam.anchor){
     const airborne=hit && !['run','strike','slide','rise'].includes(move)?load:0;
     const sink=Math.max(crouch,slide,trip*.64,attack*.24);
     const hip=76-59*sink-11*airborne;
-    const lean=slide*-1.30+trip*.65+attack*.45+crouch*.56+
+    const lean=slide*-1.30+trip*.65+attack*.45+crouch*.56+(body.bow||0)*.68+
         airborne*(move==='kick'?-.54:tuck?.47:.06);
     const shoulder=[-5*Math.cos(lean)+40*Math.sin(lean),-40*Math.cos(lean)-5*Math.sin(lean)];
     const unit=cam.size/154;
@@ -93,6 +93,10 @@ export function stunt(g,cam,body,sheet,y,x=cam.anchor){
     }
     elbow=at(elbow,[38,-32],attack);
     fist=at(fist,[67,-43],attack);
+    if(body.bow){
+        elbow=at(elbow,[31,8],body.bow);
+        fist=at(fist,[54,22],body.bow);
+    }
     limb(g,shoulder,elbow,14,10,fold);
     limb(g,elbow,fist,9,4,fold);
     if(attack)limb(g,fist,[107,-61+31*p],3,1,black);
