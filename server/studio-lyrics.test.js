@@ -37,7 +37,8 @@ test('Studio protects the whole lyrics section, including sidecars and media ran
   const {call} = await fixture(t);
   const item = {title:'Draft', text:'Test'};
   const id = randomUUID();
-  for (const [url,method] of [['','GET'],['','POST'],['/'+id,'PUT'],['/'+id+'/rehearsal','GET'],['/'+id+'/audio','GET'],['/'+id+'/audio','HEAD']]) {
+  for (const [url,method] of [['','GET'],['','POST'],['/'+id,'PUT'],['/'+id+'/rehearsal','GET'],
+    ['/'+id+'/audio','GET'],['/'+id+'/audio','HEAD'],['/'+id+'/audio/quiet','GET'],['/'+id+'/audio/quiet','HEAD']]) {
     const res = await call(url,method,['PUT','POST'].includes(method) ? item : undefined,{cookie:'',range:'bytes=1-4'});
     assert.equal(res.status,401);
     assert.match(res.headers.get('cache-control'),/private, no-store/);
@@ -109,6 +110,7 @@ test('rehearsal is an immutable snapshot, available only alongside its document 
   assert.equal(changed.rehearsal,true);
   assert.deepEqual((await (await call()).json()).items,[changed]);
   assert.deepEqual(await (await call(url+'/rehearsal')).json(),timing);
+  assert.equal((await call(url+'/audio/quiet')).status,404);
   const res = await call(url+'/audio','GET',undefined,{range:'bytes=0-3'});
   assert.equal(res.status,206);
   assert.equal(res.headers.get('content-type'),'audio/mpeg');
@@ -122,4 +124,50 @@ test('rehearsal is an immutable snapshot, available only alongside its document 
   fs.renameSync(base+'.json',base+'.json.hidden');
   assert.equal((await call(url+'/audio')).status,404);
   assert.equal((await call(url+'/rehearsal')).status,404);
+});
+
+test('word cues may coexist with untimed words and must match every whitespace token',async t=>{
+  const {call,data} = await fixture(t);
+  const {item} = await (await call('','POST',{title:'Timing',text:'Draft'})).json();
+  const base=path.join(data,item.id), url='/'+item.id+'/rehearsal';
+  const score = {
+    bpm:100,duration:9,parts:[{t:0,first:0,ru:'Часть',name:'Part'}],
+    lines:[{t:1,end:2,c:0,text:'Intro'}, {t:4,end:8,c:0,text:'  two-words,\t on\n  time! ',words:[4,4.125,7.999]}]
+  };
+  fs.writeFileSync(base+'.mp3','fixture-bytes');
+  fs.writeFileSync(base+'.rehearsal.json',JSON.stringify({...score,quiet:true}));
+  assert.deepEqual(await (await call(url)).json(),score);
+  for (const words of [null,{},'4 5 6',[],[4,5],[4,5,6,7],[4,'5',6],[4,null,7],
+    [0,1,2],[3.999,5,6],[4,5,8],[4,5,9],[4,4,6],[5,4,6]]) {
+    score.lines[1].words = words;
+    fs.writeFileSync(base+'.rehearsal.json',JSON.stringify(score));
+    assert.equal((await call(url)).status,500,JSON.stringify(words));
+  }
+});
+
+test('quiet take requires original pair, streams its own bytes and respects ranges and privacy',async t=>{
+  const {call,data} = await fixture(t);
+  const {item} = await (await call('','POST',{title:'Rehearse',text:'Text'})).json();
+  const base=path.join(data,item.id), url='/'+item.id;
+  const quiet=url+'/audio/quiet';
+  const score={bpm:90,duration:3,parts:[{t:0,first:0,ru:'Часть',name:'Part'}],lines:[{t:1,end:2,text:'Test',c:0,words:[1.1]}]};
+  fs.writeFileSync(base+'.quiet.mp3','soft-voice');
+  fs.writeFileSync(base+'.rehearsal.json',JSON.stringify(score));
+  assert.equal((await call(quiet)).status,404);
+  fs.writeFileSync(base+'.mp3','original-voice');
+  assert.deepEqual(await (await call(url+'/rehearsal')).json(),{...score,quiet:true});
+  assert.equal(await (await call(url+'/audio')).text(),'original-voice');
+  assert.equal((await call(quiet,'HEAD')).status,200);
+  assert.equal((await call(quiet,'GET',undefined,{'sec-fetch-site':'cross-site'})).status,403);
+  const range=await call(quiet,'GET',undefined,{range:'bytes=1-3'});
+  assert.equal(range.status,206);
+  assert.equal(range.headers.get('content-type'),'audio/mpeg');
+  assert.equal(range.headers.get('content-range'),'bytes 1-3/10');
+  assert.match(range.headers.get('cache-control'),/private, no-store/);
+  assert.equal(await range.text(),'oft');
+  const outside=await call(quiet,'GET',undefined,{range:'bytes=100-200'});
+  assert.equal(outside.status,416);
+  assert.equal(outside.headers.get('content-range'),'bytes */10');
+  fs.renameSync(base+'.json',base+'.json.hidden');
+  assert.equal((await call(quiet)).status,404);
 });

@@ -71,27 +71,38 @@ module.exports = function lyrics({root, check, atomic}) {
     const invalid = 'Неверная разметка';
     check(Number.isFinite(duration) && duration>0 && Number.isFinite(bpm) && bpm>0 &&
       Array.isArray(lines) && lines.length && Array.isArray(parts) && parts.length,invalid,500);
-    const cues = lines.map(({t,end,text,c},i)=>{
+    const cues = lines.map(({t,end,text,c,words},i)=>{
       check(Number.isFinite(t) && Number.isFinite(end) && t>=0 && end>t && end<=duration &&
         (!i || t>=lines[i-1].end) && validText(text) &&
         Number.isInteger(c) && c>=0 && c<parts.length && i>=parts[c].first && t>=parts[c].t,invalid,500);
-      return {t,end,text,c};
+      // Optional absolute starts let a phrase begin after a rest. Never infer or stretch them.
+      if (words !== undefined) {
+        check(Array.isArray(words) && words.length===text.trim().split(/\s+/).length &&
+          words.every((start,j)=>Number.isFinite(start) && start>=t && start<end &&
+            (j===0 || start>words[j-1])),invalid,500);
+      }
+      return {t,end,text,c,words};
     });
     const sections = parts.map(({t,name,ru,first},i)=>{
       check(Number.isFinite(t) && t>=0 && (!i || t>parts[i-1].t) && validTitle(name) && validTitle(ru) &&
         Number.isInteger(first) && lines[first]?.c===i && (i ? first>parts[i-1].first : first===0),invalid,500);
       return {t,name,ru,first};
     });
-    res.json({duration,bpm,lines:cues,parts:sections});
+    const quiet = regular(file(req.params.id,'.quiet.mp3'));
+    res.json({duration,bpm,lines:cues,parts:sections,...(quiet && {quiet:true})});
   });
-  router.get('/:id/audio',(req,res,next)=>{
+  const stream = ext => (req,res,next)=>{
     rehearsal(req.params.id);
+    const audio = file(req.params.id,ext);
+    check(regular(audio),'Запись недоступна',404);
     res.set({'Content-Type':'audio/mpeg','Content-Security-Policy':"default-src 'none'; sandbox"});
-    res.sendFile(file(req.params.id,'.mp3'),{cacheControl:false,lastModified:false,acceptRanges:true},err=>{
+    res.sendFile(audio,{cacheControl:false,lastModified:false,acceptRanges:true},err=>{
       if (!err || res.headersSent) return;
       if (err.status===416 && err.headers?.['Content-Range']) res.set('Content-Range',err.headers['Content-Range']);
       next(Object.assign(new Error('Запись недоступна'),{status:err.status || 500}));
     });
-  });
+  };
+  router.get('/:id/audio',stream('.mp3'));
+  router.get('/:id/audio/quiet',stream('.quiet.mp3'));
   return router;
 };
