@@ -72,7 +72,19 @@ function registerDownloads({ api, assets, review, good, limit }) {
     limit(req, 'zip', 12);
     const used = new Set();
     // Match the order and newest visible version of each row in the review player.
-    const files = latest(tracks).map((t) => file(t, used));
+    const recordings = latest(tracks);
+    const files = recordings.map((t) => file(t, used));
+    const playlists = [];
+    if (req.params.slug === 'ingredient-sound' && recordings.length === 12) {
+      // Alphabetical sorting no longer follows the walk. Reuse the listening order
+      // and reference only the exact sanitized names already present in this ZIP.
+      const { listeningRoutes } = await import('../src/work/playlist.js');
+      const names = new Map(recordings.map((t, i) => [t.id, files[i].name]));
+      for (const route of listeningRoutes(req.params.slug, recordings)) {
+        const order = route.tracks.filter(t => !t.manualOnly).map(t => names.get(t.id));
+        playlists.push({ name: route.title + '.m3u8', body: ['#EXTM3U', ...order, ''].join('\r\n') });
+      }
+    }
     res.attachment(stem(title) + '.zip').type('application/zip');
     if (req.method === 'HEAD') return res.end();
     const { ZipArchive } = await import('archiver');
@@ -83,6 +95,7 @@ function registerDownloads({ api, assets, review, good, limit }) {
     archive.on('warning', fail);
     archive.on('error', fail);
     archive.pipe(res);
+    for (const { name, body } of playlists) archive.append(Buffer.from(body, 'utf8'), { name });
     for (const { source, name } of files) archive.file(source, { name });
     void archive.finalize().catch(fail);
   });

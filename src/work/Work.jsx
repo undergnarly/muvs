@@ -1378,6 +1378,7 @@ function Review({ p, receive, refresh, onError }) {
   const hasCues = continuous.length < series.length;
   const routes = useMemo(() => listeningRoutes(slug, series.map(([t]) => t)), [series]);
   const splitArrival = routes[0]?.order.includes('08Б');
+  const separateWalk = routes[0]?.order.includes('04Б');
   const canDownload = !admin && p.downloads && series.every(([t]) => t.format);
   const cloudPosition = admin && p.state?.['resume.' + active];
   const track = p.tracks.find((t) => t.id === active) || series[0]?.[0];
@@ -1590,7 +1591,9 @@ function Review({ p, receive, refresh, onError }) {
               <div>
                 <strong>{r.title} · {clock(Math.round(r.duration))}</strong>
                 <small>
-                  {r.id === 'museum' ? 'Музей → ' : ''}05–08 → {splitArrival && '08Б → '}
+                  {separateWalk
+                    ? r.order.slice(0, -1).join(' → ') + ' → '
+                    : <>{r.id === 'museum' ? 'Музей → ' : ''}05–08 → {splitArrival && '08Б → '}</>}
                   {r.id === 'museum' ? '09М с письмом' : '09 без письма'}
                 </small>
               </div>
@@ -1602,11 +1605,14 @@ function Review({ p, receive, refresh, onError }) {
           ))}
           {splitArrival ? (
             <small>
-              <a href={(admin ? href(slug) : '/work/' + slug) + '?listen=1&from=07'}>
-                Слушать правки с 07
+              <a href={(admin ? href(slug) : '/work/' + slug) + '?listen=1&from=' + (separateWalk ? 'start' : '07')}>
+                {separateWalk ? 'С начала после бюро' : 'Слушать правки с 07'}
               </a>
-              {' · '}В плеере 08Б стартует сразу после 08. На прогулке включите её по прибытии.
-              {' '}07Б и 09Б идут отдельно.
+              {separateWalk && <> · <a href={(admin ? href(slug) : '/work/' + slug) + '?listen=1&route=museum&from=start'}>
+                С начала через музей
+              </a></>}
+              <br />В плеере 08Б идёт сразу за 08. На прогулке включите её по прибытии.
+              {' '}07Б и 09Б включаются вручную.
             </small>
           ) : (
             <small>Метки можно ставить на ходу. 07Б и 09Б включаются только вручную.</small>
@@ -1697,7 +1703,7 @@ function Review({ p, receive, refresh, onError }) {
                 <a className="wk-button wk-cta wk-save-all" href={api + '/downloads.zip'} download>
                   <Download aria-hidden="true" />
                   Скачать всё
-                  <span>ZIP · {recordings(series.length)}</span>
+                  <span>ZIP · {recordings(series.length)}{separateWalk && ' + 2 плейлиста'}</span>
                 </a>
               )}
               {series.length > 5 && (

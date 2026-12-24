@@ -503,6 +503,38 @@ test('The arrival file follows the train on each review path, with a direct star
     t.id === '08Б' ? { ...t, title: 'Новый трек' } : t)), []);
 });
 
+test('The walk precedes the flood after the bureau. Both paths play Art, Tree and Columbus in order.', async () => {
+  const { listeningRoutes, startAtScene, routeFor, currentVersions } = await import('../src/work/playlist.js');
+  const slug = 'ingredient-sound';
+  const bureau = ['04Б', '06', '07А', '05', '07', '08', '08Б', '09'];
+  const museum = ['Музей', '06', '07А', '05', '07', '08', '08Б', '09М'];
+  const list = [...bureau, 'Музей', '09М', '07Б', '09Б'].map((code, i) => ({
+    id: code, series: code, title: code + ' · запись', number: 3, duration: i + 1, manualOnly: i >= bureau.length,
+  })).reverse();
+  const old = { ...list.find(t => t.id === '07'), id: 'old07', number: 2, duration: 900 };
+  const paths = listeningRoutes(slug, currentVersions([old, ...list]));
+  assert.equal(paths.length, 2);
+  for (const path of paths) {
+    const expected = path.id === 'museum' ? museum : bureau;
+    assert.equal(new Set(path.tracks.map(t => t.id)).size, list.length);
+    assert.equal(path.duration, expected.reduce((n, k) => n + list.find(t => t.id === k).duration, 0));
+    const played = [];
+    for (let i = 0; i >= 0 && played.length < 12; i = routeFor(path.tracks, i).next)
+      played.push(path.tracks[i].id);
+    assert.deepEqual(played, expected);
+    assert.deepEqual(startAtScene(path, 'start'), { track: expected[0], at: 0 });
+    assert.deepEqual(startAtScene(path, '07А'), { track: '07А', at: 0 });
+    assert.equal(startAtScene(path, ''), null);
+    for (const t of path.tracks.slice(expected.length)) {
+      assert.equal(t.manualOnly, true);
+      assert.equal(startAtScene(path, t.id), null);
+    }
+  }
+  assert.deepEqual(listeningRoutes(slug, list.slice(1)), []);
+  assert.deepEqual(listeningRoutes(slug, list.map(t => t.id === '04Б' ? { ...t, manualOnly: true } : t)), []);
+  assert.deepEqual(listeningRoutes(slug, list.map(t => t.id === '07А' ? old : t)), []);
+});
+
 test('A private edition changes the public description only with a complete, approved selection', () => {
   const { useEdition } = require('./work-feedback');
   const p = { slug: 'ingredient-sound', description: 'previous', previewDescription: 'split',

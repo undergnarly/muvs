@@ -423,6 +423,14 @@
   line-height: 1.4;
   color: #c1c9bb;
 }
+.wk .lp-routes > small a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: var(--accent);
+}
 @media (max-width: 930px) {
   .wk .lp-routes {
     grid-template-columns: minmax(0, 1fr);

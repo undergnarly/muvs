@@ -28,18 +28,20 @@ const cues = ['07Б', '09Б'];
 // Use only the labels already visible to each listener. Require the complete set
 // so that a custom playlist or changed manual cue can never silently start playing.
 export function listeningRoutes(slug, latest) {
-  if (slug !== 'ingredient-sound' || ![9, 10].includes(latest.length)) return [];
+  if (slug !== 'ingredient-sound' || ![9, 10, 12].includes(latest.length)) return [];
   const byCode = new Map(latest.map((t) => [t.title?.split(' · ')[0], t]));
-  const stops = ['05', '06', '07', '08'];
+  // Only the bureau needs the walk to the workshop. The museum ends at the courtyard.
+  const separateWalk = latest.length === 12;
+  const stops = separateWalk ? ['06', '07А', '05', '07', '08'] : ['05', '06', '07', '08'];
   // The continuous review simulates the operator starting the arrival recording.
   // A download of 08 must still end with the train journey.
-  if (latest.length === 10) stops.push('08Б');
+  if (latest.length >= 10) stops.push('08Б');
   const paths = [
-    { id: 'bureau', title: 'После бюро', order: [...stops, '09'] },
+    { id: 'bureau', title: 'После бюро', order: separateWalk ? ['04Б', ...stops, '09'] : [...stops, '09'] },
     { id: 'museum', title: 'Через музей', order: ['Музей', ...stops, '09М'] },
   ];
   const all = [...paths[0].order, 'Музей', '09М', ...cues];
-  if (all.some((key) => !byCode.has(key) ||
+  if (all.length !== latest.length || all.some((key) => !byCode.has(key) ||
     !!byCode.get(key).manualOnly !== !paths[0].order.includes(key))) return [];
   return paths.map(({ id, title, order }) => {
     const play = order.map((key) => ({ ...byCode.get(key), manualOnly: false }));
@@ -55,8 +57,10 @@ export function listeningRoutes(slug, latest) {
 
 // Deliberate deep links start on a scene, while the usual route keeps its own resume point.
 export function startAtScene(pass, from) {
-  if (from !== '07' || !pass.id || !pass.order?.includes('08Б')) return null;
-  const i = pass.order.indexOf(from);
+  if (!from || !pass.id || !pass.order?.includes('08Б')) return null;
+  if (from !== '07' && !pass.order.includes('07А')) return null;
+  const i = from === 'start' ? 0 : pass.order.indexOf(from);
+  if (i < 0) return null;
   const track = pass.tracks[i];
   return track && !track.manualOnly ? { track: track.id, at: 0 } : null;
 }

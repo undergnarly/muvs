@@ -134,3 +134,49 @@ test('Review downloads only serve the shared player files and follow visibility 
   assert.equal((await get('/download/b2')).status, 403);
   assert.equal((await get(all)).status, 403);
 });
+
+test('The revised walk ZIP plays offline in either order, with only public files and no standby cues', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'muvs-walk-'));
+  const app = express();
+  app.use(express.json());
+  app.use('/api/work', work({ dataDir: root, requireAdmin: (_req, res) => res.sendStatus(401) }));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  t.after(() => {
+    server.close();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  const slug = 'ingredient-sound';
+  const base = 'http://127.0.0.1:' + server.address().port + '/api/work/review/' + slug;
+  const codes = ['04Б','06','07А','05','07','08','08Б','09','Музей','09М','07Б','09Б'];
+  const tracks = codes.map((id, i) => {
+    const file = (i + 1).toString(16).repeat(32);
+    fs.writeFileSync(path.join(root, 'work/media', file), id);
+    return { id, series: id, file, number: 1, title: id + ' · Тест / A', mime: 'audio/mpeg',
+      duration: 7, manualOnly: i >= 8, shared: true };
+  });
+  tracks.push({ ...tracks[0], id: 'old', shared: false, title: 'Архив', number: 2 });
+  const project = { slug, title: 'Прогон', share: 'test', tracks, downloads: true, comments: [] };
+  const save = () => fs.writeFileSync(path.join(root, 'work/projects', slug + '.json'), JSON.stringify(project));
+  save();
+  const open = await fetch(base + '/open', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: project.share }),
+  });
+  const headers = { cookie: open.headers.get('set-cookie').split(';')[0] };
+  const zip = async () => inspectZip(Buffer.from(await (await fetch(base + '/downloads.zip', { headers })).arrayBuffer()));
+  const files = new Map(await zip());
+  assert.equal(files.size, 14);
+  for (const [name, expected] of [
+    ['После бюро', codes.slice(0, 8)], ['Через музей', ['Музей', ...codes.slice(1, 7), '09М']],
+  ]) {
+    const [format, ...list] = files.get(name + '.m3u8').trim().split('\r\n');
+    assert.equal(format, '#EXTM3U');
+    assert.deepEqual(list.map(f => files.get(f)), expected);
+    assert.ok(list.every(f => !f.includes('/') && !f.includes('Архив')));
+  }
+  tracks[2].shared = false;
+  save();
+  const partial = await zip();
+  assert.equal(partial.length, 11);
+  assert.ok(partial.every(([f]) => f.endsWith('.mp3')));
+});
