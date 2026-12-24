@@ -205,6 +205,9 @@ app.use((req, res, next) => {
   next();
 });
 app.use("/api/oud", require("./oud")({ dataDir: DATA_DIR, getPublicData: () => publicData(getDb()) }));
+app.use("/api/audience", require("./audience").audienceRouter({
+  dataDir: DATA_DIR, requireAdmin, hasAdminSession, getPublicData: () => publicData(getDb()),
+}));
 app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ limit: "2mb", extended: true }));
 app.use("/api/sampleflow", createSampleflowMediaRouter({ dataDir: DATA_DIR }));
