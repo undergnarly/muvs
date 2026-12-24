@@ -1,0 +1,32 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const express = require('express');
+const { inboxRouter } = require('./enquiries');
+
+test('guest writes only, origin, validation, public retries and private inbox', async t => {
+  const app = express();
+  app.use('/api/enquiries',inboxRouter({requireAdmin:(req,res,next)=>req.get('cookie')==='admin=true'?next():res.sendStatus(401)}));
+  const server = app.listen(0,'127.0.0.1');
+  await require('node:events').once(server,'listening');
+  t.after(()=>server.close());
+  const origin='http://127.0.0.1:'+server.address().port;
+  const url=origin+'/api/enquiries';
+  const item={ id:crypto.randomUUID(),project:'Websites',email:'test@example.org',message:'Hello' };
+  const admin={'content-type':'application/json',cookie:'admin=true',origin};
+  const post=(data=item,from=origin)=>fetch(url,{method:'POST',headers:{origin:from,'content-type':'application/json'},body:JSON.stringify(data)});
+  assert.equal((await post(item,'https://not.invalid')).status,403);
+  assert.equal((await post({...item,email:'oops'})).status,400);
+  assert.equal((await post({...item,company:'bot'})).status,400);
+  assert.equal((await post()).status,201);
+  assert.equal((await post()).status,201);
+  assert.equal((await fetch(url)).status,401);
+  const inbox=async()=> (await fetch(url,{headers:admin})).json();
+  assert.equal((await inbox()).total,1);
+  assert.equal((await inbox()).rows[0].message,'Hello');
+  const entry=url+'/'+item.id;
+  assert.equal((await fetch(entry,{method:'DELETE'})).status,401);
+  assert.equal((await fetch(entry,{method:'PATCH',headers:admin,body:'{"handled":true}'})).status,204);
+  assert.equal((await inbox()).unread,0);
+  assert.equal((await fetch(entry,{method:'DELETE',headers:admin})).status,204);
+  assert.equal((await inbox()).total,0);
+});

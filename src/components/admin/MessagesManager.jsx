@@ -4,6 +4,7 @@ import Button from '../ui/Button';
 import { FaTrash, FaEnvelope } from 'react-icons/fa';
 import useAdminSave from '../../hooks/useAdminSave';
 import AdminSaveFeedback from './AdminSaveFeedback';
+import Enquiries from './Enquiries';
 
 const MessagesManager = () => {
     const { messages, deleteMessage } = useData();
@@ -19,6 +20,8 @@ const MessagesManager = () => {
 
     return (
         <div aria-busy={saving}>
+            <Enquiries />
+            <details><summary>Архив сообщений ({messages.length})</summary>
             <AdminSaveFeedback {...persistence} />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '32px' }}>
                 <h1 style={{ fontSize: '32px', color: 'var(--color-text-light)' }}>Messages ({messages.length})</h1>
@@ -76,6 +79,7 @@ const MessagesManager = () => {
                     ))}
                 </div>
             )}
+            </details>
         </div>
     );
 };

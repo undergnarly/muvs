@@ -205,6 +205,7 @@ app.use((req, res, next) => {
   next();
 });
 app.use("/api/oud", require("./oud")({ dataDir: DATA_DIR, getPublicData: () => publicData(getDb()) }));
+app.use("/api/enquiries", require("./enquiries").inboxRouter({dataDir: DATA_DIR, requireAdmin}));
 app.use("/api/audience", require("./audience").audienceRouter({
   dataDir: DATA_DIR, requireAdmin, hasAdminSession, getPublicData: () => publicData(getDb()),
 }));

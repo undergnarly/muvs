@@ -6,7 +6,7 @@ const DAY = 86400000;
 const dayKey = time => new Date(time + 8 * 3600000).toISOString().slice(0, 10); // Bali
 const fields = new Set(['arrival','visit','view','detail','screen','external','brief','telegram','social',
   'start','listen10','listen30','listen60','seconds','complete','skip','skip10','skip30','skipTime',
-  'gameOpen','gameReady','gamePlay','gameFinal','mixVideo']);
+  'gameOpen','gameReady','gamePlay','gameFinal','mixVideo','submitted']);
 const sources = new Set(['direct','instagram','facebook','telegram','google','youtube','soundcloud','bandcamp','referral','other']);
 const validId = /^[a-z0-9_-]{1,80}$/i;
 const digest = id => createHash('sha256').update(id).digest('hex').slice(0, 32);

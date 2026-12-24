@@ -50,6 +50,8 @@ import {
     hubMod, hubDisplayIndex, hubSmoothstep, hubMenuPose, hubCameraDistance, lerpPose,
 } from './RingMenu';
 import { ProjectDock } from './ProjectDock';
+import { Enquiry } from './Enquiry';
+import { measure } from '../../utils/audience';
 import { visibleMix, visibleProject } from '../../utils/portfolio';
 import './HomeNewPage.css';
 
@@ -2018,14 +2020,30 @@ const MixSwitcher = ({ mixes, currentIndex, onIndex, playing, onTogglePlay }) =>
 
 // ================ bottom action ================
 
-const BottomAction = ({ label, href, onPrev, onNext, canPrev, canNext, single = false, light = false, disabled = false, status = null }) => {
+const BottomAction = ({ label, href, contact, onPrev, onNext, canPrev, canNext, single = false, light = false, disabled = false, status = null }) => {
     const ru = useSiteLanguage() === 'ru';
+    const dialog = useRef(null);
+    const [brief,setBrief] = useState('');
     const onClick = () => {
+        if (contact) {
+            measure('brief','about');
+            dialog.current.showModal();
+            return;
+        }
         if (href) window.open(href, '_blank', 'noopener,noreferrer');
     };
     return (
         <div className={`hn-player${light ? ' hn-player-light' : ''}`}>
             {status && <span className="hn-a11y-status" role="status">{status}</span>}
+            {contact && <dialog className="project-dialog" aria-label={label} ref={dialog}>
+                <div className="project-sheet">
+                    <div className="project-head"><strong>MUVS</strong>
+                        <button aria-label={ru ? 'Закрыть' : 'Close'} onClick={()=>dialog.current.close()}>×</button>
+                    </div>
+                    <Enquiry ru={ru} subject="about" context="MUVS" chat={/^https:\/\/t\.me\//.test(href) ? href : null}
+                        brief={brief} setBrief={setBrief} />
+                </div>
+            </dialog>}
             <div className="hn-player-bar-row">
                 {!single && <button className="hn-player-nav" onClick={onPrev} disabled={!canPrev} aria-label={ru ? 'Назад' : 'Previous'}>
                     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
@@ -2679,6 +2697,7 @@ export const Scene3DShell = ({
         setGalleryVideo(clip);
     }, []);
     const toggleMixPlayback = () => {
+        if (!mixPlaying) measure('mixVideo', 'mixes');
         if (!mixPlaying) claimAudioFocus('mix');
         setMixPlaying(!mixPlaying);
     };
@@ -3241,6 +3260,7 @@ export const Scene3DShell = ({
                     single={activeKey === 'about' && activeStopCount === sectionEntryStop + 1}
                     label={activeKey === 'about' ? (ru ? 'Написать мне' : 'Get in touch') : activeSection.bottomAction.label}
                     href={activeSection.bottomAction.href}
+                    contact={activeKey === 'about'}
                     disabled={activeSection.bottomAction.disabled}
                     status={activeKey === 'radio' ? `${currentRelease?.title}. ${localizedField(currentRelease, 'era', language)}. ${releaseSwitcher.current + 1} ${ru ? 'из' : 'of'} ${effectiveItems.length}. ${ru ? 'Скоро.' : 'Coming soon.'}` : null}
                     onPrev={activeKey === 'about' ? () => selectStop(currentIndex - 1) : releaseSwitcher.prev}
