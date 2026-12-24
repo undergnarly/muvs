@@ -40,7 +40,12 @@
 .engcv h2 { font-size: clamp(38px, 4.5vw, 64px); margin-bottom: .55em; }
 .engcv h3 { font: 700 1.34em/1.14 Urbanist, system-ui, sans-serif; letter-spacing: -.02em; }
 .engcv .engcv-tech { margin: .45em 0 .85em; color: var(--rust); font-weight: 700; font-size: .86em; }
-.engcv-cases > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3.6%; }
+.engcv-cases > div { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); column-gap: 3.5%; row-gap: 1.6em; }
+.engcv-cases article { grid-column: span 2; }
+.engcv-cases article:nth-child(-n+2) { grid-column: span 3; }
+.engcv-cases article:nth-child(n+3) { border-top: 1px solid var(--rule); padding-top: 1.2em; }
+.engcv-cases h3 a { text-decoration: underline; text-decoration-color: var(--rust); text-underline-offset: .17em; }
+.engcv-cases h3 a:hover { text-decoration-thickness: 2px; }
 .engcv-jobs article, .engcv-details dl > div { display: grid; grid-template-columns: 32% 1fr; gap: 4%; border-top: 1px solid var(--rule); padding-block: 1.12em; }
 .engcv-jobs article:last-child, .engcv-details dl > div:last-child { padding-bottom: 0; }
 .engcv-jobs strong { display: block; margin-bottom: .28em; }
@@ -86,6 +91,7 @@
     .engcv h2 { font-size: 20pt; }
     .engcv h3 { font-size: 12pt; }
     .engcv :is(article, dl > div, footer) { break-inside: avoid; padding: 4pt 0; }
+    .engcv-cases article:nth-child(n+3) { padding: 4pt 0; border: 0; }
     .engcv .engcv-tech { margin: .2em 0 .35em; }
     .engcv footer { font-size: 9pt; gap: 4pt; }
 }

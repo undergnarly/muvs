@@ -188,7 +188,7 @@ export function buildPublicSeo({ pathname = '/', search = '', data = {}, languag
         Object.assign(result, { kind: 'auxiliary', heading: cv.name, title: cv.name + ' — ' + cv.role + ' | ' + brand,
             canonical: absolute(path), description: cv.intro, paragraphs: [cv.role, cv.location, cv.intro],
             image: cleanImage('/images/menu/about-portrait-v1.webp'), indexable: false, robots: PRIVATE_ROBOTS,
-            items: cv.projects.map(([title, , description]) => ({ title, description })) });
+            items: cv.projects.map(([title, , description, url]) => ({ title, description, url })) });
     } else if (['/news', '/lecture', '/lecture-text'].includes(path)) {
         const heading = { '/news': 'News', '/lecture': 'Lecture', '/lecture-text': 'Lecture notes' }[path];
         Object.assign(result, { kind: 'auxiliary', heading, title: `${heading} — ${brand}`, canonical: absolute(path),

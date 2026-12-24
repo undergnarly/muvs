@@ -184,7 +184,8 @@ test('CV has localized content and a stable share link without indexing personal
         assert.equal(page.indexable, false);
         assert.ok(page.title.includes(name));
         const fallback = renderPublicFallback(page);
-        for (const label of ['Aurora AI', 'AI CEO', 'Stemflow']) assert.ok(fallback.includes(label));
-        assert.doesNotMatch(fallback, /Placeholder|mailto:|@gmail|localhost/);
+        for (const label of ['Aurora AI', 'Corpus', 'Fleetgram', 'AdsUp.pro', 'Stemflow']) assert.ok(fallback.includes(label));
+        assert.match(fallback, /href="https:\/\/github\.com\/nuanu-ai\/Corpus"/);
+        assert.doesNotMatch(fallback, /Placeholder|mailto:|@gmail|localhost|AI CEO|github\.com\/[^/]+\/(fleetgram|add\.agent)/i);
     }
 });
