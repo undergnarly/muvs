@@ -211,7 +211,6 @@ module.exports = function work({ dataDir, requireAdmin }) {
     res.json(publicView(save(p), deviceFor(req, res, p)));
   });
   registerFeedback({ api, review, good, str, time, limit, save });
-  require('./work-install')({ api, assets, root, save, fileFor, good });
   api.use('/admin', requireAdmin);
   require('./work-pass').register({ api, assets, get, edit, good, time, str });
   require('./work-aligned').register({ api, assets, good, edit, str, adminView, validatePeaks });
