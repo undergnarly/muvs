@@ -1,3 +1,4 @@
+import { engineeringCv } from '../data/engineeringCv.js';
 import { RADIO_PUBLIC, RADIO_STATIONS } from '../data/radio.js';
 export { RADIO_PUBLIC };
 import { localizedField, sectionLabel } from './siteLanguage.js';
@@ -182,8 +183,14 @@ export function buildPublicSeo({ pathname = '/', search = '', data = {}, languag
         const description = publicPlainText(localizedField(about, 'content', language), 2000);
         Object.assign(result, { heading, title: `${label} — ${brand}`, canonical: absolute('/about'), image: cleanImage(about.backgroundImage),
             description: (description || `${label} — ${brand}.`).slice(0, 220), paragraphs: description ? [description] : [] });
-    } else if (['/news', '/cv', '/lecture', '/lecture-text'].includes(path)) {
-        const heading = { '/news': 'News', '/cv': 'CV', '/lecture': 'Lecture', '/lecture-text': 'Lecture notes' }[path];
+    } else if (path === '/cv') {
+        const cv = engineeringCv(language);
+        Object.assign(result, { kind: 'auxiliary', heading: cv.name, title: cv.name + ' — ' + cv.role + ' | ' + brand,
+            canonical: absolute(path), description: cv.intro, paragraphs: [cv.role, cv.location, cv.intro],
+            image: cleanImage('/images/menu/about-portrait-v1.webp'), indexable: false, robots: PRIVATE_ROBOTS,
+            items: cv.projects.map(([title, , description]) => ({ title, description })) });
+    } else if (['/news', '/lecture', '/lecture-text'].includes(path)) {
+        const heading = { '/news': 'News', '/lecture': 'Lecture', '/lecture-text': 'Lecture notes' }[path];
         Object.assign(result, { kind: 'auxiliary', heading, title: `${heading} — ${brand}`, canonical: absolute(path),
             description: `${heading} — ${brand}.`, paragraphs: [], indexable: false, robots: PRIVATE_ROBOTS });
         if (path === '/news') result.items = published(data, 'news').map(item => entry(item, null));

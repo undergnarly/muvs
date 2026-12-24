@@ -7,7 +7,7 @@ import MixesPage from './components/pages/MixesPage';
 import CodePage from './components/pages/CodePage';
 import HomeNewPage, { MusicNewPage, MixesHubPage, CodeHubPage, AboutHubPage, RadioHubPage } from './components/pages/HomeNewPage';
 import NewsPage3D from './components/pages/NewsPage3D';
-import CVPage3D from './components/pages/CVPage3D';
+const CVPage3D = React.lazy(() => import('./components/pages/CVPage3D'));
 import LecturePage3D from './components/pages/LecturePage3D';
 import LectureTextPage3D from './components/pages/LectureTextPage3D';
 
@@ -172,7 +172,7 @@ function AppRoot() {
         };
         const path = location.pathname;
         const sceneRoute = isSceneFilmRoute(path, releases || [])
-            || /^\/(?:news|cv|lecture|lecture-text)\/?$/i.test(path);
+            || /^\/(?:news|lecture|lecture-text)\/?$/i.test(path);
         if (sceneRoute) {
             // Reveal a drawn poster immediately; full video buffers warm behind it.
             // The deadline handles an actual scene/renderer failure only.
@@ -240,7 +240,7 @@ function AppRoot() {
     return (
         <>
             <PublicSeo data={{ releases, mixes, projects, news, about, siteSettings }} ready={siteSettingsReady} />
-            {!filmInScene && !filmPrivate && !reelsTool && !filmPath.startsWith('/dubplates') && <FilmLeakOverlay routeKey={filmPath} settings={siteSettings?.visualEffects} />}
+            {!filmInScene && filmPath !== ROUTES.CV && !filmPrivate && !reelsTool && !filmPath.startsWith('/dubplates') && <FilmLeakOverlay routeKey={filmPath} settings={siteSettings?.visualEffects} />}
             {!hideTopBlur && <TopBlur />}
             {!hideOverlays && <PageGradient />}
             <MenuSceneBoundary onFailure={() => setStartupFailed(true)}><Routes>
@@ -256,7 +256,7 @@ function AppRoot() {
                 <Route path={ROUTES.RADIO} element={RADIO_PUBLIC ? <RadioHubPage /> : <Navigate to={HOME_MENU_PATH} replace />} />
                 <Route path={ROUTES.LECTURE} element={<LecturePage3D />} />
                 <Route path={ROUTES.LECTURE_TEXT} element={<LectureTextPage3D />} />
-                <Route path={ROUTES.CV} element={<CVPage3D />} />
+                <Route path={ROUTES.CV} element={<Suspense fallback={<LoadingFallback />}><CVPage3D /></Suspense>} />
                 <Route path={ROUTES.HOME_OLD} element={<MusicPage />} />
                 <Route path={ROUTES.MUSIC_OLD} element={<MusicPage />} />
                 <Route path={ROUTES.ABOUT_OLD} element={<Suspense fallback={<LoadingFallback />}><AboutPage /></Suspense>} />

@@ -176,3 +176,15 @@ test('Veiled journey uses the published EP but remains outside the sitemap', () 
     data.releases[0].active = false;
     assert.equal(buildPublicSeo({ pathname: '/veiled-game', data }).status, 404);
 });
+
+test('CV has localized content and a stable share link without indexing personal details', () => {
+    for (const [language, name] of [['en', 'Nikita Antimonov'], ['ru', 'Никита Антимонов']]) {
+        const page = buildPublicSeo({ pathname: '/cv/', language });
+        assert.equal(page.canonical, 'https://muvs.dev/cv');
+        assert.equal(page.indexable, false);
+        assert.ok(page.title.includes(name));
+        const fallback = renderPublicFallback(page);
+        for (const label of ['Aurora AI', 'AI CEO', 'Stemflow']) assert.ok(fallback.includes(label));
+        assert.doesNotMatch(fallback, /Placeholder|mailto:|@gmail|localhost/);
+    }
+});
