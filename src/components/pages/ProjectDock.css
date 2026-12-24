@@ -114,7 +114,12 @@
 .is-gallery .project-sheet button, .is-gallery .project-sheet a { color: #151515; }
 .is-gallery .project-sheet img { width: 100%; max-height: calc(90dvh - 128px); object-fit: contain; }
 @media (max-height: 630px) {
-    .project-summary { top: calc(100% - 160px - env(safe-area-inset-bottom)); font-size: 15px; }
+    .project-summary { top: auto; bottom: calc(108px + env(safe-area-inset-bottom)); font-size: 15px; }
+}
+@media (max-aspect-ratio: 10/19) {
+    /* The cover reaches the edge on tall phones. View project already
+       provides the same action; keep the reading stops on the next view. */
+    .home-new-page:has(.project-summary) .hn-dots { display: none; }
 }
 @media (max-height: 490px) and (orientation: landscape) {
     .project-summary { top: auto; bottom: 70px; }

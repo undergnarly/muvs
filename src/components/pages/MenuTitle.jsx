@@ -14,7 +14,9 @@ export default function MenuTitle({ label, logicalIndex, timeline, hub, onAfterR
     const applied = useRef(0);
     const width = useThree((state) => state.size.width);
     const height = useThree((state) => state.size.height);
-    const targetWidth = useMemo(() => menuTitleTargetWidth(hub, width / Math.max(1, height)), [hub, width, height]);
+    // Three glyphs leave only two to absorb the nonlinear edge expansion.
+    const targetWidth = useMemo(() => menuTitleTargetWidth(hub, width / Math.max(1, height))
+        * (label.length <= 3 ? .76 : 1), [hub, width, height, label]);
     const onSync = useCallback((mesh) => {
         const attribute = mesh.geometry.getAttribute('aTroikaGlyphBounds');
         const metrics = measureTitleGlyphs(mesh.textRenderInfo?.glyphBounds, mesh.textRenderInfo?.visibleBounds);
@@ -60,7 +62,7 @@ export default function MenuTitle({ label, logicalIndex, timeline, hub, onAfterR
             font={font}
             material-side={THREE.FrontSide}
         >
-            {label}
+            {label.replace(/ /g, '  ')}
         </Text>
     );
 }
