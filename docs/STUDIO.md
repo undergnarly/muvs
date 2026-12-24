@@ -17,6 +17,10 @@ Open [Тексты](/admin/studio/lyrics) from Studio. This collection is indepe
 
 Back up `DATA_DIR/studio/lyrics/data` with the other private Studio data. Keep it outside static hosting. A document is a UUID-named JSON file with a previous snapshot on update. For a prepared take, the same ID pairs an MP3 with a rehearsal JSON snapshot containing duration, tempo, sections and phrase timings. Draft edits leave the timed performance intact. Media, documents and rehearsal data use the same admin session. Do not commit any of these files.
 
+For word highlighting, add an optional `words` array to a rehearsal line. Use one absolute start time in seconds per whitespace-separated word. Times must increase and stay in the interval from `t` up to but excluding `end`. The player keeps phrase highlighting on lines without word cues. Validate the take and the text together before installing the document.
+
+Place a time-aligned `<id>.quiet.mp3` beside the original to enable **Голос тише**. Both recordings use the same protected streaming route and support seeking. **Мой бит** opens a local file for this rehearsal only. Enter the time in the recording when the local file starts, or zero for matching starts. The file must cover the take at the same tempo. It stays on the device and closing the player releases it.
+
 ## DJ mixes
 
 [DJ mixes](/admin/studio/dj) opens the private editor. Each position holds a working track and alternatives. Listening never changes the pick. Confirmation protects that recording until a separate unlock. Drag the handle, use the arrow keys on it, or use the arrow buttons in the inspector. Dropping a library result on a position adds an alternative. Dropping on the end zone appends a position.

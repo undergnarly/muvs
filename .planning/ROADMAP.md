@@ -5,6 +5,8 @@
 - [x] 11-01 · Separate protected documents with revision checks and authenticated media.
 - [x] 11-02 · Phone rehearsal with line seeking, speed and section repeat.
 - [x] 11-03 · Text library, editing, search and reviewed batch import.
+- [x] 11-04 · Validate optional word cues and stream private alternate recordings.
+- [x] 11-05 · Follow words during rehearsal, change recordings and align a device-local beat.
 
 ## Phase 10 — Beatmaker
 
