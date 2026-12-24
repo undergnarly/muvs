@@ -21,7 +21,7 @@ const PORTFOLIO_PLACEHOLDERS = [
 
 const AboutPage3D = () => {
     const { about, siteSettings } = useData();
-    const tg = siteSettings?.socialLinks?.telegram || 'https://t.me/muvs';
+    const tg = siteSettings?.socialLinks?.telegram || 'https://t.me/muvs_music';
     const items = about?.content
         ? [{
             id: 'about',

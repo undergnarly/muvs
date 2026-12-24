@@ -1,4 +1,5 @@
 export const contacts = {
+    Telegram: 'https://t.me/muvs_music',
     LinkedIn: 'https://www.linkedin.com/in/nikita-antimonov-88989424a/',
     GitHub: 'https://github.com/undergnarly',
 };

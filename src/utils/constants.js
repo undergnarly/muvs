@@ -28,7 +28,7 @@ export const SOCIAL_LINKS = {
     INSTAGRAM: "https://instagram.com/muvs",
     SOUNDCLOUD: "https://soundcloud.com/muvs",
     BANDCAMP: "https://muvs.bandcamp.com",
-    TELEGRAM: "https://t.me/muvs"
+    TELEGRAM: "https://t.me/muvs_music"
 };
 
 export const BREAKPOINTS = {

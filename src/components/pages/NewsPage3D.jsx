@@ -38,7 +38,7 @@ const mapNews = (n) => ({
 
 const NewsPage3D = () => {
     const { news, siteSettings } = useData();
-    const tg = siteSettings?.socialLinks?.telegram || 'https://t.me/muvs';
+    const tg = siteSettings?.socialLinks?.telegram || 'https://t.me/muvs_music';
     const items = (news && news.length > 0) ? news.map(mapNews) : FALLBACK;
     return (
         <Scene3DShell

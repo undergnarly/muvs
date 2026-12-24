@@ -51,7 +51,7 @@ const PORTFOLIO_PLACEHOLDERS = [
 const CodePage3D = () => {
     const { projects, siteSettings } = useData();
     const items = (projects && projects.length > 0) ? projects : FALLBACK;
-    const tg = siteSettings?.socialLinks?.telegram || 'https://t.me/muvs';
+    const tg = siteSettings?.socialLinks?.telegram || 'https://t.me/muvs_music';
     return (
         <Scene3DShell
             items={items}
