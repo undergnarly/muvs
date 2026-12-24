@@ -1,4 +1,5 @@
 @import './paper.css';
+@import '../media/albumSurface.css';
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 :root {
     font: 500 15px/1.15 system-ui, sans-serif;
@@ -70,15 +71,21 @@ header > * { pointer-events: auto; }
     padding: 7px; align-items: center; transform: translateX(-50%);
     max-width: calc(100% - 20px); min-height: 60px;
 }
-#player.glass {
-    background: linear-gradient(155deg,#ffffff96,#fcf9f358 54%,#fffbf47a);
-    -webkit-backdrop-filter: blur(15px) saturate(1.24) brightness(1.09);
-    backdrop-filter: blur(15px) saturate(1.24) brightness(1.09);
-    box-shadow: inset 0 1px 0 #fffe, inset 1px 0 2px #b4cfff8a,
-        inset -1px -1px 2px #ffbd8f55, 0 5px 19px 2px #34292424;
+#player { color: #fff; }
+#player .ap-sheen { z-index: -2; }
+#player .ap {
+    position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background-image: linear-gradient(125deg, #15151942, #11131965);
+}
+#player .ap svg { position: absolute; width: 0; height: 0; }
+#title { text-shadow: 0 1px 3px #181416b0; }
+#player :is(#prev,#next) svg { filter: drop-shadow(0 1px 3px #18141690); }
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+    #player .ap-sheen { display: none; }
+    #player .ap { background: #242527; backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
 #player svg { stroke: none; fill: currentColor; }
-#toggle { background: #272427; color: white; border-radius: 50%; }
+#toggle { background: #15131a59; box-shadow: inset 0 1px 1px #fffa, inset 0 -1px 1px #fff5; color: white; border-radius: 50%; }
 #toggle svg { width: 24px; height: 24px; }
 #player.playing #play, #player:not(.playing) #pause { display: none; }
 #track { width: clamp(86px, calc(100vw - 190px), 172px); margin: 0 6px 0 14px; position: relative; }
@@ -90,7 +97,7 @@ header > * { pointer-events: auto; }
 #seek {
     display: block; margin: 0; width: 100%; height: 19px; cursor: pointer;
     appearance: none; -webkit-appearance: none; touch-action: none;
-    background: linear-gradient(to right,#b63830 var(--progress,0%),#3b2c2938 var(--progress,0%)) center / 100% 2px no-repeat;
+    background: linear-gradient(to right,#fff var(--progress,0%),#ffffff65 var(--progress,0%)) center / 100% 2px no-repeat;
 }
 #seek::-webkit-slider-thumb { appearance: none; width: 6px; height: 6px; background: #b63830; border-radius: 50%; }
 #seek::-moz-range-thumb { border: none; width: 6px; height: 6px; background: #b63830; border-radius: 50%; }

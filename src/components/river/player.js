@@ -1,5 +1,6 @@
 import { createFoley } from './foley';
 import { trackScene } from './scenes';
+import { glass } from './glass';
 
 // The opening document intentionally has no imports from the main website.
 // Start music within the gesture and prepare only the selected visual.
@@ -203,6 +204,7 @@ function openMenu() {
 }
 
 if(tracks.length) {
+    glass(get('player'));
     tracks.forEach((track,i)=>{
         const button=document.createElement('button');
         const num=document.createElement('span');

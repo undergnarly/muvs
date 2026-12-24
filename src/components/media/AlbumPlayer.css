@@ -1,3 +1,5 @@
+@import './albumSurface.css';
+
 .ap-wrap {
     --ap-radius: 35px;
     position: fixed;
@@ -34,59 +36,6 @@
 }
 .ap-speaker svg { width: 23px; height: 23px; }
 .ap-tools { display: flex; align-items: center; }
-
-.ap {
-    position: relative;
-    box-sizing: border-box;
-    border: 1px solid rgb(255 255 255 / .24);
-    border-radius: var(--ap-radius);
-    padding: 15px 17px 12px;
-    background-color: #242527;
-    background-image:
-        radial-gradient(ellipse 145% 135% at 0% 0%, rgb(255 255 255 / .08), transparent 52%),
-        radial-gradient(ellipse 90% 85% at 86% 12%, rgb(0 0 0 / .19), transparent 82%);
-    box-shadow:
-        inset 0 1px 0 rgb(255 255 255 / var(--ap-glass-edge, .05)),
-        inset 1px 0 2px rgb(180 207 255 / calc(var(--ap-glass-fresnel, 1) * .23)),
-        inset -1px -1px 2px rgb(255 189 143 / calc(var(--ap-glass-fresnel, 1) * .30)),
-        0 5px 19px var(--ap-glass-shadow-spread, 5px) rgb(0 0 0 / calc(var(--ap-glass-shadow, .69) * .28));
-}
-
-@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .ap {
-        background-color: rgb(16 17 18 / .43);
-        backdrop-filter: blur(4px) saturate(1.14);
-        -webkit-backdrop-filter: blur(4px) saturate(1.14);
-    }
-
-    .ap--refractive {
-        background-color: rgb(13 14 15 / calc(var(--ap-glass-opacity) * .28));
-        backdrop-filter: var(--ap-glass-filter) saturate(calc(1 + var(--ap-glass-saturation))) brightness(calc(1 + var(--ap-glass-brightness)));
-        -webkit-backdrop-filter: var(--ap-glass-filter) saturate(calc(1 + var(--ap-glass-saturation))) brightness(calc(1 + var(--ap-glass-brightness)));
-    }
-
-    .ap-wrap .ap-sheen { display: block; }
-}
-
-.ap-sheen {
-    display: none;
-    position: absolute;
-    inset: 1px;
-    overflow: hidden;
-    border-radius: calc(var(--ap-radius) - 1px);
-    pointer-events: none;
-}
-.ap-wrap--mini .ap-sheen { border-radius: 50%; }
-.ap-sheen::before {
-    content: '';
-    position: absolute;
-    inset: -12%;
-    background:
-        radial-gradient(ellipse 76% 95% at 95% 0%, rgb(12 12 20 / .72) 41%,
-            rgb(78 116 251 / .42) 43%, rgb(99 181 255 / .27) 46%, transparent 56%),
-        radial-gradient(ellipse 72% 105% at 11% 101%, rgb(19 16 19 / .69) 33%,
-            rgb(242 119 56 / .45) 38%, rgb(255 199 91 / .25) 42%, transparent 53%);
-}
 
 .ap-pitch-wave {
     position: fixed;
@@ -356,13 +305,7 @@
     from { opacity: 0; transform: translateY(9px); }
 }
 
-@keyframes ap-sheen-drift {
-    0%, 100% { transform: translate3d(-3%, -1%, 0) scale(1); opacity: .84; }
-    50% { transform: translate3d(5%, 4%, 0) scale(1.08); opacity: 1; }
-}
-
 @media (prefers-reduced-motion: no-preference) {
-    .ap-sheen::before { animation: ap-sheen-drift 18s cubic-bezier(.2, 0, 0, 1) infinite; }
     .ap-drawer:not([hidden]) { animation: ap-drawer-in 180ms ease-out both; }
     .ap-btn { transition: background-color 140ms ease-out, transform 140ms ease-out; }
     .ap-btn:not(:disabled):active, .ap-row:active { transform: scale(.98); }
