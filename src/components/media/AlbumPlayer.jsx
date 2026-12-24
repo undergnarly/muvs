@@ -195,7 +195,7 @@ const AlbumPlayer = ({ releases = [], disabled = false }) => {
     return (
         <>
         <AlbumPitchWave url={url} playing={playing} readTime={transport.audioTime} />
-        <GameInvite release={release} tracks={tracks} index={index} ru={ru} pause={transport.pause}
+        <GameInvite release={release} tracks={tracks} index={index} ru={ru} transport={transport}
             active={playing && !drawer && scene?.release?.slug === 'veiled'} />
         <div ref={wrapRef}
             className={`ap-wrap${floating ? ' ap-wrap--floating' : ''}${mini ? ' ap-wrap--mini' : ''}`}

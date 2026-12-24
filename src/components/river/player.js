@@ -2,6 +2,15 @@ import { createFoley } from './foley';
 import { trackScene } from './scenes';
 import { glass } from './glass';
 
+export function moduleFor(kind) {
+    if(kind==='finale')return import('./finale');
+    if(kind==='duel')return import('./duel');
+    if(kind==='grove')return import('./grove');
+    return import('./voyage');
+}
+
+export function startPlayer(tracks, prepared) {
+
 // The opening document intentionally has no imports from the main website.
 // Start music within the gesture and prepare only the selected visual.
 const get=id=>document.getElementById(id);
@@ -28,11 +37,6 @@ const labels={
 };
 for(const [id,text] of Object.entries(labels))get(id).setAttribute('aria-label',text);
 
-let tracks=JSON.parse(get('playlist').textContent);
-if(import.meta.env.DEV && !tracks.length) {
-    const data=await fetch('/api/data').then(r=>r.json());
-    tracks=data.releases.find(r=>r.slug==='veiled')?.tracks??[];
-}
 tracks=tracks.map((track,i)=>({...track,kind:trackScene(track.id,i)}));
 let index=Math.max(0,tracks.findIndex(t=>t.kind===(shortcuts[query]||query)));
 let source=-1, revision=0, dispose, pending=false, buffering=false, failed='', slow;
@@ -81,13 +85,7 @@ function progress() {
     seek.setAttribute('aria-valuetext',time(audio.currentTime)+' / '+time(d));
 }
 
-function moduleFor(kind) {
-    if(kind==='finale')return import('./finale');
-    if(kind==='duel')return import('./duel');
-    if(kind==='grove')return import('./grove');
-    return import('./voyage');
-}
-function enterVisual(lite=false) {
+function enterVisual(lite=false, ready=null) {
     const request=++revision;
     const ending=stage.dataset.kind==='finale';
     const track=ending?{kind:'finale'}:tracks[index];
@@ -115,7 +113,7 @@ function enterVisual(lite=false) {
     const run=async()=>{
         const module=await (lite?import('./shallows'):moduleFor(track.kind));
         if(request!==revision)return;
-        const assets=await module.prepare(track.audioFile,track.kind);
+        const assets=ready || await module.prepare(track.audioFile,track.kind);
         await delay;
         if(request!==revision)return;
         const canvas=document.createElement(ending?'section':'canvas');
@@ -235,7 +233,14 @@ if(tracks.length) {
         get('choices').append(button);
     });
     select(index);
-    showCover();
+    if(prepared){
+        source=index;
+        if(tracks[index].kind==='dub')get('next').setAttribute('aria-label',say('Финал и рейтинги','Finale and rankings'));
+        updatePlay();
+        progress();
+        foley.prepare(tracks[index].kind);
+        enterVisual(false,prepared);
+    }else showCover();
     wide.addEventListener('change',()=>{if(source<0)showCover();});
     cover.onclick=togglePlay;
     toggle.onclick=togglePlay;
@@ -297,3 +302,4 @@ get('back').onclick=e=>{
 };
 window.addEventListener('pagehide',foley.stop);
 window.addEventListener('pageshow',()=>stage.classList.remove('leaving'));
+}

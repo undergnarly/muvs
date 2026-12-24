@@ -87,6 +87,14 @@ export function createAlbumTransport({ createAudio = () => new Audio(), acquireF
         },
         snapshot: () => state,
         audioTime: () => audio?.currentTime ?? 0,
+        takePlayingAudio(index) {
+            if (!audio || audio.paused || audio.ended || index !== state.index) return null;
+            ++attempt;
+            const element = audio;
+            Object.entries(events).forEach(([name, handler]) => element.removeEventListener(name, handler));
+            audio = undefined;
+            return element;
+        },
         followScene(release) {
             rememberedScene = release;
             if (!state.retained) adopt(release);

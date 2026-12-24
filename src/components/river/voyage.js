@@ -101,7 +101,8 @@ function mount(canvas,transport,image,data,jungle,ru,wave) {
         camera.fov=T.MathUtils.radToDeg(2*Math.atan(.5/u.lens.value));
     }
 
-    let frame,prev,clock=jungle?1.2:2.6,previousAudio,previousPlaying;
+    // A handoff mid-song skips the empty sky, never the scored course.
+    let frame,prev,clock=(jungle?1.2:2.6)+transport.audioTime(),previousAudio,previousPlaying;
     function paint(now){
         frame=requestAnimationFrame(paint);
         if (document.hidden || !canvas.clientWidth || !canvas.clientHeight) return;

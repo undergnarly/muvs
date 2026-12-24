@@ -33,6 +33,23 @@ class FakeAudio extends EventTarget {
 const veiled = { id: 'veiled', tracks: [{ audioFile: '/one.mp3' }, { title: 'Placeholder' }, { audioFile: '/two.mp3' }] };
 const other = { id: 'other', tracks: [{ audioFile: '/other.mp3' }] };
 
+test('game takes the running element without seeking or leaving two auto-advance owners', () => {
+    const audio = new FakeAudio();
+    const player = createAlbumTransport({ createAudio: () => audio });
+    player.followScene(veiled);
+    assert.equal(player.takePlayingAudio(0), null);
+    player.toggle();
+    player.seek(.42);
+    assert.equal(player.takePlayingAudio(1), null);
+    assert.equal(player.takePlayingAudio(0), audio);
+    player.dispose();
+    assert.equal(audio.currentTime, 42);
+    assert.equal(audio.paused, false);
+    audio.ended = true;
+    audio.dispatchEvent(new Event('ended'));
+    assert.deepEqual(audio.writes, ['/one.mp3']);
+});
+
 test('only explicit playback retains a release and its exact position over scene changes', () => {
     const audio = new FakeAudio();
     let created = 0;

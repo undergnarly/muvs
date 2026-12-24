@@ -2,34 +2,30 @@ import React, { useEffect, useState } from 'react';
 import { gameEntry } from '../river/scenes';
 import './GameInvite.css';
 
-const posters = import.meta.glob('../river/covers/*.webp', { eager: true, query: '?url', import: 'default' });
-
-export function GameInvite({ release, tracks, index, ru, pause, active }) {
+export function GameInvite({ release, tracks, index, ru, transport, active }) {
     const [destination, setDestination] = useState(null);
+    const [failed, setFailed] = useState(false);
     const entry = destination || (active && gameEntry({ slug: release?.slug, tracks }, index));
     useEffect(() => {
         if (!destination) return;
-        // Back/forward cache can restore the page at the last frame of the dissolve.
-        const reset = () => setDestination(null);
-        window.addEventListener('pageshow', reset);
-        const timer = setTimeout(() => {
-            pause();
-            window.location.assign(destination.href);
-        }, 520);
-        return () => {
-            clearTimeout(timer);
-            window.removeEventListener('pageshow', reset);
-        };
-    }, [destination, pause]);
+        let cancelled = false;
+        import('../river/transfer').then(async ({ prepareTransfer }) => {
+            const launch = await prepareTransfer(destination, tracks);
+            if (cancelled) return;
+            const audio = transport.takePlayingAudio(destination.index);
+            if (audio) launch(audio);
+            else setDestination(null);
+        }).catch(() => {
+            if (!cancelled) { setDestination(null); setFailed(true); }
+        });
+        return () => { cancelled = true; };
+    }, [destination, tracks, transport]);
     if (!entry) return null;
     const enter = event => {
         if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-        if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-            pause();
-            return;
-        }
+        if (failed) return;
         event.preventDefault();
-        setDestination(entry);
+        setDestination({ ...entry, index });
     };
     return <>
         {!destination && <a className="game-invite" href={entry.href} onClick={enter}>
@@ -40,9 +36,8 @@ export function GameInvite({ release, tracks, index, ru, pause, active }) {
             {ru ? 'Играть в Veiled' : 'Play Veiled Game'}
             <span aria-hidden="true">↗</span>
         </a>}
-        <picture aria-hidden="true" hidden={!destination} className={destination ? 'game-dissolve' : undefined}>
-            <source media="(min-aspect-ratio: 1/1)" srcSet={posters['../river/covers/wide-' + entry.kind + '.webp']} />
-            <img alt="" fetchPriority="low" src={posters['../river/covers/portrait-' + entry.kind + '.webp']} />
-        </picture>
+        {destination && <div className="game-dissolve" role="status" aria-label={ru ? 'Загружаю игру…' : 'Loading game…'}>
+            <button onClick={() => setDestination(null)}>{ru ? 'Отменить переход' : 'Cancel'}</button>
+        </div>}
     </>;
 }

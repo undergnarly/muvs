@@ -18,7 +18,10 @@ const Studio = React.lazy(() => import('./studio/Studio.jsx'));
 const isStudio = /^\/admin\/studio(?:\/(?:mastering|content|calendar|padtake|dj|beatmaker|lyrics))?\/?$/i.test(window.location.pathname);
 const isDubplates = /^\/dubplates\/?$/i.test(window.location.pathname);
 
-const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
+const mount = () => {
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    window.addEventListener('muvs:enter-game', () => root.unmount(), { once: true });
+    root.render(
     <React.StrictMode>
         <BrowserRouter>
             <React.Suspense fallback={null}>
@@ -26,6 +29,7 @@ const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
             </React.Suspense>
         </BrowserRouter>
     </React.StrictMode>,
-);
+    );
+};
 
 startAfterLoaderPaint(window.__muvsLoaderPainted, { isLibrary: isDubplates || isStudio || isWork, loadApp, mount });

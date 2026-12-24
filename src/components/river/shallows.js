@@ -28,7 +28,7 @@ export async function prepare(url,kind) {
         const rhythm=pulse(canvas,transport,kind,ru);
         const landmarks=passages(rhythm.game,jungle);
         const on=(name,fn)=>canvas.addEventListener(name,fn,{signal:controls.signal});
-        let frame,prev,old,w,h,pan=0,rudder=0,target=0,drag,t=0;
+        let frame,prev,old,w,h,pan=0,rudder=0,target=0,drag,t=transport.audioTime();
         const rand=random(37);
         const ripples=Array.from({length:196},()=>[rand(),rand(),rand()]);
         on('pointerdown',e=>{
