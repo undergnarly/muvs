@@ -2,6 +2,8 @@
 
 ## Phase 12 — Public mobile showcase
 
+- [x] 12-25 · Expand CV projects and verify Corpus links in both languages.
+
 - [x] 12-24 · Keep the final About line clear of the fixed contact controls when mobile browser bars are open.
 
 - [x] 12-14–16 · Thumb-level release link, Veiled landscapes and river crossings.

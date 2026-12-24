@@ -1,5 +1,7 @@
 # State
 
+2026-12-25 · 12-25. Updated the bilingual /cv to feature Aurora AI and Corpus, followed by Fleetgram, AdsUp.pro and Stemflow. Linked the public Corpus repo. Production build and 427 utility/data tests passed, one skipped. Desktop and 375px layouts checked.
+
 2026-12-25 · 12-24. Reproduced About's last line behind the contact pill with a 56px mobile browser bar. Reading canvas now uses the fixed controls' viewport instead of inheriting a taller 100vh shell. Verified ~39px final clearance at 400×742 and 320×568, resize, swipe in both directions, next arrow, single-page RU, production build and 20 camera checks.
 
 2026-12-25 · 12-14 (release link)–23. Music shortcut below the caption. Veiled now crosses terraces, villages and jungle; the two boat courses approach the same monument at different distances. Oud has a pre-drop sharpening exercise. The game shares album glass optics, inherits the running media element, and ends at the statue with swipeable rankings. Code uses projected ink gaps and Aurora's feathered listening/answer loop. Production build passed; 516 checks plus the opt-in native Chromium check passed. Tested mobile layouts, mock time handoff at 58.8s and mock scores, no real leaderboard writes. Existing HomeNewPage lint findings unchanged. Follow-ups before ads: remove the Test mix from discovery, add readable full case bodies and links to server documents, and measure the contact funnel.
