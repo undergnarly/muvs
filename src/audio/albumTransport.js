@@ -33,7 +33,8 @@ export function createAlbumTransport({ createAudio = () => new Audio(), acquireF
     function getAudio() {
         if (audio) return audio;
         audio = createAudio();
-        audio.preload = 'metadata';
+        // Some mobile browsers buffer the entire first song for "metadata".
+        audio.preload = 'none';
         Object.entries(events).forEach(([name, handler]) => audio.addEventListener(name, handler));
         return audio;
     }

@@ -237,7 +237,7 @@ const AlbumPlayer = ({ releases = [], disabled = false }) => {
                 <div className="ap-timeline">
                     <span className="ap-time" aria-hidden="true">{fmt(current)}</span>
                     {seekBar}
-                    <span className="ap-time" aria-hidden="true">{fmt(duration)}</span>
+                    <span className="ap-time" aria-hidden="true">{duration > 0 ? fmt(duration) : '–:––'}</span>
                 </div>
                 <div className="ap-controls">
                     {drawerTrigger('releases', browseRef, ru ? 'Все релизы' : 'All releases', <BurgerIcon />)}

@@ -153,10 +153,10 @@ test('Bebas Neue is an unmodified static self-hosted font with its OFL and label
     assert.ok(!tables.includes('fvar'));
     assert.match(readFileSync(new URL('../assets/fonts/BebasNeue-OFL.txt', import.meta.url), 'utf8'), /SIL OPEN FONT LICENSE Version 1\.1/);
     const fontModule = readFileSync(new URL('../data/menuFonts.js', import.meta.url), 'utf8');
-    assert.match(fontModule, /BebasNeue-Regular\.ttf\?inline/);
+    assert.match(fontModule, /BebasNeue-Regular\.ttf\?url/);
     assert.match(fontModule, /export const FONT_BOLD = boldFont/);
     const headerCss = readFileSync(new URL('../components/layout/Header.css', import.meta.url), 'utf8');
-    assert.match(headerCss, /BebasNeue-Regular\.ttf\?inline/);
+    assert.match(headerCss, /BebasNeue-Regular\.ttf'/);
     assert.match(headerCss, /\.staggered-menu-wrapper \.sm-panel-itemLabel/);
     assert.doesNotMatch(headerCss, /\.sm-toggle[^}]+font-family/s);
 });

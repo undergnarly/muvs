@@ -25,7 +25,8 @@ const mount = () => {
     <React.StrictMode>
         <BrowserRouter>
             <React.Suspense fallback={null}>
-                {isWork ? <Work /> : isStudio ? <Studio /> : isDubplates ? <DubplatesPage /> : <SiteProvider><App /></SiteProvider>}
+                {isWork ? <Work /> : isStudio ? <Studio /> : isDubplates ? <DubplatesPage /> :
+                    <SiteProvider><React.Suspense fallback={null}><App /></React.Suspense></SiteProvider>}
             </React.Suspense>
         </BrowserRouter>
     </React.StrictMode>,

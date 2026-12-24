@@ -1,15 +1,15 @@
 import React, { Suspense } from 'react';
 import { Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
 
-// Keep the main 3D world and its static recovery routes immediately available.
+// Static recovery routes stay available even if a secondary chunk fails.
 import MusicPage from './components/pages/MusicPage';
 import MixesPage from './components/pages/MixesPage';
 import CodePage from './components/pages/CodePage';
 import HomeNewPage, { MusicNewPage, MixesHubPage, CodeHubPage, AboutHubPage, RadioHubPage } from './components/pages/HomeNewPage';
-import NewsPage3D from './components/pages/NewsPage3D';
+const NewsPage3D = React.lazy(() => import('./components/pages/NewsPage3D'));
 const CVPage3D = React.lazy(() => import('./components/pages/CVPage3D'));
-import LecturePage3D from './components/pages/LecturePage3D';
-import LectureTextPage3D from './components/pages/LectureTextPage3D';
+const LecturePage3D = React.lazy(() => import('./components/pages/LecturePage3D'));
+const LectureTextPage3D = React.lazy(() => import('./components/pages/LectureTextPage3D'));
 
 // Optional legacy reading/demo routes do not participate in the first 3D view.
 const AboutPage = React.lazy(() => import('./components/pages/AboutPage'));

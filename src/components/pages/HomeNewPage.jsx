@@ -403,10 +403,10 @@ const useSnapScroll = (numStops, { enabled = true, onOverscrollUp, initialIndex 
 
 // ================ release switcher (horizontal) ================
 
-const useReleaseSwitcher = (count, onSwitch, { enabled = true, visualEffectsRef } = {}) => {
-    const indexRef = useRef(0);
-    const offsetRef = useRef(0);
-    const [current, setCurrent] = useState(0);
+const useReleaseSwitcher = (count, onSwitch, { enabled = true, visualEffectsRef, initial = 0 } = {}) => {
+    const indexRef = useRef(initial);
+    const offsetRef = useRef(initial * RELEASE_SPACING);
+    const [current, setCurrent] = useState(initial);
     const onSwitchRef = useRef(onSwitch);
     useEffect(() => { onSwitchRef.current = onSwitch; }, [onSwitch]);
 
@@ -1497,9 +1497,9 @@ const PortfolioItems = ({ items }) => (
 );
 
 const Scene = ({ releases, activeItemIndex = 0, activeItemOnly = false, sectionApproached = true, cfgRef, progressRef, releaseOffsetRef, floorTextZ, photoZ, billboard, stack, support, codeCaption, showCodeCaption, fullDescriptionOnly, simple, portfolio, richText, tvMix, tvPlaying, tv, tvComingSoon, dollyRestZRef, dollyPlayZ, dollyEnabled, hideBillboard = false, hideBillboardArtist = false, hub = null, artworkMotion = false, floorView = false, visualEffectsRef, shadowSettings, radioShadowProfiles, radioSection = false, onOpenGalleryVideo, ru }) => {
-    const visibleReleaseEntries = releases
+    const visibleReleaseEntries = (hub?.phase === 'menu' ? [] : releases)
         .map((release, index) => ({ release, index }))
-        .filter(({ index }) => !activeItemOnly || index === activeItemIndex);
+        .filter(({ index }) => Math.abs(index - activeItemIndex) <= (activeItemOnly ? 0 : 1));
     const sectionContent = (
         // Hidden section fonts/assets must not suspend the menu or its camera.
         <Suspense fallback={null}>
@@ -1515,7 +1515,7 @@ const Scene = ({ releases, activeItemIndex = 0, activeItemOnly = false, sectionA
                             projectCamera={showCodeCaption && !radioSection && hub?.onPages ? cfgRef : null}
                             hideArtist={hideBillboardArtist}
                             hideCover={!!tvMix}
-                            loadFull={Math.abs(index - activeItemIndex) <= 1}
+                            loadFull={index === activeItemIndex}
                             motionEnabled={artworkMotion && index === activeItemIndex}
                             shadowSettings={shadowSettings}
                             radioShadowProfiles={radioShadowProfiles}
@@ -1529,12 +1529,12 @@ const Scene = ({ releases, activeItemIndex = 0, activeItemOnly = false, sectionA
                 // New detail fonts may suspend without hiding the eager cover
                 // shell/fallback. The latch keeps this subtree on return/reentry.
                 <Suspense fallback={null}>
-                    {!simple && visibleReleaseEntries.map(({ release, index }) => (
+                    {!simple && (!hub || hub.engaged) && visibleReleaseEntries.map(({ release, index }) => (
                         <PlatformStack key={`stack-${release.id ?? index}`} release={release} x={index * RELEASE_SPACING} stackCfg={stack} />
                     ))}
                     {visibleReleaseEntries.map(({ release, index }) => (
                         <React.Fragment key={release.id ?? index}>
-                            {!hub?.onPages && <FloorPhotoSheets x={index * RELEASE_SPACING} z={photoZ} seed={index * 7} gallery={release.gallery}
+                            {!hub?.onPages && (!hub || hub.engaged) && <FloorPhotoSheets x={index * RELEASE_SPACING} z={photoZ} seed={index * 7} gallery={release.gallery}
                                 loadFull={Math.abs(index - activeItemIndex) <= 1}
                                 onOpenVideo={index === activeItemIndex ? onOpenGalleryVideo : undefined} ru={ru} />}
                             <FloorText release={release} x={index * RELEASE_SPACING} z={floorTextZ} richText={richText} fullDescriptionOnly={fullDescriptionOnly} startupReady={hideBillboard}
@@ -1544,7 +1544,7 @@ const Scene = ({ releases, activeItemIndex = 0, activeItemOnly = false, sectionA
                         </React.Fragment>
                     ))}
                     {portfolio && portfolio.length > 0 && <PortfolioItems items={portfolio} />}
-                    {tvMix && <TVScreen mix={tvMix} playing={tvPlaying} tv={tv} comingSoon={tvComingSoon} />}
+                    {tvMix && hub?.phase !== 'menu' && <TVScreen mix={tvMix} playing={tvPlaying} tv={tv} comingSoon={tvComingSoon} />}
                 </Suspense>
             )}
         </Suspense>
@@ -1588,7 +1588,7 @@ const Scene = ({ releases, activeItemIndex = 0, activeItemOnly = false, sectionA
                         particleSettings={hub.particleSettings}
                         onSelect={hub.onSelect}
                         activeIndex={hub.activeIndex}
-                        activeOnly={hub.phase !== 'menu'}
+                        activeOnly={hub.phase !== 'menu' || !hub.engaged}
                         captionsVisible={hub.phase === 'menu'}
                         particlesVisible={hub.phase === 'menu'}
                         videosEnabled={hub.phase === 'menu'}
@@ -2618,10 +2618,27 @@ export const Scene3DShell = ({
         initialIndex: hub && hubInit?.entered ? sectionEntryStop : initialStop,
         minIndex: hub ? sectionEntryStop : 0,
     });
+    // Mount the addressed case first. Warm the surrounding scene on intent,
+    // before the gesture ends, not while the visitor is still reading.
+    const [engaged, setEngaged] = useState(false);
+    useEffect(() => {
+        if (!hub || engaged) return;
+        const controller = new AbortController();
+        const prepare = () => {
+            controller.abort();
+            setEngaged(true);
+        };
+        for (const event of ['pointerdown', 'touchstart', 'wheel', 'keydown', 'click']) {
+            window.addEventListener(event, prepare, { capture: true, passive: true, signal: controller.signal });
+        }
+        return () => controller.abort();
+    }, [hub, engaged]);
+    const requestedItem = initialReleaseSlug || initialItemSlug;
     const releaseSwitcher = useReleaseSwitcher(
         effectiveItems.length,
         useCallback(() => goTo(0), [goTo]),
-        { enabled: sectionControls, visualEffectsRef },
+        { enabled: sectionControls, visualEffectsRef, initial: requestedItem
+            ? Math.max(0, effectiveItems.findIndex(item => toSlug(item) === toSlug({ slug: requestedItem }))) : 0 },
     );
     const jumpSectionItem = releaseSwitcher.jumpTo;
     const currentRelease = effectiveItems[Math.min(releaseSwitcher.current, effectiveItems.length - 1)];
@@ -2890,15 +2907,16 @@ export const Scene3DShell = ({
     }, [hub, displayItems]);
 
     useEffect(() => {
-        if (hub && hubPhase !== 'section') return;
+        if (hub && (hubPhase !== 'section' || !engaged)) return;
         const center = effectiveMixes ? mixIndex : releaseSwitcher.current;
         [center - 1, center, center + 1]
             .filter((index) => index >= 0 && index < effectiveItems.length)
             .flatMap((index) => itemImageUrls(effectiveItems[index], !reading))
             .forEach((url) => preloadImage(getObjectPosterSrc(url), 'low'));
-    }, [effectiveItems, effectiveMixes, hub, hubPhase, mixIndex, releaseSwitcher.current, reading]);
+    }, [effectiveItems, effectiveMixes, hub, hubPhase, mixIndex, releaseSwitcher.current, reading, engaged]);
 
     const hubProps = hub ? {
+        engaged,
         cfg: cfg.hub || DEFAULT_HUB,
         covers: hubCovers,
         captions: ru ? { ...russianMenuCaptions, ...siteSettings?.menuCaptionsRu } : { radio: RADIO_MENU_CAPTION, ...siteSettings?.menuCaptions },
@@ -3030,13 +3048,14 @@ export const Scene3DShell = ({
                             ? { position: [0, (cfg.hub || DEFAULT_HUB).camY, -((cfg.hub || DEFAULT_HUB).ringRadius + hubCameraDistance(cfg.hub || DEFAULT_HUB))], fov: (cfg.hub || DEFAULT_HUB).fov }
                             : { position: [0, 3, 7], fov: cfg.stops[0].fov }}
                         gl={{ antialias: true, alpha: true }}
+                        onCreated={({ gl }) => { if (import.meta.env.PROD) gl.debug.checkShaderErrors = false; }}
                         dpr={[1, 2]}
                     >
                         <Scene
                             releases={effectiveItems}
                             sectionApproached={sectionApproached}
                             activeItemIndex={releaseSwitcher.current}
-                            activeItemOnly={activeKey === 'music'}
+                            activeItemOnly={activeKey === 'music' || (hub && !engaged)}
                             floorView={!!(sectionControls && currentIndex > 0)}
                             artworkMotion={sectionControls && activeKey === 'code' && currentIndex === 0}
                             hub={hubProps}

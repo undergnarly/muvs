@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { observeAtmosphereMotion } from '../../utils/atmosphere';
 import { observeDustGestures } from '../../utils/dustWind';
-import { createFilmLeakController, FILM_LEAK_CLIPS, FILM_TRANSITION_EVENT, FILM_TRANSITION_END_EVENT, takeFilmTransition, filmAbortError, filmDeadline, filmLeakPlaybackPlan, filmTransitionFadeDuration, waitForFilmMedia } from '../../utils/filmLeak';
+import { createFilmLeakController, FILM_TRANSITION_EVENT, FILM_TRANSITION_END_EVENT, takeFilmTransition, filmAbortError, filmDeadline, filmLeakPlaybackPlan, filmTransitionFadeDuration, waitForFilmMedia } from '../../utils/filmLeak';
 import { normalizeVisualEffects } from '../../utils/visualEffects';
 import { FILM_LEAK_POSTERS } from '../../data/filmLeakPosters';
 import './FilmLeakOverlay.css';
@@ -43,7 +43,6 @@ export default function FilmLeakOverlay({ routeKey, library = false, settings })
         let fallbackTimer;
         let source;
         let operation = 0;
-        let warmAbort;
         let posterImages = [];
         video.muted = video.defaultMuted = true;
 
@@ -71,7 +70,6 @@ export default function FilmLeakOverlay({ routeKey, library = false, settings })
         };
         const release = () => {
             operation++;
-            warmAbort?.abort(); warmAbort = undefined;
             posterImages = [];
             hide();
             source = undefined;
@@ -81,14 +79,11 @@ export default function FilmLeakOverlay({ routeKey, library = false, settings })
             video.load();
         };
         const warm = (clip) => {
-            setSource(clip);
             if (!filmSettings.transition.enabled || filmSettings.transition.opacity <= 0) return;
-            if (warmAbort) return;
-            warmAbort = new AbortController();
+            setSource(clip);
             if (!posterImages.length) posterImages = Object.values(FILM_LEAK_POSTERS).map(src => {
                 const image = new Image(); image.src = src; image.decode?.().catch(() => {}); return image;
             });
-            for (const src of FILM_LEAK_CLIPS) fetch(src, { cache: 'force-cache', signal: warmAbort.signal }).then(response => response.arrayBuffer()).catch(() => {});
         };
         const play = async ({ clip, signal, opacity, duration, random, variant = 'leak', kind, managed = false, ended, motionSignal, fadeOutMs = 100, capDeadline }) => {
             const token = ++operation;

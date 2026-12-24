@@ -24,7 +24,7 @@ const startup = createStartupGate({
         // Inline fallbacks cost no requests. The visible mesh acquires its own
         // video through useObjectVideoTexture when it enters the frustum.
         updateSplashProgress(25);
-        if (startsOnMenu) await Promise.all(MENU_ARTWORK.map(src => preloadTexture(getObjectFallbackSrc(src))));
+        if (startsOnMenu) await preloadTexture(getObjectFallbackSrc(MENU_ARTWORK[0]));
         updateSplashProgress(65);
         await renderReady;
         updateSplashProgress(90);
