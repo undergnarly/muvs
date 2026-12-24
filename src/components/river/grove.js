@@ -10,6 +10,7 @@ import { gallery, ground, screens } from './roofs';
 import { guards, runner } from './runner';
 import { height, pace, road, lens } from './road';
 import { prints } from './prints';
+import { landscape } from './chapters';
 import { framing, running, launch } from './arrival';
 import { headland, mooring } from './landing';
 import { countIn } from './foley';
@@ -37,7 +38,7 @@ function camera(frame,game,path){
     const distance=path.at(at);
     const offset=n=>path.offset(at,n);
     const x=n=>anchor+offset(n)*u;
-    return {...frame,time,weight,tick,zoom,city,line,x,u,anchor,dusk,
+    return {...frame,time,weight,tick,zoom,city,line,x,u,anchor,dusk,zone:landscape(tick),
         at,velocity,offset,distance,stage,travel:distance/pace-Math.max(0,launch-tick)*.17-5*(1-ease(launch,96,tick)),size:u*height};
 }
 
@@ -130,7 +131,7 @@ function grove({canvas,back,sun,transport,ru},art){
             if(hint.textContent!==label)hint.textContent=label;
             hint.classList.toggle('landed',game.combo>0 || miss);
             const data={speed:cam.velocity.toFixed(2),hits:game.hits,strikes:game.strikes,combo:game.combo,nextTick:game.target,level:game.level,echo:game.echo??'',
-                section:area,action:tick<running?cam.stage:!body.hit?'recover':
+                section:area,location:cam.zone.name,action:tick<running?cam.stage:!body.hit?'recover':
                     body.move==='kick' && !body.extension?'jump':body.move};
             for(const [k,v] of Object.entries(data)){
                 if(canvas.dataset[k]!==String(v))canvas.dataset[k]=String(v);

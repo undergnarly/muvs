@@ -35,7 +35,7 @@ function lookout(g,art,left,right,y,d,u){
     g.drawImage(image,0,0,image.width,130,cx-width*.5,y-h*ridge/130,width,h);
 }
 
-export function ground(g,{w,x,u,line},art){
+export function ground(g,{w,h,x,u,line,zone},art){
     for(const deck of decks){
         const {kind,height,start,end}=deck;
         const left=x(start),right=x(end);
@@ -49,6 +49,27 @@ export function ground(g,{w,x,u,line},art){
             const h=(d+.045*u)*image.height/(image.height-ridge);
             const overhang=Math.min(.29*u,(right-left)*.2);
             span(g,image,left-overhang,right+overhang,y-h*ridge/image.height,h,w,149,deck,x,3.25);
+        }else if(kind==='ridge'){
+            const lip=Math.min(u*.355,d);
+            const edge=Math.min((right-left)*.25,lip*.75);
+            const bottom=line+(h-line)*.29;
+            const soil=g.createLinearGradient(0,y,0,bottom);
+            soil.addColorStop(0,'#131b15');
+            soil.addColorStop(.45,'#41473c');
+            soil.addColorStop(1,'#939c85');
+            g.save();
+            g.beginPath();
+            g.moveTo(left+edge*.5,y+lip*.24);g.lineTo(right-edge*.5,y+lip*.24);
+            g.lineTo(right-edge*1.25,y+lip*.89);
+            g.lineTo(right+edge*2,bottom);g.lineTo(left-edge*2,bottom);
+            g.lineTo(left+edge,y+lip);g.closePath();
+            g.fillStyle=soil;
+            g.fill();
+            g.clip();
+            g.globalAlpha=.72;
+            g.drawImage(art.bank,left-edge,y-lip*.26,right-left+edge*2,bottom-y+lip*.26);
+            g.restore();
+            span(g,art.bank,left,right,y-lip*.22,lip*1.24,w,91,deck,x,3.4);
         }else if(kind==='bank'){
             // Ground the broken brush edge in the water. Leave the
             // grass and both tips of the cutout untouched.
@@ -70,6 +91,10 @@ export function ground(g,{w,x,u,line},art){
                     stamp(g,art.pillar,cx,y+d*.52,u*1.31,d*1.09);
             }
             span(g,art.pier,left,right,y-u*.018,u*.24,w,86,deck,x,4.1);
+        }
+        if(zone.land && kind!=='ridge'){
+            const foot=(h-line)*.29;
+            stamp(g,art.bank,(left+right)*.5,line+foot*.31,right-left+u*.48,foot,zone.land*.88);
         }
     }
     for(const item of hurdles){

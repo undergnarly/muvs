@@ -31,7 +31,10 @@ export const jumps=route.map(({tick,duration,move},index)=>{
         const bank=landing>640 || (landing>383 && landing<425) || (tick>=64 && index%5===0);
         const height=city?1.35+[.27,0,.15,.34,.1][index%5]:bank?.26:.36+.13*(index%2);
         const inside=portal?.start===tick;
-        const kind=inside?'hall':city?'roof':bank?'bank':'pier';
+        // On the upland stretches, follow earthen ridges and canopy
+        // ledges rather than building more roofs over the fields.
+        const ridge=!portal && ((landing>225 && landing<300) || (landing>383 && landing<526));
+        const kind=inside?'hall':ridge?'ridge':city?'roof':bank?'bank':'pier';
         to=tile(landing-.26,kind,inside?1.46:height);
         decks.push(to);
     }
