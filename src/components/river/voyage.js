@@ -10,6 +10,7 @@ import { monument } from './monument';
 import { valley } from './valley';
 import { skiff, flock } from './boat';
 import { shoals } from './shoals';
+import { passages } from './passages';
 import { pulse as rhythmPulse } from './pulse';
 
 export async function prepare(url, kind) {
@@ -52,6 +53,16 @@ function mount(canvas,transport,image,data,jungle,ru,wave) {
 
     const rhythm=rhythmPulse(canvas,transport,jungle?'dub':'koto',ru);
     const rocks=shoals(scene,u,path,rhythm.game);
+    const landmarks=passages(rhythm.game,jungle);
+    const bridges=new Map();
+    for(const [kind,sheet] of landmarks.sheets){
+        const map=new T.CanvasTexture(sheet);
+        map.colorSpace=T.SRGBColorSpace;
+        const material=new T.MeshBasicMaterial({map,transparent:true,depthWrite:false});
+        const mesh=new T.Mesh(new T.PlaneGeometry(20,10),material);
+        scene.add(mesh);
+        bridges.set(kind,mesh);
+    }
     let target=0,pan=0,rudder=0,pointer;
     const controls=new AbortController();
     const listen=(name,fn)=>canvas.addEventListener(name,fn,{signal:controls.signal});
@@ -137,6 +148,14 @@ function mount(canvas,transport,image,data,jungle,ru,wave) {
         u.oarSide.value=row.side;
         const s=rhythm.game.distance;
         rocks(s,stage.banks);
+        for(const mesh of bridges.values())mesh.visible=false;
+        landmarks.visit(s,({at,kind},ahead,alpha)=>{
+            const mesh=bridges.get(kind);
+            mesh.visible=stage.banks>.01;
+            mesh.position.set(path(at),5,-at);
+            mesh.renderOrder=188;
+            mesh.material.opacity=alpha*stage.banks*.95;
+        });
         const before=pan;
         pan=rhythm.game.pan;
         rudder=still?0:helm(rudder,dt?(pan-before)/dt:0,dt);
@@ -199,6 +218,7 @@ function mount(canvas,transport,image,data,jungle,ru,wave) {
         const materials=new Set();
         scene.traverse(o=>{o.geometry?.dispose();if(o.material)materials.add(o.material);});
         materials.forEach(m=>m.dispose());
+        for(const mesh of bridges.values())mesh.material.map.dispose();
         u.grain.value.dispose();
         pitch.dispose();
 

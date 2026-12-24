@@ -8,6 +8,7 @@ import { profile } from './sound';
 import { skyWave } from './skyWave';
 import { pulse } from './pulse';
 import { monument } from './monument';
+import { passages } from './passages';
 
 export async function prepare(url,kind) {
     const wave=skyWave(url);
@@ -25,6 +26,7 @@ export async function prepare(url,kind) {
         const reduce=matchMedia('(prefers-reduced-motion: reduce)');
         const controls=new AbortController();
         const rhythm=pulse(canvas,transport,kind,ru);
+        const landmarks=passages(rhythm.game,jungle);
         const on=(name,fn)=>canvas.addEventListener(name,fn,{signal:controls.signal});
         let frame,prev,old,w,h,pan=0,rudder=0,target=0,drag,t=0;
         const rand=random(37);
@@ -105,6 +107,7 @@ export async function prepare(url,kind) {
                 stamp(g,tiles[jungle?1:3],w*(.5+side*(.23+.51*z*z)-pan*.1*z),h*(.495+.23*z*z-d*.25),
                     side*Math.max(h*.87,w*.75)*d,h*d*.64,land*ease(0,.21,z)*(1-ease(.83,1,z)));
             }
+            landmarks.flat(g,w,h,pan,land);
             for(const [x,y,r] of ripples){
                 const py=h*(.603+.39*y*y), px=w*x+13*Math.sin(r*20+t*.7);
                 brush(g,px,py,px+r*51,py-1,1+3*r,r<.16?red:soot,.032+.109*r);
