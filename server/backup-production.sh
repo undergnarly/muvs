@@ -34,6 +34,7 @@ cleanup() {
 }
 trap cleanup EXIT
 items=(db.json)
+if [[ -d "$DATA_DIR/studio/lyrics/data" ]]; then items+=(studio/lyrics/data); fi
 if [[ -d "$DATA_DIR/studio/beatmaker/data" ]]; then items+=(studio/beatmaker/data); fi
 if [[ -d "$DATA_DIR/studio/padtake/data" ]]; then items+=(studio/padtake/data); fi
 if [[ -d "$DATA_DIR/studio/dj/data" ]]; then items+=(studio/dj/data); fi
