@@ -20,6 +20,8 @@ import { scenePublicPath } from '../../utils/scenePublicPath';
 import { sampleSceneCameraStops as sampleStops } from '../../utils/sceneCameraStops';
 import { readingStops } from '../../utils/readingCamera';
 import { phoneTextFitScale } from '../../utils/phoneTextFit';
+import { projectLabels } from '../../utils/projectLabels';
+import { getSpriteShadowMaskBounds } from '../../utils/spriteShadow';
 import { observeAtmosphereMotion } from '../../utils/atmosphere';
 import { albumSession, claimAudioFocus, onAudioFocus } from '../../audio/albumSession';
 import ReleaseGalleryVideo from '../media/ReleaseGalleryVideo';
@@ -551,7 +553,7 @@ const usePhoneTextFit = (fits, enabled = true) => {
     });
 };
 
-const Billboard = ({ release, x, billboard, hideCover = false, hideArtist = false, loadFull = true, motionEnabled = false, isMotionSettled, shadowSettings, radioShadowProfiles, radioShadowTarget, fitPhoneText = false, projectCover = false }) => {
+const Billboard = ({ release, x, billboard, hideCover = false, hideArtist = false, loadFull = true, motionEnabled = false, isMotionSettled, shadowSettings, radioShadowProfiles, radioShadowTarget, fitPhoneText = false, projectCover = false, projectCamera }) => {
     const language = useSiteLanguage();
     const title = localizedField(release, 'title', language) || (language === 'ru' ? 'Без названия' : 'Untitled');
     const artist = localizedField(release, 'artists', language) || '';
@@ -582,6 +584,16 @@ const Billboard = ({ release, x, billboard, hideCover = false, hideArtist = fals
         const scale = Math.min(billboard.coverSize / w, heightLimit / h);
         return { width: w * scale, height: h * scale };
     }, [tex, billboard.coverSize, projectCover]);
+
+    const coverTop = useMemo(() => {
+        if (!projectCamera || !tex?.image) return null;
+        const bounds = getSpriteShadowMaskBounds(tex.image);
+        return billboard.coverY + height * (bounds.maxV - .5);
+    }, [projectCamera, tex, billboard.coverY, height]);
+    useFrame(() => {
+        if (coverTop === null || !artist || !meshRef.current?.parent.visible) return;
+        projectLabels(textFits.current[0], textFits.current[1], coverTop, projectCamera.current?.stops?.[0]);
+    });
 
     return (
         <group position={[x, 2.6, 0]}>
@@ -1499,6 +1511,7 @@ const Scene = ({ releases, activeItemIndex = 0, activeItemOnly = false, sectionA
                             billboard={billboard}
                             fitPhoneText={showCodeCaption || !simple}
                             projectCover={showCodeCaption && !radioSection}
+                            projectCamera={showCodeCaption && !radioSection && hub?.onPages ? cfgRef : null}
                             hideArtist={hideBillboardArtist}
                             hideCover={!!tvMix}
                             loadFull={Math.abs(index - activeItemIndex) <= 1}
