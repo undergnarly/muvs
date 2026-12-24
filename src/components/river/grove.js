@@ -17,7 +17,6 @@ import { impactInk, mark, precise } from './downbeat';
 
 const rise=(tick,from,to,length)=>ease(from-length,from,tick)-ease(to,to+length,tick);
 function camera(frame,game,path){
-    const hit=game.action;
     const {time,weight}=impact(frame.t,game,frame.still);
     const {w,h,still}=frame;
     const tick=time/beat;
@@ -30,11 +29,10 @@ function camera(frame,game,path){
         accent-=.15*rise(tick,drop-3,drop-2,4);
         accent+=.115*rise(tick,drop+.45,drop+1,3);
     }
-    if(hit?.hit && hit.move==='screen')accent+=.13*rise(tick,hit.tick+.9,hit.tick+1,1);
     const velocity=path.velocity(tick);
-    const zoom=still?1:lens(velocity)*(1+close*.034+accent*.32+weight*.115);
+    const zoom=still?1:lens(velocity)*(1+close*.034+accent*.32);
     const u=Math.min(w*.136,h*.106,112)*zoom;
-    const line=h*(.635+.053*city+.02*city*weight);
+    const line=h*(.635+.053*city);
     const {at,anchor,stage}=framing(tick,w,u,w*(w<h?.255:.285),still);
     const distance=path.at(at);
     const offset=n=>path.offset(at,n);
@@ -74,7 +72,6 @@ function marks(g,{t,tick,w,u,x,line,still},game,art){
 
 function grove({canvas,back,sun,transport,ru},art){
     const game=cadence(),path=road();
-    let seeks=0;
     const view=scenery(back,sun,art);
     const scores=ranking(canvas,game,ru,'grove',transport.tracks);
     const hint=document.createElement('div');
@@ -102,12 +99,7 @@ function grove({canvas,back,sun,transport,ru},art){
         draw(frame){
             const {g,t}=frame;
             game.advance(t);
-            if(game.seeks!==seeks){
-                seeks=game.seeks;
-                path.reset();
-            }
             guide(t,game);
-            path.change(t/beat,game.combo);
             scores.update(t);
             const cam=camera(frame,game,path);
             const {tick}=cam;

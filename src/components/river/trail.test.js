@@ -50,11 +50,12 @@ test('both timing extremes and hands-off misses reach the same landing',()=>{
     }
 });
 
-test('the image slows by half, then catches the untouched song before the next target',()=>{
+test('promotion ink never changes the clock, including mid-jump',()=>{
     for(const gap of [.7,1,2,4]){
         const game={promoted:10*beat,target:10+gap};
         const time=game.promoted+.1*beat;
-        assert.ok(Math.abs(accent(time,game).time-game.promoted-.05*beat)<1e-8);
+        assert.equal(accent(time,game).time,time);
+        assert.ok(accent(time,game).weight>0);
         assert.deepEqual(accent(time,game,true),{time,weight:0});
         let prev=game.promoted;
         for(let i=1;i<=100;i++){

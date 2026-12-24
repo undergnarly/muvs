@@ -91,9 +91,7 @@ export function pose(time,game,offset){
     return {move,progress:p,hit,height,hand,land:0,slip};
 }
 
-// Compress only the image around each tenth strike. Spend the first
-// half of the accent at half speed, then repay the offset before another
-// possible input. This also works when the tenth tap is in the air.
+// A promotion only changes the ink, never the camera or clock.
 export function accent(time,game,still=false){
     const age=(time-game.promoted)/beat;
     if(still || age<0 || !Number.isFinite(age))return {time,weight:0};
@@ -101,6 +99,5 @@ export function accent(time,game,still=false){
     const p=age/span;
     if(p>=1)return {time,weight:0};
     const weight=ease(0,.21,p)*(1-ease(.42,1,p));
-    const delay=p<.46?.5*p:.23*(1-ease(.46,1,p));
-    return {time:time-delay*span*beat,weight};
+    return {time,weight};
 }

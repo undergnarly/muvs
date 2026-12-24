@@ -14,49 +14,16 @@ export function gait(distance,tick=distance/pace){
     return {frame,shift:(n-exact)*lock*stride/32};
 }
 
-const limit=2.46;
-export function speed(combo){
-    return combo<10?1+.05*combo:limit-(limit-1.7)*.94**(combo-10);
-}
+// Integrate the same smoothstep as the lens. Positions are a pure
+// function of the master, even after a seek or a missed input.
+const start=28, drop=128, limit=2.46;
+export const speed=t=>mix(1,limit,ease(start,drop,t));
 export const lens=v=>mix(1.24,.84,clamp((v-1)/(limit-1)));
-
-// Integrate the velocity ramps so even an interrupted boost is continuous.
-// Sample the recent history over a longer interval for approaching marks.
-// Their derivative is (v(now) - (1+k)*v(then))/k, negative for v < 2.5.
 export function road(){
-    const ramps=[];
-    function segment(t){
-        let lo=0,hi=ramps.length;
-        while(lo<hi){
-            const i=(lo+hi)>>1;
-            if(ramps[i].t<=t)lo=i+1;
-            else hi=i;
-        }
-        return ramps[lo-1];
-    }
     function at(t){
-        const r=segment(t);
-        if(!r)return t*pace;
-        const d=t-r.t,p=Math.min(d/r.span,1);
-        const integral=r.span*p*p*p*(1-.5*p)+Math.max(0,d-r.span);
-        return r.start+pace*(r.from*d+(r.to-r.from)*integral);
+        const p=clamp((t-start)/(drop-start));
+        const ramp=(drop-start)*p*p*p*(1-.5*p)+Math.max(0,t-drop);
+        return pace*(t+(limit-1)*ramp);
     }
-    function velocity(t){
-        const r=segment(t);
-        return r?mix(r.from,r.to,ease(0,r.span,t-r.t)):1;
-    }
-    return {
-        at,velocity,
-        offset(t,mark){
-            const d=mark-t,k=1.5;
-            return d<=0?at(mark)-at(t):(at(t)-at(t-k*d))/k;
-        },
-        change(t,combo){
-            const to=speed(combo);
-            if((ramps.at(-1)?.to??1)===to)return;
-            const from=velocity(t);
-            ramps.push({t,start:at(t),from,to,span:to<from?4:1.65});
-        },
-        reset(){ramps.length=0;},
-    };
+    return {at,velocity:speed,offset:(t,mark)=>at(mark)-at(t)};
 }
