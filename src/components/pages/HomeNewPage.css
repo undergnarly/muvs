@@ -304,6 +304,11 @@ body.home-new-active {
 }
 
 .home-new-canvas.is-reading {
+    /* Use the same viewport as the fixed controls. On phones the parent's
+       100vh can extend behind the open browser bar, moving the last stop
+       below the button. The canvas resize also refits the reading camera. */
+    position: fixed;
+    height: auto;
     mask-image: linear-gradient(to bottom, transparent 94px, black 119px, black calc(100% - 101px), transparent calc(100% - 78px));
 }
 .hn-reading-title {
