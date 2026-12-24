@@ -5,7 +5,9 @@ import { ranking } from './ranking';
 import { clamp, ease, random } from './current';
 import { beat, drop, encounter, finale, lensTarget, levelFor, promotes } from './rhythm';
 import { impactFrame } from './impact';
-import { brush, canvasScene, cut, figure, ivory, layer, red, slash, soot, stamp } from './paper';
+import { brush, canvasScene, cut, errorEdges, figure, ivory, layer, red, slash, soot, stamp } from './paper';
+import { honing } from './honing';
+import { forge } from './forge';
 
 // Keep the planted foot level even in the crouch and overhead keyframes.
 const feet=[159,452,770,1067,126,464,774,1095,143,439,765,1092,140,446,778,1099];
@@ -49,6 +51,7 @@ function drops(g,x,y,side,size,age) {
 }
 function stage({canvas,sprites,back,sun,ru,transport,walk}) {
     const game=encounter(transport.audioTime());
+    const preparation=honing(),panel=forge(),damage=errorEdges();
     const hud=ranking(canvas,game,ru,'duel',transport.tracks);
     const mountain=cut(back,Math.ceil(back.width/2),0,Math.floor(back.width/2),Math.floor(back.height/2));
     // Keep the soles planted across the four different walking poses.
@@ -108,6 +111,10 @@ function stage({canvas,sprites,back,sun,ru,transport,walk}) {
     let learned=false;
     function attack(side,second) {
         const now=transport.audioTime(), cue=game.next, previous=game.action;
+        if(now<drop){
+            if(!second)preparation.tap(now);
+            return false;
+        }
         const hit=second?game.follow(now,side):game.strike(now,side);
         const action=game.action;
         if(action && action!==previous && !action.miss){
@@ -129,10 +136,12 @@ function stage({canvas,sprites,back,sun,ru,transport,walk}) {
         const tick=Math.floor(t*8);
         const pulse=still?0:Math.exp(-7*(t/beat%1));
         const intro=t<drop;
+        preparation.advance(t);
         const outro=t>=finale;
         const target=lensTarget(game.combo);
         lens=intro||still?1:lens+(target-lens)*(1-Math.exp(-dt*(target<lens?4.8:10)));
-        const base=still?1:(.19+.81*ease(0,drop,t))*lens*(1-.56*ease(finale,finale+1.6,t));
+        const push=1.04*ease(0,drop*.72,t)*(1-ease(drop-4,drop,t));
+        const base=still?1:(.44+.56*ease(0,drop,t)+push)*lens*(1-.56*ease(finale,finale+1.6,t));
         // Keep the horizon distant while the camera closes on the contact.
         // Peak at 3× the opening fight framing. Stacking another 3× on
         // the streak lens would crop the opponent on portrait screens.
@@ -160,6 +169,7 @@ function stage({canvas,sprites,back,sun,ru,transport,walk}) {
             const lift=Math.max(0,.134*h+size*zoom-floor);
             g.translate(-contact*zoom*focus,lift);
         }
+        if(intro && w<=h)g.translate(0,-h*.052*(1-ease(drop-.8,drop,t)));
         camera(g,cx,zoom);
         const span=cx*(1+1.6*(1-ease(0,drop,t)));
         g.drawImage(ground,cx-span,floor-size*.3,span*2,size*.6);
@@ -167,6 +177,12 @@ function stage({canvas,sprites,back,sun,ru,transport,walk}) {
             if(!still && t<60*beat)approach(g,cx,t,zoom,span);
             else figure(g,sprites,poses[0],cx,floor,size,1);
             g.restore();
+            if(intro){
+                panel(g,w,h,t,preparation,ru,still);
+                damage(g,w,h,t,preparation.missed,still);
+                if(canvas.dataset.sharpened!==String(preparation.hits))
+                    canvas.dataset.sharpened=String(preparation.hits);
+            }
             return;
         }
         const mark=cue && remaining<=cue.lead;
@@ -275,6 +291,7 @@ function stage({canvas,sprites,back,sun,ru,transport,walk}) {
             }
             g.fillText(text,cx,y+19,Math.min(.92*w,320));
         }
+        damage(g,w,h,t,action && !action.hit?action.at:null,still);
         if(canvas.dataset.tier!==String(tier+1))canvas.dataset.tier=String(tier+1);
         if(canvas.dataset.hits!==String(game.hits))canvas.dataset.hits=String(game.hits);
         if(canvas.dataset.combo!==String(game.combo))canvas.dataset.combo=String(game.combo);

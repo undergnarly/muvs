@@ -1,8 +1,37 @@
 import { clamp, dynamics, ease, random } from './current';
 import { profile } from './sound';
 import { skyWave } from './skyWave';
+import { errorStrength } from './honing';
 
 export const soot='#1d1b1d', red='#ba302b', ivory='#fcf8f1';
+
+// Four edge washes, not a full-screen flash. Limit repeated feedback on
+// quick pairs and discard old damage when seeking.
+export function errorEdges(){
+    let seen=-Infinity,at=-Infinity,previous=-Infinity;
+    const ink=layer(256,256);
+    for(let i=0;i<4;i++){
+        const shade=ink.createLinearGradient(0,0,0,41);
+        shade.addColorStop(0,'#bc150ee0');
+        shade.addColorStop(.44,'#bc150e5a');
+        shade.addColorStop(1,'#bc150e00');
+        ink.fillStyle=shade;ink.fillRect(0,0,256,41);
+        ink.translate(256,0);ink.rotate(Math.PI*.5);
+    }
+    return (g,w,h,t,event,still)=>{
+        if(t<previous-.05 || t>previous+.8)at=-Infinity;
+        previous=t;
+        if(Number.isFinite(event) && event!==seen && event<=t){
+            seen=event;
+            if(event-at>.34)at=event;
+        }
+        const alpha=errorStrength(t-at);
+        if(!alpha)return;
+        g.save();g.globalAlpha=alpha*(still?.25:.74);
+        g.drawImage(ink.canvas,0,0,w,h);
+        g.restore();
+    };
+}
 export function layer(w,h) {
     const canvas=document.createElement('canvas');
     canvas.width=w;

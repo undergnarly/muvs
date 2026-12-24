@@ -133,6 +133,20 @@
 }
 
 [data-kind="koto"] .oud-intro { top: 39%; }
+[data-kind="duel"] .oud-intro {
+    top: calc(63px + env(safe-area-inset-top));
+    width: min(360px,94vw);
+    background: radial-gradient(ellipse closest-side, #fcf8f1cf 45%, transparent);
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+}
+[data-kind="duel"] .oud-count { gap: 6px; font-size: 13px; white-space: nowrap; }
+[data-kind="duel"] .oud-count time { font-size: 20px; min-width: 46px; }
+[data-kind="duel"] .oud-name { min-width: 0; margin: 0; }
+[data-kind="duel"] .oud-name input { padding: 0 0 0 3px; height: 38px; }
+[data-kind="duel"] .name-notice { position: absolute; top: 100%; }
+@media (orientation: landscape) {
+    [data-kind="duel"] .oud-intro { left: 20%; width: min(220px,36vw); flex-direction: column; top: 33%; }
+}
 .name-notice { display: block; font-size: 12px; text-align: center; color: #763b36; }
 .name-notice:not(:empty) { margin-top: 7px; }
 @media (max-height: 540px) {

@@ -2,7 +2,7 @@ import ink from './sumi.webp';
 import { cadence, followUp } from './cadence';
 import { beat } from './rhythm';
 import { ease } from './current';
-import { canvasScene, stamp } from './paper';
+import { canvasScene, errorEdges, stamp } from './paper';
 import { ranking } from './ranking';
 import { accent as impact, apex, halls, jumps, pose } from './trail';
 import { scenery } from './park';
@@ -73,6 +73,7 @@ function marks(g,{t,tick,w,u,x,line,still},game,art){
 
 function grove({canvas,back,sun,transport,ru},art){
     const game=cadence(),path=road();
+    const damage=errorEdges();
     const view=scenery(back,sun,art);
     const scores=ranking(canvas,game,ru,'grove',transport.tracks);
     const hint=document.createElement('div');
@@ -149,6 +150,7 @@ function grove({canvas,back,sun,transport,ru},art){
             view.petals(g,cam);
             view.near(g,cam);
             if(tick>=launch)marks(g,cam,game,art);
+            damage(g,cam.w,cam.h,t,game.slipped,cam.still);
         },
         dispose(){
             canvas.removeEventListener('keydown',key);
