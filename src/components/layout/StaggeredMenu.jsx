@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion as Motion } from 'framer-motion';
 import { FaInstagram, FaSoundcloud, FaBandcamp, FaTelegramPlane } from 'react-icons/fa';
 import { ROUTES } from '../../utils/constants';
 import { audienceOff, excludeBrowser, measure } from '../../utils/audience';
@@ -22,6 +22,13 @@ const toSlug = (value) => String(value || '')
 const itemSlug = (item) => toSlug(item?.slug || item?.title || item?.id);
 
 let logoAccentUntil = 0;
+function startLogoAccent() {
+    logoAccentUntil = Date.now() + 3000;
+    return logoAccentUntil;
+}
+function initialLogoAccent() {
+    return logoAccentUntil > Date.now() ? logoAccentUntil : 0;
+}
 
 export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
     const location = useLocation();
@@ -31,7 +38,7 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
     const { siteSettings, releases = [], mixes = [], projects = [] } = useData();
     const [open, setOpen] = useState(false);
     const [expandedItem, setExpandedItem] = useState(null);
-    const [logoAccentEnd, setLogoAccentEnd] = useState(() => logoAccentUntil);
+    const [logoAccentEnd, setLogoAccentEnd] = useState(initialLogoAccent);
     const navigate = useNavigate();
     const wrapperRef = useRef(null);
     const panelRef = useRef(null);
@@ -74,7 +81,7 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
     }, [open]);
 
     useEffect(() => {
-        if (logoAccentEnd <= Date.now()) return undefined;
+        if (!logoAccentEnd) return undefined;
         const timeoutId = window.setTimeout(() => setLogoAccentEnd(0), logoAccentEnd - Date.now());
         return () => window.clearTimeout(timeoutId);
     }, [logoAccentEnd]);
@@ -184,8 +191,7 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
         e.stopPropagation();
         window.clearTimeout(navigationTimer.current);
 
-        logoAccentUntil = Date.now() + 3000;
-        setLogoAccentEnd(logoAccentUntil);
+        setLogoAccentEnd(startLogoAccent());
 
         const homePath = HOME_MENU_PATH;
 
@@ -209,7 +215,7 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
             {/* Pre-layers for stagger effect */}
             <div className="sm-prelayers" aria-hidden="true">
                 {colors.map((c, i) => (
-                    <motion.div
+                    <Motion.div
                         key={i}
                         className="sm-prelayer"
                         style={{ background: c }}
@@ -227,14 +233,14 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
             <header className="staggered-menu-header" aria-label={ru ? 'Верхняя панель навигации' : 'Main navigation header'}>
                 <a
                     href={HOME_MENU_PATH}
-                    className={`sm-logo${logoAccentEnd > Date.now() ? ' is-animating' : ''}`}
+                    className={`sm-logo${logoAccentEnd ? ' is-animating' : ''}`}
                     aria-label={ru ? 'MUVS — главная' : 'MUVS home'}
                     onClick={handleLogoClick}
                 >
                     <div className="sm-logo-img" />
                 </a>
                 <div className="sm-menu-control">
-                    <motion.button
+                    <Motion.button
                         ref={toggleRef}
                         className="sm-toggle"
                         aria-label={open ? (ru ? 'Закрыть меню' : 'Close menu') : openLabel}
@@ -246,36 +252,36 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
                         transition={{ duration: 0.3 }}
                     >
                         <span className="sm-toggle-textWrap" aria-hidden="true">
-                            <motion.span
+                            <Motion.span
                                 className="sm-toggle-textInner"
                                 animate={{ y: open ? '-50%' : '0%' }}
                                 transition={{ duration: 0.5, ease: [0.76, 0, 0.24, 1] }}
                             >
                                 <span className="sm-toggle-line">{ru ? 'Меню' : 'Menu'}</span>
                                 <span className="sm-toggle-line">{ru ? 'Закрыть' : 'Close'}</span>
-                            </motion.span>
+                            </Motion.span>
                         </span>
-                        <motion.span
+                        <Motion.span
                             className="sm-icon"
                             aria-hidden="true"
                             animate={{ rotate: open ? 90 : 0 }}
                             transition={{ duration: 0.4, ease: [0.34, 1.56, 0.64, 1] }}
                         >
-                            <motion.span
+                            <Motion.span
                                 className="sm-icon-line"
                                 animate={{ rotate: open ? 45 : 0 }}
                                 transition={{ duration: 0.4, ease: [0.34, 1.56, 0.64, 1] }}
                             />
-                            <motion.span
+                            <Motion.span
                                 className="sm-icon-line sm-icon-line-v"
                                 animate={{ rotate: open ? 135 : 90 }}
                                 transition={{ duration: 0.4, ease: [0.34, 1.56, 0.64, 1] }}
                             />
-                        </motion.span>
-                    </motion.button>
+                        </Motion.span>
+                    </Motion.button>
                     <AnimatePresence mode="wait" initial={false}>
                         {swipeHintTarget && !open && (
-                            <motion.button
+                            <Motion.button
                                 key={swipeHintTarget}
                                 className={`sm-swipe-label${swipeHintTarget === 'MENU' ? ' is-clickable' : ''}`}
                                 type="button"
@@ -297,13 +303,13 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
                                     <span>{ru ? 'СВАЙП ВВЕРХ' : 'SWIPE UP'}</span>
                                     <span>{ru ? ({ MENU: 'К МЕНЮ', PROJECT: 'К ПРОЕКТУ', ABOUT: 'К НАЧАЛУ', MIX: 'К МИКСУ', RADIO: 'К РАДИО' }[swipeHintTarget] || 'К РЕЛИЗУ') : `TO ${swipeHintTarget}`}</span>
                                 </span>
-                            </motion.button>
+                            </Motion.button>
                         )}
                     </AnimatePresence>
                 </div>
             </header>
 
-            <motion.aside
+            <Motion.aside
                 ref={panelRef}
                 id={panelId}
                 className="staggered-menu-panel"
@@ -336,7 +342,7 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
                                     aria-controls={expandable ? `${prefix}-sm-submenu-${it.key}` : undefined}
                                     aria-current={location.pathname === it.path ? 'page' : undefined}
                                 >
-                                    <motion.span
+                                    <Motion.span
                                         className="sm-panel-itemLabel"
                                         initial={{ y: '140%', rotate: 10, opacity: 1 }}
                                         animate={{
@@ -350,9 +356,9 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
                                         }}
                                     >
                                         {sectionLabel(it.key, it.label, language).toUpperCase()}
-                                    </motion.span>
+                                    </Motion.span>
                                     {expandable && (
-                                        <motion.span
+                                        <Motion.span
                                             className="sm-panel-itemChevron"
                                             aria-hidden="true"
                                             animate={{ rotate: expanded ? 180 : 0 }}
@@ -361,11 +367,11 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
                                             <svg viewBox="0 0 24 24" width="22" height="22">
                                                 <path d="M6 9 L12 15 L18 9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
                                             </svg>
-                                        </motion.span>
+                                        </Motion.span>
                                     )}
                                 </a>
                                 {expandable && (
-                                        <motion.div
+                                        <Motion.div
                                             id={`${prefix}-sm-submenu-${it.key}`}
                                             className="sm-submenu-clip"
                                             inert={!open || !expanded}
@@ -376,7 +382,7 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
                                         >
                                             <div className="sm-submenu-scroll">
                                                 {it.children.map((child, childIndex) => (
-                                                    <motion.a
+                                                    <Motion.a
                                                         key={child.key}
                                                         href={child.path}
                                                         className={`sm-submenu-item${child.path === `${location.pathname}${location.search}` ? ' active' : ''}`}
@@ -395,10 +401,10 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
                                                             <span className="sm-submenu-itemLabel">{child.label}</span>
                                                             {child.meta && <span className="sm-submenu-itemMeta">{child.meta}</span>}
                                                         </span>
-                                                    </motion.a>
+                                                    </Motion.a>
                                                 ))}
                                             </div>
-                                        </motion.div>
+                                        </Motion.div>
                                     )}
                             </li>
                             );
@@ -406,18 +412,18 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
                     </ul>
 
                     <div className="sm-socials" aria-label="Social links">
-                        <motion.h3
+                        <Motion.h3
                             className="sm-socials-title"
                             initial={{ opacity: 0 }}
                             animate={{ opacity: open ? 1 : 0 }}
                             transition={{ duration: 0.5, delay: open ? 0.6 : 0 }}
                         >
                             {ru ? 'Соцсети' : 'Socials'}
-                        </motion.h3>
+                        </Motion.h3>
                         <ul className="sm-socials-list" role="list">
                             {socialItems.map((s, idx) => (
                                 <li key={s.label} className="sm-socials-item">
-                                    <motion.a
+                                    <Motion.a
                                         href={s.link}
                                         onClick={()=>measure('social',s.label.toLowerCase())}
                                         target="_blank"
@@ -436,7 +442,7 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
                                         }}
                                     >
                                         <s.icon size={24} aria-hidden="true" focusable="false" />
-                                    </motion.a>
+                                    </Motion.a>
                                 </li>
                             ))}
                         </ul>
@@ -448,7 +454,7 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
                     </div>
                 </div>
                 <div className="sm-panel-bg" />
-            </motion.aside>
+            </Motion.aside>
         </div>
     );
 };

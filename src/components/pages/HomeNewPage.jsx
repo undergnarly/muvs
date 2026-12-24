@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Html, Text, useTexture } from '@react-three/drei';
-import { AnimatePresence, motion } from 'framer-motion';
 import { useLocation, useNavigate } from 'react-router-dom';
 import Header from '../layout/Header';
 import SceneGrainient from './SceneGrainient';
@@ -15,7 +14,6 @@ import { normalizeVisualEffects } from '../../utils/visualEffects';
 import { sceneDampingAlpha, sceneMotionDelta, sceneTransitionDuration } from '../../utils/visualMotionTiming';
 import { startSettlingFrame } from '../../utils/settlingFrame';
 import { initialSectionApproached, sectionApproachReducer } from '../../utils/sectionApproach';
-import { keyboardSeek } from '../../utils/playerSeek';
 import { scenePublicPath } from '../../utils/scenePublicPath';
 import { sampleSceneCameraStops as sampleStops } from '../../utils/sceneCameraStops';
 import { readingStops } from '../../utils/readingCamera';
@@ -869,16 +867,18 @@ const PolaroidPhoto = ({ image, loadFull }) => {
     );
 };
 
+function configureMap(tex) {
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+}
+function configurePaper(tex) {
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = 4;
+    configureMap(tex);
+}
 const PaperCard = () => {
-    const tex = useTexture('/images/textures/paper.webp');
-    useEffect(() => {
-        if (!tex) return;
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.wrapS = THREE.RepeatWrapping;
-        tex.wrapT = THREE.RepeatWrapping;
-        tex.anisotropy = 4;
-        tex.needsUpdate = true;
-    }, [tex]);
+    const tex = useTexture('/images/textures/paper.webp', configurePaper);
     return (
         <mesh position={[0, 0, 0.004]}>
             <planeGeometry args={[POLAROID_W, POLAROID_H]} />
@@ -1226,6 +1226,10 @@ const HubCamera = ({ cfgRef, stRef, progressRef, releaseOffsetRef, onPhase, onFo
     return null;
 };
 
+// The first stop is a mutable clone owned by the frame loop.
+function moveDolly(pose, target, damping) {
+    pose.z = THREE.MathUtils.lerp(pose.z, target, damping);
+}
 const CamDolly = ({ cfgRef, restZRef, playing, playZ, visualEffectsRef }) => {
     useFrame((_, delta) => {
         const stops = cfgRef.current?.stops;
@@ -1233,7 +1237,7 @@ const CamDolly = ({ cfgRef, restZRef, playing, playZ, visualEffectsRef }) => {
         const target = playing ? playZ : restZRef.current;
         if (target == null) return;
         const damping = sceneDampingAlpha(document.hidden ? 0 : delta, visualEffectsRef.current.transition.durationSeconds, 1, .001);
-        stops[0].pos.z = THREE.MathUtils.lerp(stops[0].pos.z, target, damping);
+        moveDolly(stops[0].pos, target, damping);
     });
     return null;
 };
@@ -1330,8 +1334,7 @@ const extractYouTubeId = (raw) => {
 };
 
 const TVScreen = ({ mix, tv = DEFAULT_TV, playing = false, comingSoon = false }) => {
-    const tex = useTexture('/images/mixes-tv.webp');
-    useEffect(() => { if (tex) { tex.colorSpace = THREE.SRGBColorSpace; tex.needsUpdate = true; } }, [tex]);
+    const tex = useTexture('/images/mixes-tv.webp', configureMap);
     const W = tv.scale;
     const H = W * (TV_NATIVE.h / TV_NATIVE.w);
     const sw = W * (tv.screen.x1 - tv.screen.x0);
@@ -1616,180 +1619,6 @@ const Scene = ({ releases, activeItemIndex = 0, activeItemOnly = false, sectionA
     );
 };
 
-// ================ playlist player ================
-
-const FAKE_BARS = Array.from({ length: 48 }).map((_, i) => {
-    const v = Math.sin(i * 0.55) * 0.5 + Math.sin(i * 1.3) * 0.3 + 0.5;
-    return Math.max(0.18, Math.min(1, v));
-});
-
-const WAVE_BINS = 48;
-
-const waveformCache = new Map();
-
-const analyzeWaveform = async (url, bins = WAVE_BINS) => {
-    if (!url) return null;
-    if (waveformCache.has(url)) return waveformCache.get(url);
-    try {
-        const Ctx = window.AudioContext || window.webkitAudioContext;
-        if (!Ctx) return null;
-        const ctx = new Ctx();
-        const res = await fetch(url);
-        if (!res.ok) { ctx.close?.(); return null; }
-        const buf = await res.arrayBuffer();
-        const audio = await ctx.decodeAudioData(buf);
-        const data = audio.getChannelData(0);
-        const step = Math.max(1, Math.floor(data.length / bins));
-        const out = new Array(bins);
-        let max = 0;
-        for (let i = 0; i < bins; i++) {
-            let sum = 0;
-            const start = i * step;
-            const end = Math.min(data.length, start + step);
-            for (let j = start; j < end; j++) {
-                const v = data[j] || 0;
-                sum += v * v;
-            }
-            const rms = Math.sqrt(sum / Math.max(1, end - start));
-            out[i] = rms;
-            if (rms > max) max = rms;
-        }
-        const normalized = out.map((v) => Math.max(0.12, max > 0 ? v / max : 0.5));
-        waveformCache.set(url, normalized);
-        ctx.close?.();
-        return normalized;
-    } catch { return null; }
-};
-
-const getTrackUrl = (t) => t?.audioFile || t?.audioUrl || t?.audio || t?.url || '';
-const getTrackTitle = (t, i) => t?.title || `TRACK ${String(i + 1).padStart(2, '0')}`;
-const formatTime = (seconds) => {
-    if (!isFinite(seconds) || seconds < 0) return '';
-    const m = Math.floor(seconds / 60);
-    const s = Math.floor(seconds % 60);
-    return `${m}:${s.toString().padStart(2, '0')}`;
-};
-
-const usePlaylistPlayer = (tracks) => {
-    const audioRef = useRef(null);
-    const [currentIndex, setCurrentIndex] = useState(0);
-    const [playing, setPlaying] = useState(false);
-    const [progress, setProgress] = useState(0);
-    const [duration, setDuration] = useState(0);
-    const [waveform, setWaveform] = useState(null);
-    const trackCount = tracks.length;
-
-    useEffect(() => {
-        if (typeof window === 'undefined') return;
-        const a = new Audio();
-        a.preload = 'metadata';
-        audioRef.current = a;
-        return () => {
-            try { a.pause(); a.src = ''; } catch { /* ignore */ }
-        };
-    }, []);
-
-    const currentTrack = trackCount > 0 ? tracks[currentIndex % trackCount] : null;
-    const currentUrl = getTrackUrl(currentTrack);
-
-    useEffect(() => {
-        const a = audioRef.current;
-        if (!a) return;
-        const onTime = () => {
-            if (a.duration > 0) setProgress(a.currentTime / a.duration);
-        };
-        const onMeta = () => setDuration(a.duration || 0);
-        const onPlay = () => setPlaying(true);
-        const onPause = () => setPlaying(false);
-        const onEnd = () => {
-            setPlaying(false);
-            if (trackCount > 1) {
-                setCurrentIndex((i) => (i + 1) % trackCount);
-            }
-        };
-        a.addEventListener('timeupdate', onTime);
-        a.addEventListener('loadedmetadata', onMeta);
-        a.addEventListener('play', onPlay);
-        a.addEventListener('pause', onPause);
-        a.addEventListener('ended', onEnd);
-        return () => {
-            a.removeEventListener('timeupdate', onTime);
-            a.removeEventListener('loadedmetadata', onMeta);
-            a.removeEventListener('play', onPlay);
-            a.removeEventListener('pause', onPause);
-            a.removeEventListener('ended', onEnd);
-        };
-    }, [trackCount]);
-
-    // Track change: load new src + waveform
-    useEffect(() => {
-        const a = audioRef.current;
-        if (!a) return;
-        setProgress(0);
-        setWaveform(null);
-        setDuration(0);
-        if (!currentUrl) {
-            try { a.pause(); a.removeAttribute('src'); a.load(); } catch { /* ignore */ }
-            return;
-        }
-        try { a.src = currentUrl; a.load(); } catch { /* ignore */ }
-        let cancelled = false;
-        analyzeWaveform(currentUrl).then((w) => { if (!cancelled && w) setWaveform(w); });
-        return () => { cancelled = true; };
-    }, [currentUrl]);
-
-    const toggle = useCallback(() => {
-        const a = audioRef.current;
-        if (!a || !currentUrl) return;
-        if (a.paused) {
-            a.play().catch(() => setPlaying(false));
-        } else {
-            a.pause();
-        }
-    }, [currentUrl]);
-
-    const next = useCallback(() => {
-        if (trackCount < 2) return;
-        setCurrentIndex((i) => (i + 1) % trackCount);
-    }, [trackCount]);
-
-    const prev = useCallback(() => {
-        if (trackCount < 2) return;
-        setCurrentIndex((i) => (i - 1 + trackCount) % trackCount);
-    }, [trackCount]);
-
-    const seek = useCallback((rel) => {
-        const a = audioRef.current;
-        if (!a || !a.duration) return;
-        a.currentTime = rel * a.duration;
-        if (a.paused) a.play().catch(() => setPlaying(false));
-    }, []);
-
-    const playIndex = useCallback((idx) => {
-        if (idx < 0 || idx >= trackCount) return;
-        setCurrentIndex(idx);
-        // play after src change in next tick
-        const a = audioRef.current;
-        if (a) {
-            const onCanPlay = () => {
-                a.removeEventListener('canplay', onCanPlay);
-                a.play().catch(() => setPlaying(false));
-            };
-            a.addEventListener('canplay', onCanPlay);
-        }
-    }, [trackCount]);
-
-    return {
-        currentIndex,
-        currentTrack,
-        currentUrl,
-        playing,
-        progress,
-        duration,
-        waveform,
-        toggle, next, prev, seek, playIndex,
-    };
-};
 
 const PlayPauseIcon = ({ playing }) => (
     playing ? (
@@ -1798,159 +1627,6 @@ const PlayPauseIcon = ({ playing }) => (
         <svg viewBox="0 0 24 24" width="20" height="20"><path d="M7 4 L20 12 L7 20 Z" fill="currentColor" /></svg>
     )
 );
-
-const PlayingPulse = () => (
-    <span className="hn-pulse" aria-hidden="true">
-        <span /><span /><span />
-    </span>
-);
-
-const Player = ({ release }) => {
-    const ru = useSiteLanguage() === 'ru';
-    const tracks = useMemo(() => (release?.tracks?.length ? release.tracks : []), [release]);
-    const releaseTitle = release ? `${release.artists || ''} — ${release.title || ''}`.replace(/^—\s*|\s*—\s*$/g, '') : '';
-    const player = usePlaylistPlayer(tracks);
-    const [expanded, setExpanded] = useState(false);
-    const hasTracks = tracks.length > 0;
-    const bars = player.waveform || FAKE_BARS;
-    const liveTitle = player.currentTrack ? `${player.currentTrack.artist || release?.artists || ''} — ${getTrackTitle(player.currentTrack, player.currentIndex)}`.replace(/^—\s*|\s*—\s*$/g, '') : '';
-    const title = liveTitle || releaseTitle;
-
-    const onWaveClick = (e) => {
-        const rect = e.currentTarget.getBoundingClientRect();
-        const rel = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-        player.seek(rel);
-    };
-    const onWaveKeyDown = (event) => {
-        const next = keyboardSeek(event.key, player.progress, player.duration);
-        if (next === null || !player.currentUrl) return;
-        event.preventDefault();
-        event.stopPropagation();
-        player.seek(next);
-    };
-
-    return (
-        <div className={`hn-player${expanded ? ' expanded' : ''}`}>
-            <AnimatePresence initial={false}>
-                {expanded && hasTracks && (
-                    <motion.div
-                        key="drawer"
-                        className="hn-player-drawer"
-                        initial={{ height: 0, opacity: 0 }}
-                        animate={{ height: 'auto', opacity: 1 }}
-                        exit={{ height: 0, opacity: 0 }}
-                        transition={{ duration: 0.32, ease: [0.32, 0.72, 0, 1] }}
-                    >
-                        <div className="hn-player-drawer-inner">
-                            <div className="hn-player-drawer-head">
-                                <span>{ru ? 'ПЛЕЙЛИСТ' : 'NOW PLAYING'}</span>
-                                <span>{ru ? `ТРЕКИ: ${tracks.length}` : `${tracks.length} ${tracks.length === 1 ? 'TRACK' : 'TRACKS'}`}</span>
-                            </div>
-                            <ul className="hn-player-tracks">
-                                {tracks.map((t, i) => {
-                                    const active = i === player.currentIndex;
-                                    const url = getTrackUrl(t);
-                                    return (
-                                        <li
-                                            key={t.id || i}
-                                        >
-                                            <button type="button" disabled={!url}
-                                                className={`hn-player-track${active ? ' active' : ''}${!url ? ' disabled' : ''}`}
-                                                aria-current={active ? 'true' : undefined}
-                                                onClick={() => player.playIndex(i)}>
-                                            <span className="hn-player-track-num">{String(i + 1).padStart(2, '0')}</span>
-                                            <span className="hn-player-track-title">{getTrackTitle(t, i)}</span>
-                                            <span className="hn-player-track-meta">
-                                                {active && player.playing ? <PlayingPulse /> : (t.duration || formatTime(active ? player.duration : 0) || '')}
-                                            </span>
-                                            </button>
-                                        </li>
-                                    );
-                                })}
-                            </ul>
-                        </div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
-
-            <div className="hn-player-bar-row">
-                <button
-                    className="hn-player-nav"
-                    onClick={player.prev}
-                    disabled={tracks.length < 2}
-                    aria-label={ru ? 'Предыдущий трек' : 'Previous track'}
-                >
-                    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-                        <path d="M15 6 L9 12 L15 18" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
-                    </svg>
-                </button>
-
-                <div className="hn-player-pill">
-                    <div className="hn-player-title">{title || (ru ? 'НЕТ АУДИО' : 'NO TRACK')}</div>
-                    <div className="hn-player-row">
-                        <button
-                            className="hn-player-play"
-                            onClick={player.toggle}
-                            disabled={!player.currentUrl}
-                            aria-label={player.playing ? (ru ? 'Пауза' : 'Pause') : (ru ? 'Воспроизвести' : 'Play')}
-                        >
-                            <PlayPauseIcon playing={player.playing} />
-                        </button>
-
-                        <div
-                            className="hn-player-wave"
-                            role="slider"
-                            aria-label={ru ? 'Позиция в треке' : 'Track position'}
-                            aria-valuemin={0}
-                            aria-valuemax={1}
-                            aria-valuenow={player.progress}
-                            aria-valuetext={`${formatTime(player.progress * player.duration)} ${ru ? 'из' : 'of'} ${formatTime(player.duration)}`}
-                            tabIndex={player.currentUrl ? 0 : -1}
-                            aria-disabled={!player.currentUrl}
-                            onClick={player.currentUrl ? onWaveClick : undefined}
-                            onKeyDown={onWaveKeyDown}
-                        >
-                            {bars.map((h, i) => {
-                                const pos = (i + 0.5) / bars.length;
-                                const played = pos <= player.progress;
-                                return (
-                                    <span
-                                        key={i}
-                                        className={`hn-player-bar${played ? ' played' : ''}`}
-                                        style={{ height: `${h * 100}%` }}
-                                    />
-                                );
-                            })}
-                        </div>
-
-                        <button
-                            className="hn-player-expand"
-                            onClick={() => setExpanded((v) => !v)}
-                            disabled={!hasTracks}
-                            aria-label={expanded ? (ru ? 'Свернуть плейлист' : 'Collapse playlist') : (ru ? 'Развернуть плейлист' : 'Expand playlist')}
-                            aria-expanded={expanded}
-                        >
-                            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" style={{ transform: expanded ? 'rotate(180deg)' : 'rotate(0)', transition: 'transform 0.25s ease' }}>
-                                <path d="M6 14 L12 8 L18 14" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
-                            </svg>
-                        </button>
-                    </div>
-                </div>
-
-                <button
-                    className="hn-player-nav"
-                    onClick={player.next}
-                    disabled={tracks.length < 2}
-                    aria-label={ru ? 'Следующий трек' : 'Next track'}
-                >
-                    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-                        <path d="M9 6 L15 12 L9 18" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
-                    </svg>
-                </button>
-            </div>
-        </div>
-    );
-};
 
 // ================ mix switcher ================
 
@@ -2468,9 +2144,9 @@ export const Scene3DShell = ({
         stops: buildDefaultStops(stopCount + defaultStopOffset).slice(defaultStopOffset),
     }), [stopCount, defaultStopOffset]);
 
-    const [cfg, setCfg] = useState(initialCfg);
-    const [cfgReady, setCfgReady] = useState(false);
-    const cfgRef = useRef(cfg);
+    const [draft, setDraft] = useState(null);
+    const cfgReady = isLoaded;
+    const cfgRef = useRef(initialCfg);
 
     // ---- hub (3D ring menu) state ----
     // Returning from a foreign section: the initializer only READS (StrictMode
@@ -2497,8 +2173,9 @@ export const Scene3DShell = ({
         if (!hub) return;
         try { sessionStorage.removeItem(HUB_RETURN_KEY); } catch { /* ignore */ }
     }, [hub]);
+    const initialPhase = !hub || hubInit.entered ? 'section' : (hubInit.returning ? 'foreign' : 'menu');
     const hubStateRef = useRef(hub ? {
-        phase: hubInit.entered ? 'section' : (hubInit.returning ? 'foreign' : 'menu'),
+        phase: initialPhase,
         tt: (hubInit.entered || hubInit.returning) ? 1 : 0,
         dir: hubInit.returning ? -1 : 0,
         menuIndex: hubInit.idx + HUB_ITEMS.length,
@@ -2509,7 +2186,7 @@ export const Scene3DShell = ({
         foreignKey: null,
         done: false,
     } : null);
-    const [hubPhase, setHubPhase] = useState(() => (hub ? hubStateRef.current.phase : 'section'));
+    const [hubPhase, setHubPhase] = useState(initialPhase);
     const [sectionApproached, approachSection] = useReducer(sectionApproachReducer,
         { hub, phase: hubPhase }, initialSectionApproached);
     const [ringIndex, setRingIndex] = useState(hubInit?.idx ?? 0);
@@ -2520,10 +2197,6 @@ export const Scene3DShell = ({
         : hub && activeKey === 'mixes' ? 2
         : reading ? 1 + Math.max(1, pages.length)
         : hub && activeKey === 'music' ? Math.min(3, stopCount) : stopCount;
-    useLayoutEffect(() => {
-        const stops = reading && pages.length ? [cfg.stops[0], ...pages] : cfg.stops.slice(0, activeStopCount);
-        cfgRef.current = { ...cfg, stops };
-    }, [activeStopCount, cfg, pages, reading]);
     const sectionControls = !hub || hubPhase === 'section';
     const cfgContext = hub && hubPhase === 'menu' ? 'menu' : activeKey;
     const activeServerCfgKey = cfgContext === 'menu'
@@ -2628,7 +2301,8 @@ export const Scene3DShell = ({
     const activeSection = hub ? (hubSections[activeKey] || musicSection) : musicSection;
     const effectiveItems = activeSection.items;
     const sectionEntryStop = activeSection.entryStop ?? 0;
-    const [mixIndex, setMixIndex] = useState(0);
+    const [mixIndex, setMixIndex] = useState(() => initialKey === 'mixes' && initialItemSlug
+        ? Math.max(0, mixesItems.findIndex(m => toSlug(m) === toSlug({slug:initialItemSlug}))) : 0);
     const [mixPlaying, setMixPlaying] = useState(false);
     const [tunerScope, setTunerScope] = useState('item');
     const effectiveMixes = activeSection.tvMixes;
@@ -2710,6 +2384,7 @@ export const Scene3DShell = ({
     const selectMix = useCallback((index) => {
         if (index === mixIndex) return;
         beginSceneMotion('section-mix');
+        setMixPlaying(false);
         setMixIndex(index);
     }, [mixIndex]);
     const tunerItemIndex = effectiveMixes ? mixIndex : releaseSwitcher.current;
@@ -2717,9 +2392,8 @@ export const Scene3DShell = ({
     const tunerItemKey = tunerItem ? sceneItemKey(tunerItem, tunerItemIndex) : null;
     const tunerConfigKey = tunerScope === 'item' ? tunerItemKey : null;
 
-    useLayoutEffect(() => {
-        if (!isLoaded) return;
-
+    const savedCfg = useMemo(() => {
+        if (!isLoaded) return initialCfg;
         const legacyServerCfg = serverCfgKey ? siteSettings?.[serverCfgKey] : null;
         const sectionServerCfg = activeServerCfgKey ? siteSettings?.[activeServerCfgKey] : null;
         let localFallback = null;
@@ -2731,9 +2405,7 @@ export const Scene3DShell = ({
         }
 
         if (cfgContext === 'menu') {
-            setCfg(hydrateCfg(sectionServerCfg, stopCount) || localFallback || initialCfg);
-            setCfgReady(true);
-            return;
+            return hydrateCfg(sectionServerCfg, stopCount) || localFallback || initialCfg;
         }
 
         const sectionCfg = hydrateCfg(sectionServerCfg, stopCount)
@@ -2746,21 +2418,20 @@ export const Scene3DShell = ({
             ? hydrateCfg(siteSettings?.sceneItemConfigs?.[cfgContext]?.[tunerConfigKey], stopCount)
             : null;
         const menuCfg = hydrateCfg(legacyServerCfg, stopCount) || initialCfg;
-        setCfg({ ...(itemCfg || sectionCfg), hub: menuCfg.hub || DEFAULT_HUB });
-        setCfgReady(true);
+        return { ...(itemCfg || sectionCfg), hub: menuCfg.hub || DEFAULT_HUB };
     }, [
         activeServerCfgKey, cfgContext, cfgStorageKey, initialCfg, isLoaded,
         serverCfgKey, siteSettings, stopCount, tunerConfigKey,
     ]);
 
-    const previousActiveKeyRef = useRef(activeKey);
+    const cfg = draft?.base === savedCfg ? draft.value : savedCfg;
+    const setCfg = useCallback(value => setDraft({ base: savedCfg, value }), [savedCfg]);
+    useLayoutEffect(() => {
+        const stops = reading && pages.length ? [cfg.stops[0], ...pages] : cfg.stops.slice(0, activeStopCount);
+        if (activeKey === 'mixes') stops[0] = { ...stops[0], pos: { ...stops[0].pos } };
+        cfgRef.current = { ...cfg, stops };
+    }, [activeKey, activeStopCount, cfg, pages, reading]);
     useEffect(() => {
-        const sectionChanged = previousActiveKeyRef.current !== activeKey;
-        previousActiveKeyRef.current = activeKey;
-        if (sectionChanged) {
-            releaseSwitcher.jumpTo(0);
-            setTunerScope('item');
-        }
         const nextStop = hub ? sectionEntryStop : initialStop;
         goTo(nextStop, true, nextStop);
     }, [activeKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -2797,7 +2468,12 @@ export const Scene3DShell = ({
         const item = HUB_ITEMS[hubMod(st.menuIndex)];
         if (HUB_IN_CANVAS.has(item.key)) {
             const entryStop = hubSections[item.key]?.entryStop ?? 0;
-            if (item.key !== activeKey) jumpSectionItem(0);
+            if (item.key !== activeKey) {
+                jumpSectionItem(0);
+                setTunerScope('item');
+                setMixIndex(0);
+                setMixPlaying(false);
+            }
             setActiveKey(item.key);
             startTravelIn(entryStop, swipe === true);
         } else {
@@ -2950,12 +2626,12 @@ export const Scene3DShell = ({
 
     useEffect(() => {
         if (hub && (hubPhase !== 'section' || !engaged)) return;
-        const center = effectiveMixes ? mixIndex : releaseSwitcher.current;
+        const center = tunerItemIndex;
         [center - 1, center, center + 1]
             .filter((index) => index >= 0 && index < effectiveItems.length)
             .flatMap((index) => itemImageUrls(effectiveItems[index], !reading))
             .forEach((url) => preloadImage(getObjectPosterSrc(url), 'low'));
-    }, [effectiveItems, effectiveMixes, hub, hubPhase, mixIndex, releaseSwitcher.current, reading, engaged]);
+    }, [effectiveItems, hub, hubPhase, tunerItemIndex, reading, engaged]);
 
     const hubProps = hub ? {
         engaged,
@@ -3002,15 +2678,6 @@ export const Scene3DShell = ({
         }
     }, [activeKey, currentMix, currentRelease, effectiveMixes, hub, hubPhase]);
 
-    useEffect(() => {
-        const requestedSlug = toSlug({ slug: initialItemSlug });
-        const requestedIndex = activeKey === 'mixes' && requestedSlug
-            ? effectiveItems.findIndex((item) => toSlug(item) === requestedSlug)
-            : -1;
-        setMixIndex(requestedIndex >= 0 ? requestedIndex : 0);
-        setMixPlaying(false);
-    }, [activeKey, effectiveItems, initialItemSlug]);
-    useEffect(() => { setMixPlaying(false); }, [mixIndex]);
 
     // Camera dolly toward TV when playing — reads rest z from current cfg.
     // Only refresh the captured rest z when cfg changes via setCfg (full object
@@ -3074,7 +2741,7 @@ export const Scene3DShell = ({
         localStorage.removeItem(cfgStorageKey);
         setCfg(initialCfg);
     }, [
-        activeServerCfgKey, cfgContext, cfgStorageKey, hub, initialCfg,
+        activeServerCfgKey, cfgContext, cfgStorageKey, hub, initialCfg, setCfg,
         siteSettings, tunerConfigKey, updateSiteSettings,
     ]);
 
