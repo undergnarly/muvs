@@ -1,5 +1,7 @@
 # State
 
+2026-12-25 · 12-01–05. Mobile showcase: measured About/Code reading stops, Music → Code → Mixes → About → Radio, lighter first load, bilingual Code projects with screenshot galleries and Telegram drafts, and track-specific Veiled Game transitions. Build and 178 checks passed. Mobile UI tested with simulated transport events, not audio playback. After deployment apply the guarded portfolio edit once; further edits use the CMS. Source: muvs.
+
 2026-12-24 · 11-04–05. Studio supports optional word timings, a private alternate recording and local backing tracks. The production build, 45 tests and phone-width Chromium playback passed, including source changes, section repeat and a legacy take. Use explicit JSX imports to avoid case-insensitive module resolution collisions on Windows.
 
 2026-12-24 · 11-01–03. Studio has a private lyrics library independent of releases, with phone editing, batch import and a synced player for prepared takes. See docs/STUDIO.md. Keep all user documents, timing files and recordings outside the release tree.

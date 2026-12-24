@@ -1,5 +1,11 @@
 # Roadmap
 
+## Phase 12 — Public mobile showcase
+
+- [x] 12-01–03 · Readable About, release discovery and on-demand scene loading.
+- [x] 12-04 · Artist tools, project previews and a Telegram inquiry path.
+- [x] 12-05 · Veiled player to matching interactive scene.
+
 ## Phase 11 — Private lyrics
 
 - [x] 11-01 · Separate protected documents with revision checks and authenticated media.
