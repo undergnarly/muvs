@@ -551,7 +551,7 @@ const usePhoneTextFit = (fits, enabled = true) => {
     });
 };
 
-const Billboard = ({ release, x, billboard, hideCover = false, hideArtist = false, loadFull = true, motionEnabled = false, isMotionSettled, shadowSettings, radioShadowProfiles, radioShadowTarget, fitPhoneText = false }) => {
+const Billboard = ({ release, x, billboard, hideCover = false, hideArtist = false, loadFull = true, motionEnabled = false, isMotionSettled, shadowSettings, radioShadowProfiles, radioShadowTarget, fitPhoneText = false, projectCover = false }) => {
     const language = useSiteLanguage();
     const title = localizedField(release, 'title', language) || (language === 'ru' ? 'Без названия' : 'Untitled');
     const artist = localizedField(release, 'artists', language) || '';
@@ -576,10 +576,12 @@ const Billboard = ({ release, x, billboard, hideCover = false, hideArtist = fals
         const img = tex?.image;
         const w = img?.naturalWidth || img?.width || 1;
         const h = img?.naturalHeight || img?.height || 1;
-        const aspect = w / h;
-        if (aspect >= 1) return { width: billboard.coverSize, height: billboard.coverSize / aspect };
-        return { width: billboard.coverSize * aspect, height: billboard.coverSize };
-    }, [tex, billboard.coverSize]);
+        // Reserve space between Code's subtitle and fixed summary for
+        // square or portrait art. Keep full width on landscape screenshots.
+        const heightLimit = billboard.coverSize * (projectCover ? .89 : 1);
+        const scale = Math.min(billboard.coverSize / w, heightLimit / h);
+        return { width: w * scale, height: h * scale };
+    }, [tex, billboard.coverSize, projectCover]);
 
     return (
         <group position={[x, 2.6, 0]}>
@@ -1496,6 +1498,7 @@ const Scene = ({ releases, activeItemIndex = 0, activeItemOnly = false, sectionA
                             x={index * RELEASE_SPACING}
                             billboard={billboard}
                             fitPhoneText={showCodeCaption || !simple}
+                            projectCover={showCodeCaption && !radioSection}
                             hideArtist={hideBillboardArtist}
                             hideCover={!!tvMix}
                             loadFull={Math.abs(index - activeItemIndex) <= 1}
