@@ -6,6 +6,8 @@
 - [x] 12-04 · Artist tools, project previews and a Telegram inquiry path.
 - [x] 12-05 · Veiled player to matching interactive scene.
 - [x] 12-06–07 · Cyrillic font matching and reversible public Radio pause.
+- [x] 12-08–09 · Studio, AdsUp and Aurora gallery, mobile release pill, shared game pitch line.
+- [x] 12-10–12 · Track-locked speed, low gates, flying kicks, consistent silhouettes and foreground parallax.
 
 ## Phase 11 — Private lyrics
 
