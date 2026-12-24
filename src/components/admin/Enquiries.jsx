@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import './Audience.css';
 
 export default function Enquiries() {
     const [inbox,setInbox] = useState(null);

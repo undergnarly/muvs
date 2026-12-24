@@ -80,7 +80,8 @@
     background: #fafafa;
     overscroll-behavior: contain;
 }
-.project-dialog::backdrop { background: rgb(12 12 12 / 68%); }
+.project-dialog::backdrop { background: rgb(12 12 12 / 72%); }
+body:has(.project-dialog[open]) :is(.project-dock,.project-summary) { visibility:hidden; }
 .project-sheet { padding: 16px 22px; display: grid; gap: 12px; text-align: left; }
 .project-head { justify-content: space-between; }
 .project-head strong { font-weight: 800; letter-spacing: .04em; font-size: 14px; }

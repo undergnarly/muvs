@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { FaInstagram, FaSoundcloud, FaBandcamp, FaTelegramPlane } from 'react-icons/fa';
 import { ROUTES } from '../../utils/constants';
-import { measure } from '../../utils/audience';
+import { audienceOff, excludeBrowser, measure } from '../../utils/audience';
 import { visibleMix, visibleProject } from '../../utils/portfolio';
 import { RADIO_PUBLIC, RADIO_STATIONS } from '../../data/radio';
 import { HOME_MENU_PATH } from '../../utils/homeEntry';
@@ -87,6 +87,7 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
     const accentColor = '#ccff00';
 
     const socialLinks = siteSettings?.socialLinks || {};
+    const [excluded,setExcluded] = useState(audienceOff);
     const socialItems = [
         { label: 'Instagram', link: socialLinks.instagram, icon: FaInstagram },
         { label: 'SoundCloud', link: socialLinks.soundcloud, icon: FaSoundcloud },
@@ -439,6 +440,11 @@ export const StaggeredMenu = ({ theme = 'light', swipeHintTarget = null }) => {
                                 </li>
                             ))}
                         </ul>
+                        <button type="button" className="sm-count" aria-pressed={excluded}
+                            onClick={async()=>{ await excludeBrowser(!excluded); setExcluded(audienceOff()); }}>
+                            {ru ? (excluded ? 'Статистика отключена' : 'Не учитывать мои визиты')
+                                : (excluded ? 'Analytics off' : 'Exclude my visits')}
+                        </button>
                     </div>
                 </div>
                 <div className="sm-panel-bg" />

@@ -39,7 +39,7 @@ function acquisition() {
     const raw = (params.get('utm_source') || host).toLowerCase();
     const source = ['instagram','facebook','telegram','google','youtube','soundcloud','bandcamp'].find(name =>
         raw === name || raw.startsWith(name + '.') || raw.includes('.' + name + '.'))
-        || ({ig:'instagram',fb:'facebook',tg:'telegram','t.me':'telegram'})[raw]
+        || new Map([['ig','instagram'],['fb','facebook'],['tg','telegram'],['t.me','telegram']]).get(raw)
         || (raw && raw !== location.hostname ? 'referral' : 'direct');
     const campaign = params.get('utm_campaign') || '';
     return { source, campaign: /^[a-z0-9_-]{1,36}$/i.test(campaign) ? campaign : '' };

@@ -2,5 +2,8 @@
 .enquiry input[type=email] { width:100%; display:block; box-sizing:border-box; background:#fff; border:1px solid #aaa; margin-top:6px; padding:12px; font:inherit; font-size:16px; color:#151515; border-radius:14px; user-select:text; }
 .enquiry [role=alert] { color:#9e1b17; }
 .project-sheet .enquiry-direct { border:1px solid currentColor; }
+.project-dialog .enquiry a:not(.project-primary) { color:#171717; text-decoration:underline; text-underline-offset:3px; }
+.project-dialog .enquiry a.project-primary { color:white; }
+.project-dialog .enquiry a.project-primary:hover { color:#171717; background:#d4ff00; }
 .enquiry :disabled { opacity:.62; }
 .enquiry textarea { min-height:72px; }

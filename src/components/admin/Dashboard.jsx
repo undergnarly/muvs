@@ -3,6 +3,7 @@ import { useData } from '../../context/DataContext';
 import { FaMusic, FaCode, FaCompactDisc, FaChartLine, FaEnvelope, FaEye } from 'react-icons/fa';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { normalizeDashboardStats } from '../../utils/dashboardStats';
+import Audience from './Audience';
 
 const StatCard = ({ title, count, icon: Icon, color }) => (
     <div style={{
@@ -229,4 +230,9 @@ const Dashboard = () => {
     );
 };
 
-export default Dashboard;
+export default function Overview() {
+    return <>
+        <Audience />
+        <details className="aud-archive"><summary>Архив · прежняя статистика и инструменты</summary><Dashboard /></details>
+    </>;
+}
