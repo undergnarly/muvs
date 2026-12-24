@@ -2,6 +2,7 @@ import * as T from 'three';
 import atlasUrl from './sumi.webp';
 import jungleUrl from './jungle.webp';
 import { profile } from './sound';
+import { skyWave } from './skyWave';
 import { lagoon } from './lagoon';
 import { bend, clamp, course, dynamics, headingAt, helm, ease, mix, stages, steer } from './current';
 import { ricePaper, paintSheet, monumentModel } from './ink';
@@ -12,14 +13,15 @@ import { shoals } from './shoals';
 import { pulse as rhythmPulse } from './pulse';
 
 export async function prepare(url, kind) {
+    const wave=skyWave(url);
     const jungle=kind==='dub';
     const image=new Image();
     image.src=jungle?jungleUrl:atlasUrl;
     const [,data]=await Promise.all([image.decode(),profile(url)]);
-    return { mount: (canvas,journey,transport,ru)=>mount(canvas,transport,image,data,jungle,ru) };
+    return { mount: (canvas,journey,transport,ru)=>mount(canvas,transport,image,data,jungle,ru,wave) };
 }
 
-function mount(canvas,transport,image,data,jungle,ru) {
+function mount(canvas,transport,image,data,jungle,ru,wave) {
     const mobile=matchMedia('(pointer: coarse)').matches;
     const context=canvas.getContext('webgl2',{antialias:!mobile,alpha:false});
     if(!context)throw new Error('No WebGL 2');
@@ -29,7 +31,11 @@ function mount(canvas,transport,image,data,jungle,ru) {
     const atlas=new T.Texture(image);
     atlas.needsUpdate=true;
     const mirror=new T.WebGLRenderTarget(1,1);
+    const pitch=new T.DataTexture(wave.pixels,wave.pixels.length,1,T.RedFormat);
+    pitch.magFilter=pitch.minFilter=T.LinearFilter;
+    pitch.needsUpdate=true;
     const u={
+        pitch:{value:pitch},waveSize:{value:new T.Vector2(wave.count,1)},
         jungle:{value:Number(jungle)},hullScale:{value:1},
         sheetArt:{value:atlas},grain:{value:ricePaper()},mirror:{value:mirror.texture},
         heading:{value:0},eye:{value:new T.Vector3()},skiff:{value:new T.Vector2()},angle:{value:0},
@@ -78,6 +84,7 @@ function mount(canvas,transport,image,data,jungle,ru) {
         const reflection=mobile?.51:.67;
         mirror.setSize(Math.round(w*pixel*reflection),Math.round(h*pixel*reflection));
         u.pixel.value=pixel;
+        u.waveSize.value.y=h;
         u.aspect.value=camera.aspect=w/h;
         u.lens.value=clamp(1.03+.09*(w/h-.48),.99,1.16);
         camera.fov=T.MathUtils.radToDeg(2*Math.atan(.5/u.lens.value));
@@ -97,6 +104,10 @@ function mount(canvas,transport,image,data,jungle,ru) {
         if(!change && (clock>=3.9 || still) && (!playing && previousAudio===audio) &&
             Math.abs(target-pan)<.001 && Math.abs(rudder)<.001 && previousPlaying===playing) return;
         previousPlaying=playing;
+        if(wave.update(audio,still)){
+            u.waveSize.value.x=wave.count;
+            pitch.needsUpdate=true;
+        }
         const dt=clamp((now-(prev??now))*.001,0,.085);
         prev=now;
         const audioStep=audio-(previousAudio??audio);
@@ -189,6 +200,7 @@ function mount(canvas,transport,image,data,jungle,ru) {
         scene.traverse(o=>{o.geometry?.dispose();if(o.material)materials.add(o.material);});
         materials.forEach(m=>m.dispose());
         u.grain.value.dispose();
+        pitch.dispose();
 
         statue.dispose();
         atlas.dispose();

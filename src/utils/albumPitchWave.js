@@ -26,16 +26,42 @@ export function decodePitchWave(buffer) {
     return { fps, points, frames, samples: new Uint8Array(buffer, 12) };
 }
 
-export function pitchWavePath({ fps, points, frames, samples }, time) {
+const cache = new Map();
+export function loadPitchWave(src) {
+    if (!src) return Promise.resolve(null);
+    if (!cache.has(src)) {
+        const pending = fetch(src)
+            .then(response => {
+                if (!response.ok) throw new Error('Pitch wave unavailable');
+                return response.arrayBuffer();
+            })
+            .then(decodePitchWave)
+            .catch(() => { cache.delete(src); return null; });
+        cache.set(src, pending);
+    }
+    return cache.get(src);
+}
+
+// The game reuses one byte strip; the album path keeps subpixel precision.
+export function pitchFrame({ fps, points, frames, samples }, time, target) {
     const at = Math.min(frames - 1, Math.max(0, (Number.isFinite(time) ? time : 0) * fps));
     const first = Math.floor(at);
     const second = Math.min(first + 1, frames - 1);
     const fraction = at - first;
-    let path = '';
     for (let i = 0; i < points; i++) {
         const a = samples[first * points + i];
         const b = samples[second * points + i];
-        const y = 32 - (a + (b - a) * fraction - 128) * .235;
+        target[i] = a + (b - a) * fraction;
+    }
+    return target;
+}
+
+export function pitchWavePath(data, time) {
+    const { points } = data;
+    const frame = pitchFrame(data, time, new Float64Array(points));
+    let path = '';
+    for (let i = 0; i < points; i++) {
+        const y = 32 - (frame[i] - 128) * .235;
         path += `${i === 0 ? 'M' : 'L'}${(i * 360 / (points - 1)).toFixed(1)} ${y.toFixed(1)}`;
     }
     return path;

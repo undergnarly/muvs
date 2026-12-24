@@ -5,10 +5,12 @@ import dub from './jungle.webp';
 import { brush, cut, ivory, layer, red, soot, stamp, sunDisc } from './paper';
 import { clamp, dynamics, ease, helm, random, steer } from './current';
 import { profile } from './sound';
+import { skyWave } from './skyWave';
 import { pulse } from './pulse';
 import { monument } from './monument';
 
 export async function prepare(url,kind) {
+    const wave=skyWave(url);
     const jungle=kind==='dub', img=new Image();
     img.src=jungle?dub:koto;
     const [,data]=await Promise.all([img.decode(),profile(url)]);
@@ -72,6 +74,7 @@ export async function prepare(url,kind) {
             const bass=reduce.matches?0:dynamics(data,audio,0);
             const land=reduce.matches?1:ease(2,10,t);
             g.fillStyle=ivory;g.fillRect(0,0,w,h);
+            wave.paint(g,w,h,audio,reduce.matches);
             const diameter=Math.min(w*.215,h*.13)*(1+.05*bass);
             stamp(g,sun,w*(.48-.19*land),h*.257,diameter,diameter,.87);
             const stone=landmark(jungle,w/h,t,rhythm.game.distance,pan,0,land,reduce.matches);

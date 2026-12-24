@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { decodePitchWave, pitchWavePath, pitchWaveSource } from './albumPitchWave.js';
+import { decodePitchWave, pitchFrame, pitchWavePath, pitchWaveSource } from './albumPitchWave.js';
+import { skyWave } from '../components/river/skyWave.js';
 
 test('wave data interpolates by audio time, clamps at the ends, and rejects damaged input', () => {
     const file = new ArrayBuffer(12 + 16 * 2);
@@ -13,12 +14,23 @@ test('wave data interpolates by audio time, clamps at the ends, and rejects dama
     new Uint8Array(file, 12, 16).fill(128);
     new Uint8Array(file, 28, 16).fill(228);
     const wave = decodePitchWave(file);
+    const strip = new Uint8ClampedArray(128);
+    assert.equal(pitchFrame(wave, 1 / 48, strip), strip);
+    assert.equal(strip[15], 178);
+    assert.equal(strip[16], 0);
     assert.match(pitchWavePath(wave, -1), /^M0.0 32.0/);
     assert.match(pitchWavePath(wave, 1 / 48), /^M0.0 20.3/);
     assert.match(pitchWavePath(wave, 1e6), /^M0.0 8.5/);
     assert.throws(() => decodePitchWave(file.slice(0, -1)), /length/);
     assert.equal(pitchWaveSource('https://example.com/uploads/audio/01-shanti-koto-32a81c058329.mp3'), '');
     assert.equal(pitchWaveSource('/uploads/audio/no-wave.mp3'), '');
+});
+
+test('the game keeps a level line when pitch data is missing', () => {
+    const sky = skyWave('');
+    assert.equal(sky.update(12, false), false);
+    assert.equal(sky.count, 2);
+    assert.ok(sky.pixels.every(value => value === 128));
 });
 
 test('all Veiled masters have real, bounded oscillograms that change across a track', () => {

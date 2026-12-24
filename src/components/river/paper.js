@@ -1,5 +1,6 @@
 import { clamp, dynamics, ease, random } from './current';
 import { profile } from './sound';
+import { skyWave } from './skyWave';
 
 export const soot='#1d1b1d', red='#ba302b', ivory='#fcf8f1';
 export function layer(w,h) {
@@ -151,6 +152,7 @@ export function figure(g,img,rect,x,y,size,side) {
 }
 
 export async function canvasScene(url,cast,art,make) {
+    const wave=skyWave(url);
     const [image,back,levels]=await Promise.all([cast?load(cast):null,load(art),profile(url)]);
     const sprites=image && characterSheet(image);
     const sun=sunDisc(), grain=paper();
@@ -221,6 +223,7 @@ export async function canvasScene(url,cast,art,make) {
             g.fillStyle=ivory;
             g.fillRect(0,0,w,h);
             if(base)g.drawImage(base,0,0,w,h);
+            wave.paint(g,w,h,t,still);
             g.save();
             scene.draw({g,w,h,t,dt,elapsed,bass,notes,still});
             g.restore();

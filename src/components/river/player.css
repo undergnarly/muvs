@@ -40,6 +40,11 @@ canvas:active { cursor: grabbing; }
 #cover, #scene { isolation: isolate; }
 #cover img, #scene canvas { z-index: -1; }
 #stage.from-release { animation: none; }
+/* Protect the HUD while keeping the in-scene stroke white. The rest of
+   the original paper wash is now painted directly into the sky. */
+#stage #scene::before {
+    background: url('./grain.svg') repeat, linear-gradient(180deg, #0007 0%, #0006 5%, #0000 18%);
+}
 #stage.from-release :is(header, #player) { animation: appear .36s ease-out; }
 header {
     display: flex; justify-content: space-between; position: absolute;

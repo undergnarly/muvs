@@ -1,22 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { decodePitchWave, pitchWavePath, pitchWaveSource } from '../../utils/albumPitchWave';
+import { loadPitchWave, pitchWavePath, pitchWaveSource } from '../../utils/albumPitchWave';
 
 const SMALL_SCREEN = '(max-width: 767px), (max-width: 1000px) and (pointer: coarse) and (hover: none)';
-const cache = new Map();
-
-function loadPitchWave(src) {
-    if (!cache.has(src)) {
-        const pending = fetch(src)
-            .then(response => {
-                if (!response.ok) throw new Error('Pitch wave unavailable');
-                return response.arrayBuffer();
-            })
-            .then(decodePitchWave)
-            .catch(() => { cache.delete(src); return null; });
-        cache.set(src, pending);
-    }
-    return cache.get(src);
-}
 
 export default function AlbumPitchWave({ url, playing, readTime }) {
     const svg = useRef(null);

@@ -29,6 +29,8 @@ const paper = `
 `;
 const sky = paper + `
     varying vec2 st;
+    uniform sampler2D pitch;
+    uniform vec2 waveSize;
     void main(){
         vec3 col=sheet(st);
         vec2 p = (st-sun())*vec2(aspect,1.);
@@ -46,6 +48,15 @@ const sky = paper + `
         col-=day*vec3(.001,.053,.038)*exp(-r*r*.46);
         float cloud=wash(st*vec2(6.,52.)+vec2(.033*time,0.));
         col=mix(col,vec3(1.,.977,.927),land*.36*smoothstep(.44,.88,cloud));
+        // In sky space, under the full disc (including its dry-brush gaps).
+        float height=waveSize.y;
+        float x=(st.x*(waveSize.x-1.)+.5)/128.;
+        float row=texture2D(pitch,vec2(x,.5)).r*255.-128.;
+        float dy=(st.y-.8)*height-row*.235*min(58.,height*.09)/64.;
+        float distanceToLine=abs(dy)/max(1.,length(vec2(dFdx(dy),dFdy(dy))));
+        float stroke=1.-smoothstep(.35,1.25,distanceToLine);
+        col*=1.-.33*smoothstep(.4,1.,st.y);
+        col=mix(col,vec3(1.),stroke*(1.-day*disk));
         gl_FragColor=vec4(col+grainAt(gl_FragCoord.xy),1.);
     }
 `;
