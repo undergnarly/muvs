@@ -307,8 +307,9 @@ export function ranking(canvas,game,ru,kind,tracks) {
     active=flush;
     window.addEventListener('pagehide',flush);
     function update(t){
-        // Grant the full name-entry time even on a slower first scene load.
-        if(!phase && kind==='koto')introEnd=t+game.first-game.period;
+        // A listener arriving mid-song is already rowing; leave name editing
+        // in the rankings menu rather than obscuring the river.
+        if(!phase && kind==='koto' && t<game.first-game.period)introEnd=t+game.first-game.period;
         const editing=kind==='koto' && document.activeElement===input;
         const next=t>=resultsAt?'results':t<introEnd || editing?'intro':'fight';
         if(next!==phase){

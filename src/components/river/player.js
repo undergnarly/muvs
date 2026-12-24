@@ -103,7 +103,12 @@ function enterVisual(lite=false, ready=null) {
     cover.style.opacity=previous?'0':'';
     pending=false;
     clearTimeout(slow);
-    slow=setTimeout(()=>{if(request===revision){pending=true;showCover();cover.style.opacity='';updateNotice();}},580);
+    slow=setTimeout(()=>{
+        if(request!==revision)return;
+        pending=true;
+        if(!ending && !ready){showCover();cover.style.opacity='';}
+        updateNotice();
+    },580);
     const delay=wait(reduced.matches?0:previous?270:0).then(()=>{
         last?.();
         previous?.remove();
@@ -141,8 +146,7 @@ function enterVisual(lite=false, ready=null) {
         if(water&&!lite){enterVisual(true);return;}
         clearTimeout(slow);
         pending=false;
-        showCover();
-        cover.style.opacity='';
+        if(!ending && !ready){showCover();cover.style.opacity='';}
         failed='scene';
         updateNotice();
     });

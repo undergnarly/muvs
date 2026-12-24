@@ -133,6 +133,7 @@
 }
 
 [data-kind="koto"] .oud-intro { top: 39%; }
+[data-kind="koto"] .oud-name { background: #fcf8f1cc; border-radius: 12px; }
 [data-kind="duel"] .oud-intro {
     top: calc(63px + env(safe-area-inset-top));
     width: min(360px,94vw);
