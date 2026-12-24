@@ -2,6 +2,10 @@
 
 ## Phase 12 — Public mobile showcase
 
+- [x] 12-14–16 · Thumb-level release link, Veiled landscapes and river crossings.
+- [x] 12-17–19 · Sharpening QTE, error feedback, album glass and the four-board finale.
+- [x] 12-20–23 · Live audio handoff into Veiled, masked Aurora loop and perspective-aware Code labels.
+
 - [x] 12-14 · Bilingual engineering CV at /cv, print layout and mobile checks.
 
 - [x] 12-01–03 · Readable About, release discovery and on-demand scene loading.
