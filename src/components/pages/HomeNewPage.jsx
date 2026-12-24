@@ -18,6 +18,7 @@ import { initialSectionApproached, sectionApproachReducer } from '../../utils/se
 import { keyboardSeek } from '../../utils/playerSeek';
 import { scenePublicPath } from '../../utils/scenePublicPath';
 import { sampleSceneCameraStops as sampleStops } from '../../utils/sceneCameraStops';
+import { readingStops } from '../../utils/readingCamera';
 import { phoneTextFitScale } from '../../utils/phoneTextFit';
 import { observeAtmosphereMotion } from '../../utils/atmosphere';
 import { albumSession, claimAudioFocus, onAudioFocus } from '../../audio/albumSession';
@@ -299,6 +300,13 @@ const useSnapScroll = (numStops, { enabled = true, onOverscrollUp, initialIndex 
     const progressRef = useRef(numStops <= 1 ? 0 : initial / (numStops - 1));
     const [currentIndex, setCurrentIndex] = useState(initial);
     const overscrollUpRef = useRef(onOverscrollUp);
+    useLayoutEffect(() => {
+        // Rebase a live page after text measurement, language or orientation changes.
+        const index = Math.max(minIndex, Math.min(numStops - 1, indexRef.current));
+        indexRef.current = index;
+        progressRef.current = numStops <= 1 ? 0 : index / (numStops - 1);
+        setCurrentIndex(index);
+    }, [minIndex, numStops]);
     useEffect(() => { overscrollUpRef.current = onOverscrollUp; }, [onOverscrollUp]);
 
     const goTo = useCallback(
@@ -621,7 +629,27 @@ const Billboard = ({ release, x, billboard, hideCover = false, hideArtist = fals
     );
 };
 
-const FloorText = ({ release, x, z, richText = false, fullDescriptionOnly = false, startupReady = false }) => {
+const ReadingText = ({ text, x, z, onPages }) => {
+    const { width, height } = useThree(state => state.size);
+    const [length, setLength] = useState(0);
+    const measure = useCallback(mesh => {
+        const bounds = mesh.textRenderInfo?.blockBounds;
+        if (bounds) setLength(bounds[3] - bounds[1]);
+    }, []);
+    useLayoutEffect(() => {
+        if (length && width && height) onPages(readingStops({ width, height, length, start: z }));
+    }, [width, height, length, z, onPages]);
+    return (
+        <Text position={[x, .01, z]} rotation={[-Math.PI / 2, 0, 0]}
+            onSync={measure} onAfterRender={markMenuArtworkRendered}
+            fontSize={.35} maxWidth={6.5} lineHeight={1.42} color="#202020"
+            font={sceneFont(text, FONT_REGULAR)} anchorX="center" anchorY="top" textAlign="left">
+            {text}
+        </Text>
+    );
+};
+
+const FloorText = ({ release, x, z, richText = false, fullDescriptionOnly = false, startupReady = false, onPages }) => {
     const language = useSiteLanguage();
     const description = localizedField(release, 'description', language);
     const fullDescription = language === 'ru'
@@ -632,6 +660,10 @@ const FloorText = ({ release, x, z, richText = false, fullDescriptionOnly = fals
         ? (fullDescriptionOnly ? (fullDescription || '') : (fullDescription || description || ''))
         : '';
     const plain = richText ? '' : stripHtml(description);
+    if (onPages) {
+        const text = stripHtml(html || description) || release.title || 'MUVS';
+        return <ReadingText text={text} x={x} z={z + .7} onPages={onPages} />;
+    }
 
     return (
         <group>
@@ -1489,7 +1521,8 @@ const Scene = ({ releases, activeItemIndex = 0, activeItemOnly = false, sectionA
                             <FloorPhotoSheets x={index * RELEASE_SPACING} z={photoZ} seed={index * 7} gallery={release.gallery}
                                 loadFull={Math.abs(index - activeItemIndex) <= 1}
                                 onOpenVideo={index === activeItemIndex ? onOpenGalleryVideo : undefined} ru={ru} />
-                            <FloorText release={release} x={index * RELEASE_SPACING} z={floorTextZ} richText={richText} fullDescriptionOnly={fullDescriptionOnly} startupReady={hideBillboard} />
+                            <FloorText release={release} x={index * RELEASE_SPACING} z={floorTextZ} richText={richText} fullDescriptionOnly={fullDescriptionOnly} startupReady={hideBillboard}
+                                onPages={index === activeItemIndex ? hub?.onPages : undefined} />
                             {showCodeCaption && <CodeShortDescription release={release} x={index * RELEASE_SPACING} codeCaption={codeCaption} />}
                             {!simple && <SupportFloorText x={index * RELEASE_SPACING} support={support} />}
                         </React.Fragment>
@@ -1945,7 +1978,7 @@ const MixSwitcher = ({ mixes, currentIndex, onIndex, playing, onTogglePlay }) =>
 
 // ================ bottom action ================
 
-const BottomAction = ({ label, href, onPrev, onNext, canPrev, canNext, light = false, disabled = false, status = null }) => {
+const BottomAction = ({ label, href, onPrev, onNext, canPrev, canNext, single = false, light = false, disabled = false, status = null }) => {
     const ru = useSiteLanguage() === 'ru';
     const onClick = () => {
         if (href) window.open(href, '_blank', 'noopener,noreferrer');
@@ -1954,22 +1987,22 @@ const BottomAction = ({ label, href, onPrev, onNext, canPrev, canNext, light = f
         <div className={`hn-player${light ? ' hn-player-light' : ''}`}>
             {status && <span className="hn-a11y-status" role="status">{status}</span>}
             <div className="hn-player-bar-row">
-                <button className="hn-player-nav" onClick={onPrev} disabled={!canPrev} aria-label={ru ? 'Назад' : 'Previous'}>
+                {!single && <button className="hn-player-nav" onClick={onPrev} disabled={!canPrev} aria-label={ru ? 'Назад' : 'Previous'}>
                     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
                         <path d="M15 6 L9 12 L15 18" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
                     </svg>
-                </button>
+                </button>}
 
                 <button type="button" className="hn-action-pill" onClick={onClick} disabled={disabled}>
                     {disabled && <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor" /></svg>}
                     {label}
                 </button>
 
-                <button className="hn-player-nav" onClick={onNext} disabled={!canNext} aria-label={ru ? 'Далее' : 'Next'}>
+                {!single && <button className="hn-player-nav" onClick={onNext} disabled={!canNext} aria-label={ru ? 'Далее' : 'Next'}>
                     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
                         <path d="M9 6 L15 12 L9 18" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
                     </svg>
-                </button>
+                </button>}
             </div>
         </div>
     );
@@ -2423,11 +2456,15 @@ export const Scene3DShell = ({
         { hub, phase: hubPhase }, initialSectionApproached);
     const [ringIndex, setRingIndex] = useState(hubInit?.idx ?? 0);
     const [activeKey, setActiveKey] = useState(hubInit?.entered || 'music');
-    const activeStopCount = hub && activeKey === 'radio' ? 1
+    const reading = hub && (activeKey === 'about' || activeKey === 'code') && !showDebug && !siteSettings?.cameraTunerEnabled;
+    const [pages, setPages] = useState([]);
+    const activeStopCount = reading ? 1 + Math.max(1, pages.length)
+        : hub && activeKey === 'radio' ? 1
         : hub && activeKey === 'music' ? Math.min(3, stopCount) : stopCount;
     useLayoutEffect(() => {
-        cfgRef.current = { ...cfg, stops: cfg.stops.slice(0, activeStopCount) };
-    }, [activeStopCount, cfg]);
+        const stops = reading && pages.length ? [cfg.stops[0], ...pages] : cfg.stops.slice(0, activeStopCount);
+        cfgRef.current = { ...cfg, stops };
+    }, [activeStopCount, cfg, pages, reading]);
     const sectionControls = !hub || hubPhase === 'section';
     const cfgContext = hub && hubPhase === 'menu' ? 'menu' : activeKey;
     const activeServerCfgKey = cfgContext === 'menu'
@@ -2864,6 +2901,7 @@ export const Scene3DShell = ({
         activeIndex: ringIndex,
         stateRef: hubStateRef,
         onSelect: hubSelect,
+        onPages: reading ? setPages : undefined,
         onPhase: hubOnPhase,
         onForeignLeft: hubForeignLeft,
     } : null;
@@ -2980,7 +3018,7 @@ export const Scene3DShell = ({
         <div className="home-new-page" style={{ '--menu-caption-color': visualEffects.menuCaptions.color }}>
             <FilmLeakOverlay routeKey={filmLocation.pathname} settings={visualEffects} />
             {(hub || effectiveItems.length > 0) && (
-                <div className="home-new-canvas">
+                <div className={`home-new-canvas${reading && sectionControls && currentIndex > 0 ? ' is-reading' : ''}`}>
                     <Canvas
                         camera={hub
                             ? { position: [0, (cfg.hub || DEFAULT_HUB).camY, -((cfg.hub || DEFAULT_HUB).ringRadius + hubCameraDistance(cfg.hub || DEFAULT_HUB))], fov: (cfg.hub || DEFAULT_HUB).fov }
@@ -3038,7 +3076,10 @@ export const Scene3DShell = ({
                 theme={!hub || hubPhase === 'section' ? (currentIndex === 0 ? 'light' : 'dark') : 'light'}
                 swipeHintTarget={swipeHintTarget}
             />
-            {sectionControls && activeStopCount > 1 && (
+            {reading && sectionControls && currentIndex > 0 && (
+                <div className="hn-reading-title">{activeKey === 'about' ? (ru ? 'Обо мне' : 'About') : currentRelease?.title}</div>
+            )}
+            {sectionControls && activeStopCount > sectionEntryStop + 1 && (
                 <StopIndicator count={activeStopCount} currentIndex={currentIndex} goTo={selectStop} startIndex={sectionEntryStop} />
             )}
 
@@ -3126,14 +3167,15 @@ export const Scene3DShell = ({
                 />
             ) : sectionControls && activeSection.bottomAction ? (
                 <BottomAction
-                    label={activeSection.bottomAction.label}
+                    single={activeKey === 'about' && activeStopCount === sectionEntryStop + 1}
+                    label={activeKey === 'about' ? (ru ? 'Написать мне' : 'Get in touch') : activeSection.bottomAction.label}
                     href={activeSection.bottomAction.href}
                     disabled={activeSection.bottomAction.disabled}
                     status={activeKey === 'radio' ? `${currentRelease?.title}. ${localizedField(currentRelease, 'era', language)}. ${releaseSwitcher.current + 1} ${ru ? 'из' : 'of'} ${effectiveItems.length}. ${ru ? 'Скоро.' : 'Coming soon.'}` : null}
-                    onPrev={releaseSwitcher.prev}
-                    onNext={releaseSwitcher.next}
-                    canPrev={releaseSwitcher.current > 0}
-                    canNext={releaseSwitcher.current < effectiveItems.length - 1}
+                    onPrev={activeKey === 'about' ? () => selectStop(currentIndex - 1) : releaseSwitcher.prev}
+                    onNext={activeKey === 'about' ? () => selectStop(currentIndex + 1) : releaseSwitcher.next}
+                    canPrev={activeKey === 'about' ? currentIndex > sectionEntryStop : releaseSwitcher.current > 0}
+                    canNext={activeKey === 'about' ? currentIndex < activeStopCount - 1 : releaseSwitcher.current < effectiveItems.length - 1}
                     light={activeKey === 'code' || activeKey === 'radio'}
                 />
             ) : null}

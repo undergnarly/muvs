@@ -247,6 +247,34 @@ body.home-new-active {
 }
 
 /* ---- stop indicator dots (right side of viewport) ---- */
+.home-new-canvas.is-reading {
+    mask-image: linear-gradient(to bottom, transparent 94px, black 119px, black calc(100% - 101px), transparent calc(100% - 78px));
+}
+.hn-reading-title {
+    position: fixed;
+    top: 79px;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: 90vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    z-index: 4;
+    color: #181818;
+    font: 700 16px/1.25 Urbanist, sans-serif;
+    letter-spacing: .03em;
+    pointer-events: none;
+}
+.hn-reading-title::before {
+    content: '';
+    display: inline-block;
+    width: .55em;
+    height: .55em;
+    margin-right: .5em;
+    background: #d1fa00;
+    border-radius: 50%;
+}
+.hn-reading-title + .hn-dots { right: 12px; }
 .hn-dots {
     position: fixed;
     right: 24px;
