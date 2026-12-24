@@ -1,5 +1,7 @@
 # State
 
+2026-12-24 · 11-01–03. Studio has a private lyrics library independent of releases, with phone editing, batch import and a synced player for prepared takes. See docs/STUDIO.md. Keep all user documents, timing files and recordings outside the release tree.
+
 2026-12-23 · 10-04. Beatmaker uses recurring personal one-shots for new takes. Search and audition are available per drum lane. The legacy bank remains compatible. See 10-04-SUMMARY.md.
 
 2026-12-21 · 10-03. Beatmaker monitoring now has a synced comparison fader. Original files feed playback, with a 24-bit fallback. Native kit clock and whole-frame starts keep hi-hats consistent on export. See 10-03-SUMMARY.md.

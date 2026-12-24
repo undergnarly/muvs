@@ -1,5 +1,11 @@
 # Roadmap
 
+## Phase 11 — Private lyrics
+
+- [x] 11-01 · Separate protected documents with revision checks and authenticated media.
+- [x] 11-02 · Phone rehearsal with line seeking, speed and section repeat.
+- [x] 11-03 · Text library, editing, search and reviewed batch import.
+
 ## Phase 10 — Beatmaker
 
 - [x] 10-01 · Private transcription and a live drum sequencer.

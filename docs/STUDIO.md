@@ -11,6 +11,12 @@ Entry point [/admin/studio](https://muvs.dev/admin/studio). The app uses the exi
 * The signed-in feedback export is `/api/studio/feedback`. Follow its version references when making changes. The export contains no session credential.
 * Back up the catalog, media and sets together. Include them in the active backup job on the host as described in [Production operations](PRODUCTION-OPERATIONS.md). The release repository and the rolling metadata history are insufficient for disaster recovery. Restore into a private staging directory, verify digests and install only with the writer stopped.
 
+## Lyrics
+
+Open [Тексты](/admin/studio/lyrics) from Studio. This collection is independent of tracks and releases. A fragment containing the document ID opens the reader. Append `/play` to the fragment for a prepared rehearsal. Studio login is required. The editor uses explicit saves and offers a separate copy on revision conflicts. Search includes the words. The import preview reads UTF-8 TXT, Markdown, LRC or SRT locally, skips duplicate bodies and submits selected texts without subtitle timings.
+
+Back up `DATA_DIR/studio/lyrics/data` with the other private Studio data. Keep it outside static hosting. A document is a UUID-named JSON file with a previous snapshot on update. For a prepared take, the same ID pairs an MP3 with a rehearsal JSON snapshot containing duration, tempo, sections and phrase timings. Draft edits leave the timed performance intact. Media, documents and rehearsal data use the same admin session. Do not commit any of these files.
+
 ## DJ mixes
 
 [DJ mixes](/admin/studio/dj) opens the private editor. Each position holds a working track and alternatives. Listening never changes the pick. Confirmation protects that recording until a separate unlock. Drag the handle, use the arrow keys on it, or use the arrow buttons in the inspector. Dropping a library result on a position adds an alternative. Dropping on the end zone appends a position.
