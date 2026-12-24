@@ -2,7 +2,7 @@ import React, {useCallback, useEffect, useLayoutEffect, useRef, useState} from '
 import {ArrowLeft, AudioLines, Check, ChevronRight, Copy, Download, FileUp, Pencil, Plus, Search, Type, X} from 'lucide-react';
 import {request, date} from '../studio';
 import {excerpt, fold, inspectFiles, MAX_TEXT, MAX_TITLE} from './library';
-import Rehearsal from './Rehearsal';
+import Rehearsal from './Rehearsal.jsx';
 import './lyrics.css';
 
 function Modal({title, children, close, lock, dirty}) {
