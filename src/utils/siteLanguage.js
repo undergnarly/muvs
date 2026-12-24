@@ -10,8 +10,10 @@ export function defaultSiteLanguage(country, acceptLanguage = '') {
 }
 
 export const languagePreferenceKey = 'muvs-language';
-export const CYRILLIC_REGULAR = '/fonts/MuvsCyrillic.ttf';
-export const CYRILLIC_DISPLAY = '/fonts/MuvsCyrillicDisplay.ttf';
+// Troika loads one static face per mesh. Include Latin for bilingual project names.
+export const CYRILLIC_REGULAR = '/fonts/Manrope500-ru.woff';
+export const CYRILLIC_DISPLAY = '/fonts/Manrope700-ru.woff';
+export const CYRILLIC_MENU = '/fonts/BebasNeue-Bold-ru.woff';
 export const sceneFont = (text, latin, cyrillic = CYRILLIC_REGULAR) => /\p{Script=Cyrillic}/u.test(text || '') ? cyrillic : latin;
 
 export function localizedField(item, key, language) {

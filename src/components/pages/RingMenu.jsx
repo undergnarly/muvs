@@ -19,7 +19,7 @@ import SpriteShadow from '../media/SpriteShadow';
 import { resolveRadioShadow } from '../../utils/radioShadows';
 import { FONT_REGULAR } from '../../data/menuFonts';
 import MenuTitle from './MenuTitle';
-import { CYRILLIC_DISPLAY, sceneFont, sectionLabel } from '../../utils/siteLanguage';
+import { CYRILLIC_MENU, sceneFont, sectionLabel } from '../../utils/siteLanguage';
 import { useSiteLanguage } from '../../utils/useSiteLanguage';
 import './RingMenu.css';
 
@@ -219,7 +219,7 @@ const RingItem = ({ item, index, logicalIndex, titleTimeline, decorationTimeline
                 <MenuTitle
                     onAfterRender={motionEnabled && item.key === 'about' && !cover ? markMenuArtworkRendered : undefined}
                     label={item.label}
-                    font={sceneFont(item.label, undefined, CYRILLIC_DISPLAY)}
+                    font={sceneFont(item.label, undefined, CYRILLIC_MENU)}
                     logicalIndex={logicalIndex}
                     timeline={titleTimeline}
                     hub={hub}

@@ -6,6 +6,16 @@
     font-display: swap;
 }
 
+/* Fontfabric's Bold matches the cap height and strokes of the Latin Regular. */
+@font-face {
+    font-family: 'Bebas Neue';
+    src: url('/fonts/BebasNeue-Bold-ru.woff') format('woff');
+    unicode-range: U+0400-045F, U+0490-0491;
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+}
+
 .staggered-menu-wrapper .sm-panel-itemLabel {
     font-family: 'Bebas Neue', Urbanist, sans-serif;
     font-weight: 400;
