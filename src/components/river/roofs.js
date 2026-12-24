@@ -1,5 +1,5 @@
 import { ease, random } from './current';
-import { stamp } from './paper';
+import { brush, ivory, soot, stamp } from './paper';
 import { decks, hurdles, jumps } from './trail';
 
 const visible=(left,right,w)=>left<w && right>0;
@@ -35,12 +35,33 @@ function lookout(g,art,left,right,y,d,u){
     g.drawImage(image,0,0,image.width,130,cx-width*.5,y-h*ridge/130,width,h);
 }
 
-export function ground(g,{w,h,x,u,line,zone},art){
+// A broken brush edge on top and a second, receding wash of stone.
+function bank(g,art,deck,left,right,y,depth,u,w,x){
+    const lip=Math.min(depth,.32*u);
+    // Do not nine-slice a tall cliff: the end caps would compress
+    // the entire middle of the painting into a few vertical streaks.
+    if(depth>u){
+        const width=right-left;
+        const count=Math.max(1,Math.round((deck.end-deck.start)/3));
+        for(let i=0;i<count;i++){
+            const cx=left+width*(i+.5)/count;
+            if(!visible(cx-width/count,cx+width/count,w))continue;
+            stamp(g,art.earth,cx,y+depth*.49,(i%2?1:-1)*width/count,depth);
+        }
+        span(g,art.earth,left,right,y,Math.min(1.02*u,depth),w,74,deck,x,3.2);
+    }else span(g,art.earth,left,right,y,depth*1.18,w,85,deck,x,3.8);
+    span(g,art.bank,left,right,y-lip*.59,lip*1.48,w,82,deck,x,4.1);
+}
+
+export function ground(g,{w,x,u,line,shore},art){
     for(const deck of decks){
         const {kind,height,start,end}=deck;
         const left=x(start),right=x(end);
         if(!visible(left-u,right+u,w))continue;
         const y=line-height*u,d=line-y;
+        if(kind==='roof'||kind==='hall'){
+            bank(g,art,deck,left-.21*u,right+.21*u,line-.035*u,shore-line+.18*u,u,w,x);
+        }
         if(kind==='roof' && end-start<2.3){
             lookout(g,art,left,right,y,d,u);
         }else if(kind==='roof'){
@@ -50,26 +71,7 @@ export function ground(g,{w,h,x,u,line,zone},art){
             const overhang=Math.min(.29*u,(right-left)*.2);
             span(g,image,left-overhang,right+overhang,y-h*ridge/image.height,h,w,149,deck,x,3.25);
         }else if(kind==='ridge'){
-            const lip=Math.min(u*.355,d);
-            const edge=Math.min((right-left)*.25,lip*.75);
-            const bottom=line+(h-line)*.29;
-            const soil=g.createLinearGradient(0,y,0,bottom);
-            soil.addColorStop(0,'#131b15');
-            soil.addColorStop(.45,'#41473c');
-            soil.addColorStop(1,'#939c85');
-            g.save();
-            g.beginPath();
-            g.moveTo(left+edge*.5,y+lip*.24);g.lineTo(right-edge*.5,y+lip*.24);
-            g.lineTo(right-edge*1.25,y+lip*.89);
-            g.lineTo(right+edge*2,bottom);g.lineTo(left-edge*2,bottom);
-            g.lineTo(left+edge,y+lip);g.closePath();
-            g.fillStyle=soil;
-            g.fill();
-            g.clip();
-            g.globalAlpha=.72;
-            g.drawImage(art.bank,left-edge,y-lip*.26,right-left+edge*2,bottom-y+lip*.26);
-            g.restore();
-            span(g,art.bank,left,right,y-lip*.22,lip*1.24,w,91,deck,x,3.4);
+            bank(g,art,deck,left,right,y,d+1.42*u,u,w,x);
         }else if(kind==='bank'){
             // Ground the broken brush edge in the water. Leave the
             // grass and both tips of the cutout untouched.
@@ -92,35 +94,47 @@ export function ground(g,{w,h,x,u,line,zone},art){
             }
             span(g,art.pier,left,right,y-u*.018,u*.24,w,86,deck,x,4.1);
         }
-        if(zone.land && kind!=='ridge'){
-            const foot=(h-line)*.29;
-            stamp(g,art.bank,(left+right)*.5,line+foot*.31,right-left+u*.48,foot,zone.land*.88);
-        }
     }
     for(const item of hurdles){
         const cx=x(item.tick);
         if(!visible(cx-u,cx+u,w))continue;
-        const h=u*item.height;
-        stamp(g,art[item.move],cx,line-item.from.height*u-h*.47,
-            h*(item.move==='vault'?1.38:2.1),h*1.09);
+        const h=u*item.height,base=line-item.from.height*u;
+        if(item.from.kind==='hall' && item.move==='vault'){
+            // Low trestle: same height and hand contact as the charted vault.
+            const y=base-h;
+            for(const side of [-1,1]){
+                const leg=cx+side*h*.85;
+                brush(g,leg,y,leg+side*h*.19,base+h*.16,h*.38,soot);
+            }
+            g.fillStyle=soot;
+            g.fillRect(cx-h*1.31,y,h*2.62,h*.26);
+            brush(g,cx-h,y+h*.1,cx+h*.68,y+h*.12,1.25,ivory,.68);
+        }else stamp(g,art[item.move],cx,base-h*.47,h*(item.move==='vault'?1.38:2.1),h*1.09);
     }
 }
 
 export function gallery(g,{w,x,u,line},art){
     for(const deck of decks){
         if(deck.kind!=='hall')continue;
-        const a=x(deck.start-.6),b=x(deck.end+.52);
+        const a=x(deck.start)-(deck.openStart?0:u*.95);
+        const b=x(deck.end)+(deck.openEnd?0:u*.95);
         if(!visible(a,b,w))continue;
         const y=line-u*deck.height;
         const h=u*3.14;
-        span(g,art.hall,a-u*.5,b+u*.5,y-h*.845,h,w,87,deck,x,7.6);
+        span(g,art.hall,a,b,y-h*.845,h,w,87,deck,x,7.6);
     }
 }
 
+// Two breakable panels flank the open-air flip. Both use the same
+// accepted beat, with the second shattering just before landing.
+const panes=jumps.flatMap(jump=>{
+    const times=jump.courtyard?[jump.from.end,jump.to.start]:jump.screen===null?[]:[jump.screen];
+    return times.map(at=>({jump,at}));
+});
+
 export function screens(g,{w,x,u,line,tick,still},game,art){
-    for(const j of jumps){
-        if(j.screen===null)continue;
-        const left=x(j.screen),elapsed=tick-j.screen+.18;
+    for(const {jump:j,at} of panes){
+        const left=x(at),elapsed=tick-at+.18;
         if(!visible(left-u*3,left+u*3,w))continue;
         const hit=[game.action,game.previous].some(a=>a?.tick===j.tick && a.hit);
         const height=u*1.89,y=line-u*1.46;
@@ -136,8 +150,8 @@ export function screens(g,{w,x,u,line,tick,still},game,art){
             if(elapsed<1.5 && !still){
                 const rnd=random(j.tick);
                 g.globalAlpha=1-ease(.46,1.46,elapsed);
-                stamp(g,art.ink[7],left+elapsed*u,y-u,2.25*u,1.93*u,hit?.64:.21);
-                for(let i=0;i<(hit?28:10);i++){
+                stamp(g,art.ink[7],left+elapsed*u*.36,y-u,1.74*u,1.45*u,hit?.33:.18);
+                for(let i=0;i<(hit?18:9);i++){
                     const dx=(rnd()-.15)*(hit?2.5:1.22)*elapsed;
                     const dy=-.19-rnd()*1.58+(.32-rnd()*1.12)*elapsed+.57*elapsed*elapsed;
                     g.save();

@@ -32,13 +32,16 @@ function camera(frame,game,path){
     }
     const velocity=path.velocity(tick);
     const zoom=still?1:lens(velocity)*(1+close*.034+accent*.32);
-    const u=Math.min(w*.136,h*.106,112)*zoom;
+    // Bring the painted stage forward without magnifying the HUD or changing
+    // the length of a beat. Keep room above the highest roof in landscape.
+    const u=Math.min(Math.min(w*.136,h*.106,112)*zoom*1.3,h*.151);
     const line=h*(.635+.053*city);
     const {at,anchor,stage}=framing(tick,w,u,w*(w<h?.255:.285),still);
     const distance=path.at(at);
     const offset=n=>path.offset(at,n);
     const x=n=>anchor+offset(n)*u;
-    return {...frame,time,weight,tick,zoom,city,line,x,u,anchor,dusk,zone:landscape(tick),
+    const shore=line+city*u*.48;
+    return {...frame,time,weight,tick,zoom,city,line,shore,x,u,anchor,dusk,zone:landscape(tick),
         at,velocity,offset,distance,stage,travel:distance/pace-Math.max(0,launch-tick)*.17-5*(1-ease(launch,96,tick)),size:u*height};
 }
 
