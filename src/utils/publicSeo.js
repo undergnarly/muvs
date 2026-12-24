@@ -216,7 +216,7 @@ function describePage({ pathname = '/', search = '', data = {}, language = 'en',
             const chat = safePublicUrl(settings.socialLinks?.telegram);
             if (chat?.startsWith('https://t.me/')) result.links.push({ url: chat, title: ru ? 'Обсудить проект в Telegram' : 'Discuss a project on Telegram' });
         } else if (!items.length) {
-            result.description = ru ? 'Диджейские миксы MUVS. Первая запись скоро появится здесь.' : 'DJ mixes by MUVS. The first session is coming soon.';
+            result.description = ru ? 'Диджейские миксы MUVS. Первый микс — в конце декабря.' : 'DJ mixes by MUVS. First mix coming at the end of December.';
             result.paragraphs = [result.description];
         }
     } else if (radioPublic && path === '/radio') {

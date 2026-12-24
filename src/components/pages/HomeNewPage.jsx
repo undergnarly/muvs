@@ -70,7 +70,7 @@ const stripHtml = (html) =>
 const RELEASE_SPACING = 14;
 const ownsSceneGesture = event => !document.querySelector('.staggered-menu-panel[aria-hidden="false"]')
     && !document.querySelector('.release-video-dialog[open], .project-dialog[open], .game-dissolve')
-    && !event.target?.closest?.('.game-invite')
+    && !event.target?.closest?.('.game-invite, .mix-list ol')
     && !event.target?.closest?.('.hn-player, .ap-wrap, input, textarea, select, [contenteditable], [role="slider"], .release-gallery-play');
 // Matches body font-family (Urbanist). Same family at multiple weights so
 // drei Text renders with the same look as DOM elements.
@@ -1537,8 +1537,8 @@ const Scene = ({ releases, activeItemIndex = 0, activeItemOnly = false, sectionA
                             {!hub?.onPages && (!hub || hub.engaged) && <FloorPhotoSheets x={index * RELEASE_SPACING} z={photoZ} seed={index * 7} gallery={release.gallery}
                                 loadFull={Math.abs(index - activeItemIndex) <= 1}
                                 onOpenVideo={index === activeItemIndex ? onOpenGalleryVideo : undefined} ru={ru} />}
-                            <FloorText release={release} x={index * RELEASE_SPACING} z={floorTextZ} richText={richText} fullDescriptionOnly={fullDescriptionOnly} startupReady={hideBillboard}
-                                onPages={index === activeItemIndex ? hub?.onPages : undefined} />
+                            {!tvMix && <FloorText release={release} x={index * RELEASE_SPACING} z={floorTextZ} richText={richText} fullDescriptionOnly={fullDescriptionOnly} startupReady={hideBillboard}
+                                onPages={index === activeItemIndex ? hub?.onPages : undefined} />}
                             {showCodeCaption && !hub?.onPages && <CodeShortDescription release={release} x={index * RELEASE_SPACING} codeCaption={codeCaption} />}
                             {!simple && <SupportFloorText x={index * RELEASE_SPACING} support={support} />}
                         </React.Fragment>
@@ -1951,6 +1951,28 @@ const Player = ({ release }) => {
 };
 
 // ================ mix switcher ================
+
+function MixPlaylist({ mix, detail, ru, onStop }) {
+    const tracks = (Array.isArray(mix.tracks) ? mix.tracks : []).filter(track => track?.title || track?.artist);
+    const playlist = ru ? 'Треклист' : 'Tracklist';
+    const soon = ru ? 'Первый микс — в конце декабря' : 'First mix coming at the end of December';
+    if (!detail) return <button className={'mix-down' + (mix.pending ? '' : ' with-player')} onClick={() => onStop(1)}>
+        {mix.pending ? soon : playlist} <span aria-hidden="true">↓</span>
+    </button>;
+    return <section className="mix-list" aria-label={playlist}>
+        <div>
+            <span className="mix-kicker">Gunfingers TV · {playlist}</span>
+            <h2>{mix.pending ? (ru ? 'Скоро' : 'Coming soon') : mix.title}</h2>
+            {tracks.length ? <ol tabIndex={0} aria-label={playlist}>
+                {tracks.map((track, i) => <li key={track.id || i}>
+                    <small>{String(i + 1).padStart(2, '0')}</small>
+                    <span>{[track.artist, track.title].filter(Boolean).join(' — ')}</span>
+                </li>)}
+            </ol> : <p>{mix.pending ? soon : (ru ? 'Треклист скоро появится' : 'Tracklist coming soon')}</p>}
+        </div>
+        <button onClick={() => onStop(0)}>↑ {ru ? 'К телевизору' : 'Back to TV'}</button>
+    </section>;
+}
 
 const MixSwitcher = ({ mixes, currentIndex, onIndex, playing, onTogglePlay }) => {
     const mix = mixes?.[currentIndex];
@@ -2477,6 +2499,7 @@ export const Scene3DShell = ({
     const reading = hub && (activeKey === 'about' || activeKey === 'code') && !showDebug && !siteSettings?.cameraTunerEnabled;
     const [pages, setPages] = useState([]);
     const activeStopCount = hub && activeKey === 'radio' ? 1
+        : hub && activeKey === 'mixes' ? 2
         : reading ? 1 + Math.max(1, pages.length)
         : hub && activeKey === 'music' ? Math.min(3, stopCount) : stopCount;
     useLayoutEffect(() => {
@@ -3079,7 +3102,7 @@ export const Scene3DShell = ({
                             simple={activeSection.simple}
                             portfolio={activeSection.portfolio}
                             richText={activeSection.richText}
-                            hideBillboard={!!activeSection.hideBillboard}
+                            hideBillboard={!!effectiveMixes || !!activeSection.hideBillboard}
                             hideBillboardArtist={activeKey === 'music'}
                             tvMix={currentMix}
                             tvPlaying={mixPlaying}
@@ -3106,6 +3129,9 @@ export const Scene3DShell = ({
             )}
             {sectionControls && activeStopCount > sectionEntryStop + 1 && (
                 <StopIndicator count={activeStopCount} currentIndex={currentIndex} goTo={selectStop} startIndex={sectionEntryStop} />
+            )}
+            {sectionControls && activeKey === 'mixes' && currentMix && (
+                <MixPlaylist key={currentMix.id} mix={currentMix} ru={ru} detail={currentIndex > 0} onStop={selectStop} />
             )}
 
             {sectionControls && activeKey === 'music' && currentIndex === 0 && effectiveItems.length > 1 && (
@@ -3198,7 +3224,7 @@ export const Scene3DShell = ({
                     <div className="mp3d-hint" aria-hidden="true">{ru ? 'вниз — в раздел · влево / вправо — выбор' : 'scroll down to enter · swipe to switch'}</div>
                 </>
             )}
-            {sectionControls && effectiveMixes && effectiveMixes.length > 0 && !activeSection.comingSoon ? (
+            {sectionControls && effectiveMixes && currentIndex === 0 && !activeSection.comingSoon ? (
                 <MixSwitcher
                     mixes={effectiveMixes}
                     currentIndex={mixIndex}

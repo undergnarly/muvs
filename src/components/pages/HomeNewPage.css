@@ -765,3 +765,30 @@ body.home-new-active {
     0% { box-shadow: 0 0 0 0 rgba(204, 255, 0, 0.7); }
     100% { box-shadow: 0 0 0 16px rgba(204, 255, 0, 0); }
 }
+.mix-down, .mix-list {
+    position: fixed; z-index: 5; left: 50%; transform: translateX(-50%);
+    width: min(80vw, 530px); text-align: center; color: #171717;
+    font: 650 17px/1.35 Urbanist, sans-serif;
+}
+.mix-down, .mix-list button {
+    bottom: calc(6dvh + env(safe-area-inset-bottom)); min-height: 48px;
+    padding: 8px 16px; border: 0; background: none; cursor: pointer; text-wrap: balance;
+}
+.mix-down span { display: block; font-size: 24px; }
+.mix-down.with-player { bottom: 120px; }
+.mix-list {
+    top: max(15dvh, 84px); bottom: calc(4dvh + env(safe-area-inset-bottom));
+    display: grid; grid-template-rows: 1fr auto; align-items: center; pointer-events: none;
+}
+.mix-kicker { font-size: 13px; letter-spacing: .1em; text-transform: uppercase; }
+.mix-kicker::before { display:inline-block; content:''; background:#cef000; width:9px; height:9px; border-radius:50%; margin-right:8px; }
+.mix-list h2 { font: 400 clamp(34px, 7dvh, 68px)/1 'Bebas Neue', sans-serif; margin: 12px 0; overflow-wrap:anywhere; }
+.mix-list ol { list-style:none; text-align:left; padding:0; max-height:42dvh; overflow:auto; overscroll-behavior:contain; touch-action:pan-y; }
+.mix-list li { display:flex; align-items:baseline; border-top:1px solid #0002; padding:10px 0; gap:14px; overflow-wrap:anywhere; }
+.mix-list small { color:#666; font-variant-numeric:tabular-nums; }
+.mix-list ol, .mix-list button { pointer-events:auto; }
+.mix-list button { justify-self:center; color:#fff; background:#171717; border-radius:99px; font:inherit; padding-inline:22px; }
+@media (prefers-reduced-motion:no-preference) {
+    .mix-list { animation: mix-enter .36s ease-out .25s backwards; }
+    @keyframes mix-enter { from { opacity:0; translate:0 18px; } }
+}
