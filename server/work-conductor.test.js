@@ -110,6 +110,27 @@ test('Four walks, correct letters, no double insert, checkpoint and timed entry 
   }
   a.equal(endings.size,4)
   a.equal(api.entry(api.track(p,'06')),17.5)
+  const info=(id,at,played=false)=>api.stageNote(api.track(p,id),at,played)
+  a.equal(info('08',232.7).seconds,14)
+  a.equal(info('09',256.761).seconds,null)
+  a.equal(info('09',256.762).seconds,8)
+  a.match(info('09',256.762).text,/фото/)
+  a.equal(info('09',264.762).seconds,null)
+  a.equal(info('09',140).seconds,19)
+  a.match(info('09',365,true).text,/паровозик/)
+  a.match(info('10',225,true).text,/финал/)
+  a.equal(info('10',49.013).seconds,77)
+  for (const [key,at] of [['11М',420.324],['11МА',397.484]]) {
+    a.equal(info(key,at).seconds,90)
+    a.match(info(key,at).text,/письмо/)
+    a.equal(info(key,at+89.95).seconds,1)
+    a.equal(info(key,at+90.01).seconds,null)
+  }
+  for(const key of ['11','11А']) a.equal(info(key,420.324).seconds,null)
+  for(const key of ['11А','11МА']) a.equal(info(key,6.84).seconds,15)
+  const bad=JSON.parse(JSON.stringify(p))
+  api.track(bad,'08').prompts[1].from=10.1
+  a.throws(()=>api.checkProgram(bad))
   a.ok(api.totalBytes(p)>0)
   a.throws(()=>api.checkProgram({...p,files:p.files.filter(x=>x.id!=='10Б')}))
   data.rev++

@@ -1,6 +1,6 @@
-import {clock, totalBytes, mb, route, track, entry, restore} from './program.js?b=02'
-import {getPref,savePref,readSaved,extractKey,fetchProgram,installProgram,shell,checkShell,withTimeout} from './storage.js?b=02'
-import {SoundDesk} from './engine.js?b=02'
+import {clock, totalBytes, mb, route, track, entry, restore, stageNote} from './program.js?b=03'
+import {getPref,savePref,readSaved,extractKey,fetchProgram,installProgram,shell,checkShell,withTimeout} from './storage.js?b=03'
+import {SoundDesk} from './engine.js?b=03'
 
 const $ = id => document.getElementById(id)
 const icon = name => '<svg aria-hidden="true"><use href="#i-'+name+'"/></svg>'
@@ -91,10 +91,10 @@ function help() {
     '<p class="meta">В режиме «Авто» тема меняется вместе с телефоном.</p>'+
     '<h3>1. Сначала ярлык</h3><p>На iPhone откройте ссылку в Safari. Нажмите «Поделиться», затем «На экран „Домой“». Если есть переключатель «Открывать как веб-приложение», включите его. Откройте «Проводник» с экрана телефона.</p>'+
     '<p class="meta">Если появится запрос доступа, скопируйте ссылку из чата и вставьте её в пульт. При работе без ярлыка возвращайтесь в тот же браузер.</p>'+
-    '<h3>2. До выхода</h3><p>По Wi-Fi загрузите звук. Дождитесь отметки «Готово без сети». Выключите Wi-Fi и мобильные данные, оставив Bluetooth. Откройте пульт заново, подключите передатчик и послушайте проверку в наушниках группы.</p>'+
+    '<h3>2. До выхода</h3><p>По Wi-Fi загрузите звук. Дождитесь отметки «Готово без сети». Выключите Wi-Fi и мобильные данные, оставив Bluetooth. Откройте пульт заново и подключите передатчик. Наденьте наушники группы. Нажмите «Проверить звук», затем «Проверить реплику и переход». Эта проба не сдвинет место прогулки.</p>'+
     '<p>Выберите маршрут и вариант финала. Откройте список сцен и сверьте порядок. Отключите лишние уведомления. Держите пульт открытым, экран включённым, а обычные файлы под рукой.</p>'+
     '<h3>3. В пути</h3><p>«Старт» запускает сцену. На следующей точке нажмите «Дальше». Музыка сменится плавно. Чтобы сохранить весь проигрыш, откройте «Управление» до перехода. В остальных случаях голос вступит вскоре после нажатия.</p>'+
-    '<p>У ёлки дайте записи доиграть. Колумб по умолчанию начнётся сам. В других сценах по окончании музыки пульт ждёт вас.</p>'+
+    '<p>Во время заданий под звуковой волной видно, когда снова зазвучит голос. У ёлки дайте записи доиграть. Колумб по умолчанию начнётся сам. В других сценах по окончании музыки пульт ждёт вас.</p>'+
     '<p>В сцене 09 нажмите «Возвращаемся», если группа раздала конфеты. В 10 у двери нажмите «Заходим внутрь». Фон станет тише и вернётся сам. Если музыка уже закончилась, реплика прозвучит отдельно.</p>'+
     '<h3>Если звук прервался</h3><p>Поставьте на паузу, проверьте вывод звука и нажмите «Продолжить». Чтобы найти нужный момент, откройте «Управление». Коснитесь названия маршрута вверху, чтобы выбрать другую сцену.</p>'+
     '<p class="meta">Звук хранится на этом устройстве. Перед каждым выходом проверяйте, что все записи на месте. После очистки данных браузера их нужно загрузить заново.</p>'+
@@ -375,8 +375,15 @@ function liveTime() {
   setText($('currentTime'), clock(m.done?Math.ceil(f.duration):t))
   setText($('remaining'),clock(m.done?0:Math.max(0,Math.ceil(f.duration)-Math.floor(t))))
   let sentence, ending=f.tail && t>=f.tail
+  const note=stageNote(f,t,m.cueDone)
+  const advice=$('explain')
+  setText(advice,note.text)
+  if(advice.hidden === !!note.text) show(advice,!!note.text)
   if (m.done) sentence=m.list[m.index+1]?'Ждём перехода':'Прогулка завершена'
+  else if (note.seconds) sentence='До голоса '+clock(note.seconds)
   else if (t<f.first-.2) sentence='До голоса '+clock(Math.ceil(f.first-t))
+  else if (ending && f.auto && m.auto && m.list[m.index+1]?.id === f.auto)
+    sentence='До голоса '+clock(Math.ceil(f.duration-t+m.list[m.index+1].first))
   else if (ending) sentence=f.cue?'Музыка для реплики':'Музыка'
   else if (f.tail) sentence='До конца речи '+clock(Math.ceil(f.tail-t))
   else sentence='Сцена '+f.id
@@ -404,8 +411,6 @@ function renderDesk(m) {
     $('sceneNumber').textContent='Сцена '+f.id+' · '+(m.index+1)+' из '+m.list.length
     $('name').textContent=f.title
     $('length').textContent='/ '+clock(Math.ceil(f.duration))
-    $('explain').textContent=f.hint || ''
-    show($('explain'),!!f.hint)
     outline(f)
     if (sheet.open && $('mixPane')) closeSheet()
     if (sheet.open && $('sceneList')) order(true)
@@ -604,24 +609,99 @@ $('speak').onclick=()=>{
     question(m.cueDone?'Повторить реплику?':'Запустить раньше?',m.cueDone?'Группа уже слышала эту запись.':'Сейчас реплика может наложиться на основной голос.','Включить реплику',act)
   else act()
 }
-async function testAudio() {
+// A short, optional check on the actual transmitter. Same two media decks
+// and cue mixer as on the walk, without reading or writing its checkpoint.
+async function tryButtons() {
   if (!readyOffline || job || tester || station) return
-  let timer, interval, seen=false
+  const a=track(saved,'09'), b=track(saved,'10')
+  if (!a?.cue || !b || !(a.duration>a.tail+20)) return
+  let m, poll, guard, following=false, seen=false, before=false
   const finish=()=>{
-    clearInterval(interval); clearTimeout(timer)
-    tester?.close();tester=null;hold(false)
+    clearTimeout(guard)
+    clearInterval(poll)
+    if (tester===m) { m.close(); tester=null; hold(false) }
   }
   const result=(text)=>{
+    if (m && tester!==m) return
+    finish()
+    panel('Проба кнопок','<p>'+clean(text)+'</p>'+
+      '<p class="meta">Позиция прогулки не изменилась. Если звук пропадал, проверьте вывод на передатчик. Держите под рукой обычные записи.</p>'+
+      '<button id="doneTrial" class="cta primary">К маршрутам</button>'+
+      '<button id="repeatTrial" class="cta secondary">'+icon('retry')+' Повторить пробу</button>')
+    $('doneTrial').onclick=closeSheet
+    $('repeatTrial').onclick=()=>{closeSheet();tryButtons()}
+  }
+  const step=()=>{
+    if (!m || tester!==m) return
+    const action=$('trialAction'), msg=$('trialMessage')
+    if (!action || !msg) return
+    if (m.done || m.cueFailed) { result('Не удалось закончить пробу. Запустите её ещё раз.'); return }
+    const speaking=!!m.cue
+    action.disabled=!m.playing || m.starting || m.fading || speaking || following || !m.buffer
+    if (m.current===b) {
+      msg.textContent='Слышно начало сцены 10? Через несколько секунд звук остановится.'
+      action.textContent='Идёт сцена 10'
+      return
+    }
+    if (m.cueDone) {
+      msg.textContent='Музыка вернулась? Нажмите «Дальше» для плавного перехода в сцену 10.'
+      action.className='cta primary'
+      action.innerHTML='Дальше '+icon('next')
+    } else if (speaking) {
+      msg.textContent='Слушайте, как фон становится тише под голосом и возвращается.'
+      action.textContent='Звучит реплика'
+    }
+  }
+  try {
+    m=tester=new SoundDesk(saved,[a,b],{warn:result,change:step})
+    hold(true)
+    panel('Проба кнопок',
+      '<p id="trialMessage">Сейчас играет музыка из сцены 09. Нажмите «Возвращаемся», чтобы проверить голос поверх музыки.</p>'+
+      '<button id="trialAction" class="cta cue" disabled>'+icon('cue')+'<span><small>Реплика</small>Возвращаемся</span></button>'+
+      '<button class="plain" id="trialStop">'+icon('stop')+' Остановить пробу</button>',finish)
+    $('trialStop').onclick=closeSheet
+    $('trialAction').onclick=()=>{
+      if (tester!==m || following || !m.playing || m.cue) return
+      if (m.cueDone) { following=true; m.advance() }
+      else m.insert()
+    }
+    guard=setTimeout(()=>result('Проба остановлена через минуту.'),60000)
+    const start=Math.min(a.tail+4,a.duration-20)
+    await m.select(0,start)
+    if (tester!==m) return
+    await m.play()
+    if (tester!==m) return
+    poll=setInterval(()=>{
+      const signal=m.signal>.001
+      if (m.current===a && !m.cue && signal) before=true
+      if (m.current===b && m.at>1.3 && signal) seen=true
+      if (m.current===b && m.at>=5.5)
+        result(before && seen ? 'Проба завершена. Если в наушниках были слышны музыка, реплика и начало сцены 10, можно готовиться к выходу.' :
+          'В одной из сцен пульт не обнаружил сигнал. Проверьте звук перед выходом.')
+    },80)
+  } catch(e) { result(errText(e)) }
+}
+async function testAudio() {
+  if (!readyOffline || job || tester || station) return
+  let m, timer, interval, seen=false
+  const finish=()=>{
+    clearInterval(interval); clearTimeout(timer)
+    if (tester===m && m) {m.close();tester=null;hold(false)}
+  }
+  const result=(text)=>{
+    if (m && tester!==m) return
     finish()
     panel('Проверка звука','<p>'+clean(text)+'</p><p class="meta">Если в наушниках тихо, проверьте громкость телефона, подключение Bluetooth, передатчик и канал группы.</p>'+
-      '<button class="cta primary" id="heard">Готово</button><button class="cta secondary" id="retest">'+icon('retry')+' Повторить</button>')
+      (seen?'<button class="cta primary" id="trial">Проверить реплику и переход '+icon('next')+'</button>':'')+
+      '<button class="cta secondary" id="heard">Готово</button><button class="plain" id="retest">'+icon('retry')+' Повторить</button>')
+    if ($('trial')) $('trial').onclick=()=>{closeSheet();tryButtons()}
     $('heard').onclick=closeSheet
     $('retest').onclick=()=>{closeSheet();testAudio()}
   }
   try {
-    hold(true)
     const clip=track(saved,'05') || listFor()[0]
-    const m=tester=new SoundDesk(saved,[clip],{warn:e=>result(e)})
+    m=tester=new SoundDesk(saved,[clip],{warn:e=>result(e)})
+    hold(true)
     panel('Проверка звука','<p>Слушайте в наушниках группы. Сейчас прозвучит несколько секунд записи.</p>'+
       '<progress aria-label="Уровень сигнала" id="meter" max="1" value="0"></progress>'+
       '<button class="cta contrast" id="testStop">'+icon('stop')+' Остановить</button>',finish)

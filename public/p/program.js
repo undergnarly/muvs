@@ -14,6 +14,16 @@ export function checkProgram(p) {
       Number.isFinite(f.first) && f.first >= 0 && f.first < f.duration)
     safe(Array.isArray(f.peaks) && f.peaks.length <= 600 && f.peaks.every(v => Number.isInteger(v) && v >= 0 && v <= 255))
     if (f.tail != null) safe(f.tail >= f.first && f.tail <= f.duration)
+    if (f.prompts != null) {
+      safe(Array.isArray(f.prompts) && f.prompts.length <= 200)
+      let end = 0
+      for (const p of f.prompts) {
+        safe(Number.isFinite(p.from) && Number.isFinite(p.until) && p.from >= end &&
+          p.until > p.from && p.until <= f.duration && typeof p.count === 'boolean' &&
+          typeof p.text === 'string' && p.text.trim().length > 0 && p.text.length <= 110)
+        end = p.until
+      }
+    }
     known.add(f.id)
   }
   const seen = new Set()
@@ -33,6 +43,19 @@ export function checkProgram(p) {
   return p
 }
 export function track(p, id) { return p.files.find(f => f.id === id) }
+// The media clock is authoritative. Seeking, changing scenes or pausing
+// never leaves a stale countdown or a reminder from another activity.
+export function stageNote(f, t, cueDone = false) {
+  const task = f.prompts?.find(x => t >= x.from && t < x.until)
+  if (task) return { text: task.text, seconds: task.count ? Math.ceil(task.until - t) : null }
+  let text = f.hint || ''
+  if (t >= f.tail && f.cue && cueDone)
+    text = f.id === '09' ? 'Группа собралась? Нажмите «Дальше», чтобы запустить паровозик.' :
+      'Когда все войдут, нажмите «Дальше», чтобы начать финал.'
+  if (f.id === '09' && t < f.first) text = 'Переход от ёлки. Соберите группу у следующей точки.'
+  if (t >= f.tail && !f.cue && f.id.startsWith('11')) text = 'Дайте финальной музыке доиграть.'
+  return { text, seconds: null }
+}
 export function route(p, id, tents = true) {
   const current = p.routes.find(x => x.id === id) || p.routes[0]
   return current.steps.concat(current.finals[tents ? 0 : 1]).map(key => track(p, key))

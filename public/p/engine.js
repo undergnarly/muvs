@@ -1,5 +1,5 @@
-import { audioData, audioUrl, withTimeout } from './storage.js?b=02'
-import { entry, fadeTime, jump, located, track } from './program.js?b=02'
+import { audioData, audioUrl, withTimeout } from './storage.js?b=03'
+import { entry, fadeTime, jump, located, track } from './program.js?b=03'
 
 const WARN = 'Звук остановлен. Проверьте наушники и нажмите «Продолжить».'
 const fail = e => e?.name === 'NotAllowedError' ? 'Коснитесь «Продолжить», чтобы включить звук.' :
