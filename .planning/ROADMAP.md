@@ -1,5 +1,9 @@
 # Roadmap
 
+## Phase 14 — DJ Studio
+
+- [x] 14-01 · Tempo-aware comparison and confirmed playlist export.
+
 ## Phase 12 — Public mobile showcase
 
 - [x] 12-25 · Expand CV projects and verify Corpus links in both languages.
