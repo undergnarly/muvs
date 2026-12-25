@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {CheckCircle2,Circle,GripVertical,ListPlus,Plus,Search,TriangleAlert} from 'lucide-react';
-import {stamp} from './model';
+import {stamp,tempoLabel} from './model';
 import {Listen} from './Audition';
 import {pad} from '../studio';
 
@@ -20,7 +20,7 @@ export function Arc({summary,mix,current,focus}){
         <div className="dj-counters">
             <span><strong>{rows.length}</strong> треков</span>
             <span><CheckCircle2/><strong>{count}</strong> подтверждено</span>
-            <span><strong>{mix.bpm}</strong> BPM</span>
+            <span><strong>{tempoLabel(mix)}</strong> BPM</span>
             <span>{unknown?'≈ ':''}<strong>{stamp(time)}</strong> / {stamp(mix.target*60)}
                 {unknown?<em>Уточни длину трека</em>:Math.abs(diff)>1&&<em>{diff>0?'+':'−'}{stamp(Math.abs(diff))}</em>}</span>
         </div>

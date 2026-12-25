@@ -104,6 +104,14 @@ export default function DJMixes({db,collection,lock}){
         const old=mix.slots.find(a=>a.id===s.id);
         return save(replace(s),{historyEntry:old.locked===s.locked});
     }
+    function take(s,choice){
+        const i=rows.findIndex(r=>r.s.id===s.id);
+        const next=[...rows.slice(i+1),...rows.slice(0,i)].find(r=>!r.s.locked);
+        return run(async()=>{
+            await persist(replace({...s,pick:choice.id,locked:true}),{historyEntry:false,focusId:next?.s.id});
+            deck.stop();
+        });
+    }
     function changeLock(s){
         if(s.locked)edit({kind:'unlock',slot:s,choice:selected(s)});
         else update({...s,locked:true});
@@ -213,7 +221,7 @@ export default function DJMixes({db,collection,lock}){
             <div className="dj-work">
                 <Order {...{rows,deck,focus,reorder,changeLock,list,search,drop}} current={row?.s.id} busy={!!busy} add={()=>edit({kind:'track'})}/>
                 <button className="dj-shade" aria-label="К сету" onClick={()=>open(false)}/>
-                <Inspector {...{row,rows,mix,deck,waves,edit,reorder,update,append,changeLock,mode,view}} busy={!!busy} library={catalog} back={()=>open(false)}/>
+                <Inspector {...{row,rows,mix,deck,waves,edit,reorder,update,append,take,changeLock,mode,view}} busy={!!busy} library={catalog} back={()=>open(false)}/>
             </div>
         </>}
         {modal&&<Forms {...{modal,db,commit,importFile,busy,error}} mix={modal.newMix?null:mix} scope={collection} close={()=>{form(null);if(!retry)fail('');}}/>}

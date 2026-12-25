@@ -39,7 +39,7 @@ test('DJ mixes keep a confirmed track across reorder, unlock separately, isolate
     duration:123,source:'studio',media,url:'https://example.org/audio',reference:''};
   const alt={...choice,id:'b',title:'Two',source:'',media:''};
   const first={id:'s1',pick:'a',choices:[choice,alt],bars:64,locked:true,note:'',mood:''};
-  const last={...first,id:'s2',pick:'b',locked:false,bars:0};
+  const last={...first,id:'s2',pick:'b',locked:false,bars:0,tempo:97.5};
   const start={id:name,name:'Set',revision:0,bpm:140,target:50,collection:'test',slots:[first,last]};
   const put=(mix,unlock)=>call(api,'PUT',{mix,unlock});
   const before=fs.readFileSync(path.join(root,'library.json'),'utf8');
@@ -50,6 +50,7 @@ test('DJ mixes keep a confirmed track across reorder, unlock separately, isolate
   }
   assert.equal((await call(api,'PUT',{mix:start},{'x-muvs-studio':''})).status,403);
   assert.equal((await call(api,'PUT',{mix:start},{'sec-fetch-site':'cross-site'})).status,403);
+  assert.equal((await put({...start,slots:[{...first,tempo:500}]})).status,400);
   const saved=await (await put(start)).json();
   assert.equal(saved.revision,1);
   assert.equal((await put(start)).status,409);

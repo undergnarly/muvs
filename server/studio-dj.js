@@ -65,7 +65,8 @@ module.exports = function dj({root,library,check,atomic,checksum,header}) {
           url:link(c.url), reference:link(c.reference)};
       });
       check(ids.has(s.pick),'Выбери рабочий вариант');
-      return {id:s.id, locked:s.locked, pick:s.pick, bars:number(s.bars,0,2048,true),
+      return {id:s.id, locked:s.locked, pick:s.pick,
+        ...(s.tempo==null || s.tempo==='' ? {} : {tempo:number(s.tempo,40,300)}), bars:number(s.bars,0,2048,true),
         mood:text(s.mood,70), note:text(s.note,1600), choices};
     });
     return {id:id(input.id), name:text(input.name,100,true), collection:input.collection||'',

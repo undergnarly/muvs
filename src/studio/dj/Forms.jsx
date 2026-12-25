@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Check,FileJson,ListMusic,Upload,X} from 'lucide-react';
-import {blank,download,tracklist} from './model';
+import {blank,download,tracklist,confirmedList} from './model';
 
 function Dialog({title,close,busy,submit,children,save='Сохранить',error}){
     const ref=useRef();
@@ -37,15 +37,30 @@ export default function Forms({modal,mix,db,scope,close,busy,error,commit,import
         return {...blank(),artist:kind==='alt'?slot.choices.find(c=>c.id===slot.pick)?.artist||'':''};
     });
     const [file,attach]=useState(null);
-    const common={close,busy,error};
+    const [packing,report]=useState('');
+    const [problem,warn]=useState('');
+    const common={close,busy:busy||packing,error:error||problem};
+    const confirmed=kind==='export'?mix.slots.filter(s=>s.locked).length:0;
+    async function pack(){
+        try {
+            warn('');report('Собираю плейлист…');
+            const {packConfirmed}=await import('./pack');
+            const archive=await packConfirmed(mix,report);
+            download(mix.name+'.zip',archive,'application/zip');
+        } catch(e){warn(e.message||'Не удалось собрать плейлист');}
+        finally {report('');}
+    }
     const field={record,change:set};
     if(kind==='import')return <Dialog {...common} title="Импорт микса" submit={()=>importFile(file)} save="Импортировать">
         <p>Пакет .muvsdj добавит треки и аудио в закрытую Studio. JSON восстановит порядок и варианты по ссылкам на уже загруженные файлы. Микс откроется как новая копия.</p>
         <label>Выбери файл<input required type="file" accept=".json,.muvsdj" onChange={e=>attach(e.target.files[0])}/></label>
     </Dialog>;
     if(kind==='export')return <Dialog {...common} title="Экспорт микса">
-        <p>В треклист попадут текущие рабочие варианты. Подтверждено {mix.slots.filter(s=>s.locked).length} из {mix.slots.length}.</p>
-        <button type="button" className="dj-btn dj-accent" onClick={()=>download(mix.name+'.txt',tracklist(mix))}><ListMusic/>Треклист с таймкодами</button>
+        <p>Подтверждено {confirmed} из {mix.slots.length}. В архив войдут только подтверждённые треки. Распакуй ZIP и открой M3U8 вместе с аудио.</p>
+        <button type="button" className="dj-btn dj-accent" disabled={!confirmed} onClick={pack}><ListMusic/>Плейлист с аудио · ZIP</button>
+        <button type="button" className="dj-btn" disabled={!confirmed} onClick={()=>download(mix.name+' - final.txt',confirmedList(mix))}><Check/>Только подтверждённые · TXT</button>
+        <p>Рабочая версия со всеми позициями</p>
+        <button type="button" className="dj-btn" onClick={()=>download(mix.name+'.txt',tracklist(mix))}><ListMusic/>Треклист с таймкодами</button>
         <button type="button" className="dj-btn" onClick={()=>download(mix.name+'.json',JSON.stringify(mix,null,2),'application/json')}><FileJson/>Все варианты · JSON без аудио</button>
     </Dialog>;
     if(kind==='remove')return <Dialog {...common} title={choice?'Убрать вариант?':'Убрать позицию?'} save="Убрать" submit={()=>commit()}>
@@ -66,6 +81,7 @@ export default function Forms({modal,mix,db,scope,close,busy,error,commit,import
     </Dialog>;
     if(kind==='slot')return <Dialog {...common} title="Позиция в сете" submit={()=>commit(record)}>
         <Field {...field} label="Характер / роль в миксе" field="mood" maxLength={70} placeholder="Например, выход на пик"/>
+        <Field {...field} label="Темп позиции, BPM" field="tempo" type="number" min={40} max={300} step="0.01" placeholder={'Как в миксе · '+mix.bpm}/>
         <Field {...field} label="Тактов до следующего входа · 0 для трека целиком" field="bars" type="number" min={0} max={2048} required/>
         <div className="dj-presets">{[32,48,64,80,96,128,0].map(n=><button type="button" key={n} onClick={()=>set({...record,bars:n})} aria-pressed={record.bars===n}>{n||'Целиком'}</button>)}</div>
         <Field {...field} label="Заметки по переходу" field="note" area rows={4} maxLength={1600}/>

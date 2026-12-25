@@ -14,8 +14,9 @@ export function timeline(mix) {
     const rows=mix.slots.map((s,i)=>{
         const c=selected(s), artist=artistKey(c), duplicate=artists.has(artist)&&artist!=='muvs';
         artists.add(artist);
-        const length=s.bars?s.bars*240/mix.bpm:c.duration*(c.bpm||mix.bpm)/mix.bpm;
-        const row={s,i,c,time,length,duplicate,unknown};
+        const tempo=s.tempo||mix.bpm;
+        const length=s.bars?s.bars*240/tempo:c.duration*(c.bpm||tempo)/tempo;
+        const row={s,i,c,tempo,time,length,duplicate,unknown};
         if(!length)unknown=true;
         time+=length;
         return row;
@@ -76,7 +77,7 @@ export function download(name,data,type='text/plain') {
 
 export function tracklist(mix) {
     const {rows,time,unknown}=timeline(mix);
-    return [mix.name+' · '+mix.bpm+' BPM · '+(unknown?'≈ ':'')+stamp(time),'',
+    return [mix.name+' · '+tempoLabel(mix)+' BPM · '+(unknown?'≈ ':'')+stamp(time),'',
         ...rows.map(({c,time,unknown})=>(unknown?'~':'')+stamp(time)+'  '+c.artist+' — '+c.title)].join('\r\n');
 }
 
@@ -107,4 +108,25 @@ export async function unpack(file,assets,upload,progress) {
     }
     if(!mix?.name||!Array.isArray(mix.slots))throw Error('Выбери файл микса MUVS');
     return {...mix,id:uid(),revision:0};
+}
+
+export function tempoLabel(mix) {
+    const bpms=mix.slots.map(s=>s.tempo||mix.bpm);
+    const min=Math.min(...bpms),max=Math.max(...bpms);
+    return !bpms.length?String(mix.bpm):min===max?String(min):min+'–'+max;
+}
+
+export function confirmedList(mix){
+    const rows=timeline(mix).rows.filter(r=>r.s.locked);
+    return [mix.name+' · Подтверждено '+rows.length+' / '+mix.slots.length,'',
+        ...rows.map(({c,i,time,tempo,unknown})=>[String(i+1).padStart(2,'0'),(unknown?'~':'')+stamp(time),
+            c.artist+' — '+c.title,(c.bpm||'—')+' → '+tempo+' BPM',c.key].join('  '))].join('\r\n');
+}
+
+export function transition(from,to){
+    const wheel=c=>/^(1[0-2]|[1-9])([AB])$/i.exec(c.key?.trim());
+    const a=wheel(from),b=wheel(to);
+    if(!a||!b)return 'На слух';
+    const delta=Math.abs(+a[1]-b[1]);
+    return !delta||([1,11].includes(delta)&&a[2].toUpperCase()===b[2].toUpperCase())?'По кругу':'Через ударные';
 }
