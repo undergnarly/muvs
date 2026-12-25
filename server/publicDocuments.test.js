@@ -44,7 +44,7 @@ test('unknown routes have true 404 HTML and private routes have raw noindex with
     const h = await harness(t);
     const missing = await h.get('/not-found-at-all');
     assert.equal(missing.status, 404); assert.match(await missing.text(), /Page not found/);
-    for (const uri of ['/dubplates', '/admin', '/admin/settings', '/login', '/projects/meditation', '/test', '/music-old']) {
+    for (const uri of ['/dubplates', '/admin', '/admin/find-work', '/admin/settings', '/login', '/projects/meditation', '/test', '/music-old']) {
         const response = await h.get(uri); const html = await response.text();
         assert.equal(response.status, 200); assert.equal(response.headers.get('x-robots-tag'), 'noindex, nofollow, noarchive');
         assert.match(html, /name="robots" content="noindex, nofollow, noarchive"/);

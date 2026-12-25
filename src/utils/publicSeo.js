@@ -21,7 +21,7 @@ const LEGACY = Object.freeze({ 'home-old': '/', 'music-old': '/music', 'mixes-ol
     'about-old': '/about', 'news-old': '/news', 'cv-old': '/cv', 'lecture-old': '/lecture', 'lecture-text-old': '/lecture-text' });
 const PRIVATE_PATHS = new Set(['/dubplates', '/login', '/projects', '/projects/meditation', '/admin',
     '/admin/studio', '/admin/studio/mastering', '/admin/studio/content', '/admin/studio/calendar', '/admin/studio/padtake', '/admin/studio/dj', '/admin/studio/beatmaker', '/admin/studio/lyrics',
-    '/admin/news', '/admin/music', '/admin/dubplates', '/admin/mixes', '/admin/projects', '/admin/about', '/admin/messages', '/admin/settings']);
+    '/admin/find-work', '/admin/news', '/admin/music', '/admin/dubplates', '/admin/mixes', '/admin/projects', '/admin/about', '/admin/messages', '/admin/settings']);
 
 const string = value => typeof value === 'string' || typeof value === 'number' ? String(value) : '';
 const object = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
