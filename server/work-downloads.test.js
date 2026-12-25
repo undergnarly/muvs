@@ -186,6 +186,23 @@ test('The revised walk ZIP plays offline in either order, with only public files
     assert.equal(head, '#EXTM3U');
     assert.deepEqual(audio.map(f => merged.get(f)), expected);
   }
+  for (const [id, prefix] of [['11А', 'd'], ['11МА', 'e']]) {
+    const file = prefix.repeat(32);
+    fs.writeFileSync(path.join(root, 'work/media', file), id);
+    tracks.push({ ...tracks[0], file, id, series: id, title: id + ' · Без шатров', manualOnly: true });
+  }
+  save();
+  const four = new Map(await zip());
+  assert.equal(four.size, 18);
+  for (const [file, start, end] of [
+    ['После бюро','05','11'], ['Через музей','Музей','11М'],
+    ['После бюро без шатров','05','11А'], ['Через музей без шатров','Музей','11МА'],
+  ]) {
+    const [head, ...audio] = four.get(file + '.m3u8').trim().split('\r\n');
+    assert.equal(head, '#EXTM3U');
+    assert.deepEqual(audio.map(f => four.get(f)), [start,'06','07','08','09','10',end]);
+  }
+  tracks.splice(-2);
   tracks[2].shared = false;
   save();
   const partial = await zip();

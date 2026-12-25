@@ -51,9 +51,9 @@ function write(k, v) {
   }
 }
 const makeId = () => crypto.randomUUID();
-function preview(base, queue, museum) {
+function preview(base, queue, route) {
   const m = new Map((base.marks || []).map((a) => [a.id, a]));
-  let finished = (museum ? base.museum : base)?.finished;
+  let finished = (route ? base[route] : base)?.finished;
   for (const op of queue) {
     if (op.op === 'add' && !m.has(op.id)) {
       m.set(op.id, {
@@ -68,8 +68,8 @@ function preview(base, queue, museum) {
         note: op.value || '',
         local: true,
       });
-      if ((op.route === 'museum') === museum) finished = null;
-    } else if (op.op === 'finish' && (op.route === 'museum') === museum) finished = true;
+      if ((op.route || '') === route) finished = null;
+    } else if (op.op === 'finish' && (op.route || '') === route) finished = true;
     else if (m.has(op.id)) {
       const x = m.get(op.id);
       if (op.op === 'note') m.set(op.id, { ...x, note: op.value });
@@ -86,8 +86,8 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
       listeningPass(p.slug, currentVersions(p.tracks), new URLSearchParams(location.search).get('route')),
     ),
     { tracks } = pass,
-    museum = pass.id === 'museum',
-    positionKey = store + (museum ? 'position.museum' : 'position');
+    route = pass.id === 'bureau' ? '' : pass.id,
+    positionKey = store + (route ? 'position.' + route : 'position');
   const updated = useMemo(() => {
     const current = listeningPass(p.slug, currentVersions(p.tracks), pass.id);
     const latest = current.tracks;
@@ -98,7 +98,7 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
   const [seed] = useState(() => {
     const start = startAtScene(pass, new URLSearchParams(location.search).get('from'));
     if (start) return start;
-    const remote = (museum ? p.listen?.museum : p.listen)?.cursor,
+    const remote = (route ? p.listen?.[route] : p.listen)?.cursor,
       local = read(positionKey);
     const point = (local?.when || 0) > (remote?.when || 0) ? local : remote;
     if (!point) return point;
@@ -149,7 +149,7 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
     () => (remote.rev >= p.rev ? remote.listen : p.listen || { marks: [] }),
     [remote, p.listen, p.rev],
   );
-  const { marks, finished } = useMemo(() => preview(live, edits, museum), [live, edits, museum]);
+  const { marks, finished } = useMemo(() => preview(live, edits, route), [live, edits, route]);
   const archived = live.marks?.filter((m) => !m.cancelled && m.applied) || [];
   const last = marks.at(-1),
     timeNow = () => Math.max(0, Math.min(audio.current?.currentTime ?? at, track.duration));
@@ -219,7 +219,7 @@ export default function Listening({ p, api, back, reviewer = false, author = '' 
       write(positionKey, { track: action.track, at: action.at, when: Date.now() });
       return;
     }
-    const op = { ...action, ...(museum ? { route: 'museum' } : {}), request: makeId(), when: Date.now() };
+    const op = { ...action, ...(route ? { route } : {}), request: makeId(), when: Date.now() };
     if (op.op === 'position' && queue.current.at(-1)?.op === 'position' &&
         op.route === queue.current.at(-1).route && !sending.current)
       queue.current.pop();

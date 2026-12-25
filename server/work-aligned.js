@@ -234,7 +234,7 @@ function register({ api, assets, good, edit, str, adminView, validatePeaks }) {
         fs.writeFileSync(resource, revised, { flag: 'wx', mode: 0o600 });
         next.planRef = p.plan;
         p.tracks.push(next);
-        for (const pass of [p.listen, p.listen?.museum])
+        for (const pass of [p.listen, p.listen?.museum, p.listen?.['bureau-open'], p.listen?.['museum-open']])
           if (pass?.cursor?.track === before.id) pass.cursor.track = next.id;
         if (p.state?.lastTrack === before.id) p.state.lastTrack = next.id;
         if (p.state?.['resume.' + before.id]) p.state['resume.' + next.id] = p.state['resume.' + before.id];

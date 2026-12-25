@@ -411,6 +411,34 @@
   gap: 10px;
   margin: 14px 0 20px;
 }
+.wk .lp-final {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 16px;
+  background: rgb(255 255 255 / 7%);
+}
+.wk .lp-final button {
+  color: inherit;
+  background: transparent;
+  min-height: 44px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  border-radius: 12px;
+  border: 0;
+  cursor: pointer;
+}
+.wk .lp-final button[aria-pressed="true"] {
+  background: var(--accent);
+  color: #14180c;
+}
+.wk .lp-final button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
 .wk .lp-routes > .lp-launch {
   margin: 0;
   min-width: 0;

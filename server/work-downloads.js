@@ -75,7 +75,7 @@ function registerDownloads({ api, assets, review, good, limit }) {
     const recordings = latest(tracks);
     const files = recordings.map((t) => file(t, used));
     const playlists = [];
-    if (req.params.slug === 'ingredient-sound' && recordings.length === 12) {
+    if (req.params.slug === 'ingredient-sound' && [12, 14].includes(recordings.length)) {
       // Alphabetical sorting no longer follows the walk. Reuse the listening order
       // and reference only the exact sanitized names already present in this ZIP.
       const { listeningRoutes } = await import('../src/work/playlist.js');

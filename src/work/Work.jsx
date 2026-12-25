@@ -1377,7 +1377,10 @@ function Review({ p, receive, refresh, onError }) {
   );
   const continuous = series.filter(([t]) => !t.manualOnly);
   const hasCues = continuous.length < series.length;
-  const routes = useMemo(() => listeningRoutes(slug, series.map(([t]) => t)), [series]);
+  const walks = useMemo(() => listeningRoutes(slug, series.map(([t]) => t)), [slug, series]);
+  const [openAir, setOpenAir] = useState(false);
+  const hasFinals = walks.length === 4;
+  const routes = hasFinals && openAir ? walks.slice(2) : walks.slice(0, 2);
   const splitArrival = routes[0]?.arrival;
   const separateWalk = routes[0]?.separateWalk;
   const timeFeedback = p.slug === 'ingredient-sound' && !!p.reviewButtons;
@@ -1599,6 +1602,16 @@ function Review({ p, receive, refresh, onError }) {
       )}
       {(admin || p.reviewButtons) && track && routes.length > 0 && (
         <nav className="lp-routes" aria-label="Слушать по маршруту">
+          {hasFinals && (
+            <div className="lp-final" role="group" aria-label="Какой финал включить">
+              {[false, true].map((open) => (
+                <button key={String(open)} type="button" aria-pressed={open === openAir}
+                  onClick={() => setOpenAir(open)}>
+                  {open ? 'Без шатров' : 'С шатрами'}
+                </button>
+              ))}
+            </div>
+          )}
           {routes.map((r) => (
             <a key={r.id} className="lp-launch" href={(admin ? href(slug) : '/work/' + slug) + r.query}>
               <div>
@@ -1606,8 +1619,8 @@ function Review({ p, receive, refresh, onError }) {
                 <small>
                   {separateWalk
                     ? r.order.slice(0, -1).join(' → ') + ' → '
-                    : <>{r.id === 'museum' ? 'Музей → ' : ''}05–08 → {splitArrival && '08Б → '}</>}
-                  {r.order.at(-1)} {r.id === 'museum' ? 'с письмом' : 'без письма'}
+                    : <>{r.id.startsWith('museum') ? 'Музей → ' : ''}05–08 → {splitArrival && '08Б → '}</>}
+                  {r.order.at(-1)} {r.id.startsWith('museum') ? 'с письмом' : 'без письма'}
                 </small>
               </div>
               <span className="wk-cta wk-button">
@@ -1618,17 +1631,19 @@ function Review({ p, receive, refresh, onError }) {
           ))}
           {splitArrival || routes[0].entranceCue ? (
             <small>
-              <a href={(admin ? href(slug) : '/work/' + slug) + '?listen=1&from=' + (separateWalk ? 'start' : '07')}>
+              <a href={(admin ? href(slug) : '/work/' + slug) + routes[0].query + '&from=' + (separateWalk ? 'start' : '07')}>
                 {separateWalk ? 'С начала после бюро' : 'Слушать правки с 07'}
               </a>
-              {separateWalk && <> · <a href={(admin ? href(slug) : '/work/' + slug) + '?listen=1&route=museum&from=start'}>
+              {separateWalk && <> · <a href={(admin ? href(slug) : '/work/' + slug) + routes[1].query + '&from=start'}>
                 С начала через музей
               </a></>}
               <br />
               {routes[0].entranceCue
                 ? 'Паровозик и анекдот идут одной записью. У двери ведущий включает 10Б «Заходим внутрь».'
                 : <>В плеере {splitArrival} идёт сразу за {routes[0].order.at(-3)}. На прогулке включите её по прибытии.</>}
-              {' '}Вручную включаются {routes[0].cues.join(', ')}.
+              {hasFinals
+                ? ' 09Б включайте по сигналу. В музейном финале письмо уже звучит. 11Б — запасная запись, второй раз её включать не нужно.'
+                : <> Вручную включаются {routes[0].cues.join(', ')}.</>}
             </small>
           ) : (
             <small>Метки можно ставить на ходу. 07Б и 09Б включаются только вручную.</small>
@@ -1719,7 +1734,7 @@ function Review({ p, receive, refresh, onError }) {
                 <a className="wk-button wk-cta wk-save-all" href={api + '/downloads.zip'} download>
                   <Download aria-hidden="true" />
                   Скачать всё
-                  <span>ZIP · {recordings(series.length)}{separateWalk && ' + 2 плейлиста'}</span>
+                  <span>ZIP · {recordings(series.length)}{hasFinals ? ' + 4 плейлиста' : separateWalk && ' + 2 плейлиста'}</span>
                 </a>
               )}
               {series.length > 5 && (
@@ -1787,13 +1802,13 @@ function Review({ p, receive, refresh, onError }) {
                           )
                         ) : (
                           (routes.length && t.title.startsWith('Музей · ')) ? 'М' :
-                          t.title.match(/^\d+[А-Я]?(?=\s)/)?.[0] || pad(i + 1)
+                          t.title.match(/^\d+[А-Я]{0,2}(?=\s)/)?.[0] || pad(i + 1)
                         )}
                       </span>
                       <span className="wk-grow">
-                        <b>{t.title.replace(/^\d+[А-Я]?\s+(?:·\s*)?/, '')}</b>
+                        <b>{t.title.replace(/^\d+[А-Я]{0,2}\s+(?:·\s*)?/, '')}</b>
                         <small>
-                          {t.title.match(/^\d+[А-Я]?\s+/)?.[0] || ''} {g.length > 1 ? ' · v' + t.number : ''}
+                          {t.title.match(/^\d+[А-Я]{0,2}\s+/)?.[0] || ''} {g.length > 1 ? ' · v' + t.number : ''}
                           {t.manualOnly ? ' · вручную' : ''}
                           {admin && !t.shared ? ' · личная' : ''}
                           {open

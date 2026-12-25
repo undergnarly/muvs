@@ -591,6 +591,39 @@ test('The merged train plays into the right ending and the door voice stays manu
   }
 });
 
+test('Outdoor walks use just one finale, with separate deep links and three manual cues', async () => {
+  const { listeningRoutes, listeningPass, startAtScene, routeFor } = await import('../src/work/playlist.js');
+  const slug = 'ingredient-sound';
+  const ids = ['05','06','07','08','09','10','11','Музей','11М','09Б','10Б','11Б','11А','11МА'];
+  const tracks = ids.map((id, i) => ({ id, title: id + ' · Сцена', duration: i+1, manualOnly: i >= 7 }));
+  const walks = listeningRoutes(slug, tracks.slice().reverse());
+  assert.deepEqual(walks.map(w => w.id), ['bureau','museum','bureau-open','museum-open']);
+  assert.equal(new Set(walks.map(w => w.title)).size, 4);
+  for (const [i, w] of walks.entries()) {
+    const first = i % 2 ? 'Музей' : '05';
+    const last = ['11','11М','11А','11МА'][i];
+    const desired = [first, '06', '07', '08', '09', '10', last];
+    assert.deepEqual(w.order, desired);
+    assert.deepEqual(w.tracks.filter(t => !t.manualOnly).map(t => t.id), desired);
+    assert.deepEqual(w.cues, ['09Б','10Б','11Б']);
+    assert.equal(new Set(w.tracks.map(t=>t.id)).size, 14);
+    assert.equal(w.duration, desired.reduce((n,k) => n + ids.indexOf(k) + 1,0));
+    assert.equal(routeFor(w.tracks, 6).next,-1);
+    assert.equal(routeFor(w.tracks, 7).manual,true);
+    assert.equal(listeningPass(slug, tracks, new URLSearchParams(w.query).get('route')).id, w.id);
+    assert.deepEqual(startAtScene(w,'start'), {track:first,at:0});
+    assert.deepEqual(startAtScene(w,last), {track:last,at:0});
+    assert.equal(startAtScene(w,'11Б'), null);
+    if (i>=2) assert.equal(startAtScene(w, '11'), null);
+  }
+  assert.deepEqual(listeningRoutes(slug, tracks.slice(0,-1)), []);
+  for (const key of ['11А','11МА','10Б','Музей','11М']) {
+    assert.deepEqual(listeningRoutes(slug,tracks.map(t=>t.id===key ? {...t,manualOnly:false}:t)),[]);
+  }
+  assert.deepEqual(listeningRoutes(slug, [...tracks.slice(0,-1), tracks.at(-2)]), []);
+  assert.equal(listeningPass(slug, tracks, 'invalid').id, 'bureau');
+});
+
 test('A private edition changes the public description only with a complete, approved selection', () => {
   const { useEdition } = require('./work-feedback');
   const p = { slug: 'ingredient-sound', description: 'previous', previewDescription: 'split',
@@ -678,8 +711,14 @@ test('Second route has its own position and status, with shared editorial marks'
   const after = await send({ ...alternate, op: 'add', id: 'walk-note', kind: 'noise', at: 21, when: 7 });
   assert.equal(after.marks.length, 1);
   assert.equal(after.museum.finished, null);
+  const separate = await send({ ...position, route: 'bureau-open', at: 12 },
+    { ...position, op: 'finish', route: 'museum-open', at: 17 });
+  assert.equal(separate['bureau-open'].cursor.at, 12);
+  assert.ok(separate['museum-open'].finished && !separate['bureau-open'].finished);
   const exported = await (await fetch(url + '/export')).json();
   assert.equal(exported.cursor.at, 6);
   assert.equal(exported.museum.cursor.at, 21);
+  assert.equal(exported['bureau-open'].cursor.at, 12);
+  assert.equal(exported['museum-open'].cursor.at, 17);
   assert.equal(exported.marks[0].id, 'walk-note');
 });

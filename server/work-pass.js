@@ -80,7 +80,9 @@ function register({ api, assets, get, edit, good, time, str }) {
           good(track, 'Запись не найдена.', 404);
           const at = time(op.at, track.duration + 0.1);
           // Keep one shared list of edits, with independent resume points for each walk.
-          const pass = p.slug === 'ingredient-sound' && op.route === 'museum' ? (ls.museum ??= {}) : ls;
+          const namedWalk = p.slug === 'ingredient-sound' &&
+            ['museum', 'bureau-open', 'museum-open'].includes(op.route);
+          const pass = namedWalk ? (ls[op.route] ??= {}) : ls;
           if (op.op === 'add') {
             good(
               typeof op.id === 'string' &&
@@ -169,7 +171,8 @@ function register({ api, assets, get, edit, good, time, str }) {
       created: new Date().toISOString(),
       finished: p.listen?.finished || null,
       cursor: p.listen?.cursor || null,
-      ...(p.listen?.museum ? { museum: p.listen.museum } : {}),
+      ...Object.fromEntries(['museum', 'bureau-open', 'museum-open']
+        .filter((key) => p.listen?.[key]).map((key) => [key, p.listen[key]])),
       marks: (p.listen?.marks || []).filter((m) => !m.cancelled && !m.applied),
       applied: (p.listen?.marks || []).filter((m) => !m.cancelled && m.applied),
       answers,

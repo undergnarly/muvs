@@ -26,12 +26,14 @@ export function routeFor(tracks, index) {
 // Use only the labels already visible to each listener. Require the complete set
 // so that a custom playlist or changed manual cue can never silently start playing.
 export function listeningRoutes(slug, latest) {
-  if (slug !== 'ingredient-sound' || ![9, 10, 12].includes(latest.length)) return [];
+  if (slug !== 'ingredient-sound' || ![9, 10, 12, 14].includes(latest.length)) return [];
   const byCode = new Map(latest.map((t) => [t.title?.split(' · ')[0], t]));
   // Only the bureau needs the walk to the workshop. The museum ends at the courtyard.
-  const separateWalk = latest.length === 12;
+  const alternateFinals = latest.length === 14;
+  const separateWalk = latest.length >= 12;
   const renumbered = separateWalk && byCode.has('10Б');
   const entranceCue = renumbered && !!byCode.get('10Б').manualOnly;
+  if (alternateFinals && (!entranceCue || !byCode.has('05'))) return [];
   const cues = entranceCue ? ['09Б', '10Б', '11Б'] : renumbered ? ['09Б', '11Б'] : ['07Б', '09Б'];
   const ending = renumbered ? '11' : '09';
   const walk = renumbered && byCode.has('05') ? '05' : '04Б';
@@ -45,6 +47,17 @@ export function listeningRoutes(slug, latest) {
     { id: 'museum', title: 'Через музей', order: ['Музей', ...stops, ending + 'М'] },
   ];
   const all = [...paths[0].order, 'Музей', ending + 'М', ...cues];
+  // Standby endings replace exactly one stop. They never follow the regular finale.
+  if (alternateFinals) {
+    all.push('11А', '11МА');
+    for (const path of paths.slice()) {
+      paths.push({
+        id: path.id + '-open',
+        title: path.title + ' без шатров',
+        order: [...path.order.slice(0, -1), path.order.at(-1) + 'А'],
+      });
+    }
+  }
   if (all.length !== latest.length || all.some((key) => !byCode.has(key) ||
     !!byCode.get(key).manualOnly !== !paths[0].order.includes(key))) return [];
   return paths.map(({ id, title, order }) => {
@@ -54,7 +67,7 @@ export function listeningRoutes(slug, latest) {
       id, title, order, cues, separateWalk,
       entranceCue,
       arrival: !entranceCue && latest.length >= 10 ? stops.at(-1) : null,
-      query: id === 'museum' ? '?listen=1&route=museum' : '?listen=1',
+      query: id === 'bureau' ? '?listen=1' : '?listen=1&route=' + id,
       duration: play.reduce((sum, t) => sum + t.duration, 0),
       tracks: [...play, ...rest.map((key) => ({ ...byCode.get(key), manualOnly: true }))],
     };
