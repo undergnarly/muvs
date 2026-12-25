@@ -2,6 +2,8 @@
 
 ## Phase 14 — DJ Studio
 
+- [x] 14-02 · Mark a position for three new alternatives and move through remaining slots.
+
 - [x] 14-01 · Tempo-aware comparison and confirmed playlist export.
 
 ## Phase 12 — Public mobile showcase

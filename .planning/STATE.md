@@ -1,5 +1,7 @@
 # State
 
+2026-12-25 · 14-02. Private DJ replacement queue shipped with reversible slot requests and review navigation. See 14-02-SUMMARY.
+
 2026-12-25 · 14-01. Private DJ Studio now supports per-slot tempo, 15-second comparison, one-click confirmation and confirmed M3U8/ZIP. Build, nine tests and two browser sizes passed. See 14-01-SUMMARY.
 
 2026-12-25 · 12-25. Updated the bilingual /cv to feature Aurora AI and Corpus, followed by Fleetgram, AdsUp.pro and Stemflow. Linked the public Corpus repo. Production build and 427 utility/data tests passed, one skipped. Desktop and 375px layouts checked.
