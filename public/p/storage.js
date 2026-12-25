@@ -1,4 +1,4 @@
-import {checkProgram, totalBytes, mb} from './program.js?b=04'
+import {checkProgram, totalBytes, mb} from './program.js?b=05'
 
 const base = '/api/work/conductor/'
 // The CDN may retain an unversioned worker for an hour. Register the exact

@@ -1,6 +1,6 @@
-import {clock, totalBytes, mb, route, track, entry, restore, stageNote} from './program.js?b=04'
-import {getPref,savePref,readSaved,extractKey,fetchProgram,installProgram,shell,checkShell,withTimeout,uiBuild} from './storage.js?b=04'
-import {SoundDesk} from './engine.js?b=04'
+import {clock, totalBytes, mb, route, track, entry, restore, stageNote} from './program.js?b=05'
+import {getPref,savePref,readSaved,extractKey,fetchProgram,installProgram,shell,checkShell,withTimeout,uiBuild} from './storage.js?b=05'
+import {SoundDesk} from './engine.js?b=05'
 
 const $ = id => document.getElementById(id)
 const icon = name => '<svg aria-hidden="true"><use href="#i-'+name+'"/></svg>'
@@ -84,6 +84,16 @@ function question(title,body,yes,callback,alternative) {
   $('confirm').onclick=()=>{closeSheet(); callback()}
   if (alternative) $('instead').onclick=()=>{closeSheet(); alternative.run()}
 }
+function backupLink() {
+  if (!bundle || !navOnline() || station || job || needsKey || available?.version!==bundle.version) return ''
+  const walk=selection()
+  const list=listFor()
+  const files=list.flatMap(f=>f.cue?[f,track(bundle,f.cue)]:[f])
+  const href='/api/work/conductor/backup/'+bundle.version+'/'+encodeURIComponent(walk.id)+'/'+(tents?'tents':'open')+'.zip'
+  return '<h3>Запасные файлы</h3><p>'+clean(walk.title)+' · '+(tents?'с шатрами':'без шатров')+' · финал '+clean(list.at(-1).id)+'</p>'+
+    '<a href="'+href+'" download>Скачать маршрут · ZIP, около '+mb(totalBytes({files}))+'</a>'+
+    '<p class="meta">Для второго телефона. Распакуйте архив до выхода. Внутри полные записи, реплики и порядок ручного запуска.</p>'
+}
 function help() {
   panel('Как вести прогулку',
     '<h3>Тема экрана</h3><div class="segments" role="group" aria-label="Тема">'+
@@ -98,7 +108,8 @@ function help() {
     '<p>В сцене 09 нажмите «Возвращаемся», если группа раздала конфеты. В 10 у двери нажмите «Заходим внутрь». Фон станет тише и вернётся сам. Если музыка уже закончилась, реплика прозвучит отдельно.</p>'+
     '<h3>Если звук прервался</h3><p>Поставьте на паузу, проверьте вывод звука и нажмите «Продолжить». Чтобы найти нужный момент, откройте «Управление». Коснитесь названия маршрута вверху, чтобы выбрать другую сцену.</p>'+
     '<p class="meta">Звук хранится на этом устройстве. Перед каждым выходом проверяйте, что все записи на месте. После очистки данных браузера их нужно загрузить заново.</p>'+
-    (bundle && navOnline() && !station ? '<a href="/api/work/conductor/guide.pdf" target="_blank" rel="noopener noreferrer">Памятка для печати · PDF</a>':'')+
+    (bundle && navOnline() && !station && !needsKey ? '<a href="/api/work/conductor/guide.pdf" target="_blank" rel="noopener noreferrer">Памятка для печати · PDF</a>':'')+
+    backupLink()+
     '<button class="cta secondary" id="ok">Понятно</button>')
   $('ok').onclick = closeSheet
   for (const [mode] of Object.entries(labels)) $('theme-'+mode).onclick=()=>{

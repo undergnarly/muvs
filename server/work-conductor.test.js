@@ -6,6 +6,30 @@ const crypto = require('node:crypto')
 const express = require('express')
 const work = require('./work')
 const desk = require('./work-conductor')
+const yauzl = require('yauzl')
+function inspectZip(data) {
+  return new Promise((resolve, reject) => {
+    yauzl.fromBuffer(data, { lazyEntries: true }, (err, zip) => {
+      if (err) return reject(err);
+      const files = [];
+      zip.on('error', reject);
+      zip.on('end', () => resolve(files));
+      zip.on('entry', (entry) => {
+        zip.openReadStream(entry, (err, stream) => {
+          if (err) return reject(err);
+          const bytes = [];
+          stream.on('data', (b) => bytes.push(b));
+          stream.on('error', reject);
+          stream.on('end', () => {
+            files.push([entry.fileName, Buffer.concat(bytes).toString()]);
+            zip.readEntry();
+          });
+        });
+      });
+      zip.readEntry();
+    });
+  });
+}
 const plan = require('./work-ingredient')
 const makeKey = () => crypto.randomBytes(24).toString('hex')
 const digest = text => crypto.createHash('sha256').update(text).digest('hex')
@@ -71,7 +95,34 @@ test('Revocable invitation does not grant a review session or access to drafts',
   const range=await request(url,{headers:{...cfg.headers,range:'bytes=1-3'}})
   a.equal(range.status,206)
   a.equal(await range.text(),'emo')
+  const backup='/conductor/backup/'+p.version+'/'
+  const sid=backup+'office/tents.zip'
+  a.equal((await request(sid)).status,403)
+  a.equal((await request(backup+'unknown/tents.zip',cfg)).status,404)
+  a.equal((await request(backup+'office/all.zip',cfg)).status,404)
+  a.equal((await request(sid.replace(p.version,'oldversion'),cfg)).status,409)
+  for(const route of p.routes)for(const [i,mode] of ['tents.zip','open.zip'].entries()){
+    const link=backup+route.id+'/'+mode
+    const zip=await request(link,cfg)
+    a.equal(zip.status,200)
+    a.equal(zip.headers.get('content-type'),'application/zip')
+    const entries=await inspectZip(Buffer.from(await zip.arrayBuffer()))
+    const files=new Map(entries)
+    const keys=route.steps.concat(route.finals[i])
+    const seq=files.get('Прослушать подряд.m3u8').trim().split(/\r?\n/).slice(1)
+    a.equal(seq.length,keys.length)
+    a.ok(seq.every((path,k)=>path.startsWith('Сцены/') && path.endsWith('('+keys[k]+').mp3') && files.has(path)))
+    a.equal(files.get('Памятка по пульту.pdf').slice(0,4),'%PDF')
+    a.ok(files.get('00 · Порядок запуска.txt').includes(route.title))
+    const cues=[...new Set(keys.map(k=>p.files.find(x=>x.id===k).cue).filter(Boolean))]
+    a.equal(entries.length,3+keys.length+cues.length)
+    a.equal(entries.filter(([n])=>n.startsWith('Реплики/')).length,cues.length)
+    a.ok(cues.every(id=>entries.some(([n])=>n.startsWith('Реплики/'+id+' · '))))
+    a.ok(entries.every(([n,x])=>!n.includes('..') && !n.includes('PRIVATE') && !x.includes(data.share) &&
+      x!=='demo-letter' && !x.includes('PRIVATE')))
+  }
   data.share=makeKey();commit()
+  a.equal((await request(sid,cfg)).status,403)
   a.equal((await request(url,cfg)).status,403)
   a.equal((await open(key)).status,403)
   data.share=null;commit()
