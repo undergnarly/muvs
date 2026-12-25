@@ -43,6 +43,7 @@ details[open]>summary>svg:last-child { transform:rotate(180deg) }
 .wrap { width:min(1184px,89%); margin-inline:auto }
 .skip { position:fixed; z-index:100; top:-100px; left:20px; background:var(--mint); color:#071017; padding:12px }
 .skip:focus { top:12px }
+.skip:not(:focus) { clip-path:inset(50%) }
 .icon,.primary,.outline,.ghost,.text-link,.change-month button { display:inline-flex; align-items:center; justify-content:center; gap:9px; line-height:1.35; font-size:14px; font-weight:700; flex:none }
 .icon,.outline { border:1px solid var(--stroke); border-radius:99px; height:40px; background:#11151d }
 .icon { width:40px }
@@ -421,4 +422,52 @@ dialog::backdrop { background:#030508c9; backdrop-filter:blur(8px) }
 @media(forced-colors:active) {
   h1 span { color:CanvasText }
   .orbit { display:none }
+}
+.year-list>p { margin-bottom:15px; color:var(--soft); font-size:15px }
+.year-list button { width:100%; padding:15px 0; display:grid; grid-template-columns:1fr 72px 18px; gap:12px; align-items:center; border-top:1px solid var(--line) }
+.year-list button:hover b { color:var(--mint) }
+.year-list b,.year-list small,.year-list button>span>span { display:block }
+.year-list small,.year-list button>span>span,.year-list svg { color:var(--soft); font-size:13px; font-weight:500 }
+.year-list svg { width:17px }
+.year-list b { margin:4px 0; line-height:1.4 }
+.year-value { color:var(--mint); font-size:18px; font-weight:700; text-align:right }
+.year-value small { font-size:12px; margin-top:4px }
+.measured { margin:16px 0 10px; font-size:15px; line-height:1.63; color:var(--body); text-wrap:pretty }
+.measured>span { color:var(--sky); font-size:14px; font-weight:700; margin-right:12px }
+.change-block { border-left:2px solid var(--violet); padding-left:20px }
+.change-block h4 { color:var(--violet) }
+.change-block b { display:block; margin-bottom:5px }
+.change-block p+p { margin-top:8px }
+.change-block .links { padding-top:9px }
+.change-block details { margin:13px 0 }
+.change-block details p { margin-top:8px }
+.change-block summary { font-size:14px; font-weight:700; text-decoration:underline; text-underline-offset:4px }
+.revision button.text-link { color:var(--mint) }
+.quarterly b { white-space:nowrap }
+.journal-body .ghost { margin:10px 20px 0 0 }
+.event-archive { margin-top:38px; padding:0 var(--pad) }
+.event-archive .timeline { max-width:740px; margin:10px auto 0 }
+.hero-actions .primary { letter-spacing:-.01em }
+@media(max-width:760px) {
+ .year { height:36px; padding:0 13px; font-size:13px }
+ .period-controls { gap:6px }
+ .calendar .section-top { gap:6px }
+ .calendar h2 { font-size:clamp(20px,5.6vw,26px) }
+ .year-list button { grid-template-columns:minmax(0,1fr) 57px 14px; gap:7px }
+ .year-value { font-size:17px }
+ .year-list b { font-size:15px }
+ .year-list button>span>span,.year-list small { font-size:12px }
+ .change-block { padding-left:14px }
+ .measured>span { display:block; margin:0 0 4px }
+ .quarterly b { white-space:normal }
+}
+@media(max-width:380px) {
+ .calendar h2 { font-size:19px }
+ .period-controls .icon { width:34px; height:34px }
+ .year { font-size:12px; padding-inline:10px }
+}
+@media(max-width:352px) {
+ .calendar h2 { font-size:17px }
+ .period-controls { gap:4px }
+ .year { padding-inline:8px }
 }

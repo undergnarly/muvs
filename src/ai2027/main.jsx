@@ -10,7 +10,8 @@ import archive from './data/archive.json'
 import december from './data/december.json'
 import research from './data/research.json'
 import sources from './data/sources.json'
-import { atEdition, displayDate, dateAfter, monthStatus, statuses } from './ledger'
+import indicators from './data/indicators.json'
+import { atEdition, displayDate, dateAfter, monthStatus, statuses, editionId, editionLabel } from './ledger'
 import Orbit from './Orbit'
 import Trajectory from './Trajectory'
 import './forecast.css'
@@ -21,7 +22,7 @@ const newest = archive.length - 1
 const cap = text => text[0].toLocaleUpperCase('ru-RU') + text.slice(1)
 const num = n => n.toLocaleString('ru-RU', { maximumFractionDigits: 2 })
 const navigation = [['calendar','Календарь'],['models','Модели'],['analysis','Сверка'],['scenarios','Сценарии'],['journal','Журнал']]
-const scope = {sc:'AI 2027',take:'Расчёт AI 2027',slow:'Замедление',race:'Гонка',plan:'AI 2040',an:'Anthropic',saf:'Отчёт Anthropic',met:'METR',pub:'Тесты METR',nov:'Прогноз авторов',adp:'Стэнфорд',rl:'Scale AI',front:'История ECI',gen:'LEAP · опрос',feb:'Итоги 2025',fri:'Обзор FRI',debate:'Дискуссия',aug:'Оценка авторов',note:'Кокотайло',wave:'LEAP · модели',ctrl:'Аудит METR',oa:'OpenAI',gov:'Контракт',panel:'LEAP · занятость',prot:'Ограничения',ann:'Риски AI',ep:'InnovationEval'}
+const scope = {rps:'Опрос RPS',fed:'FRED · все занятые',math:'FRED · ИТ',sc:'AI 2027',take:'Расчёт AI 2027',slow:'Замедление',race:'Гонка',plan:'AI 2040',an:'Anthropic',saf:'Отчёт Anthropic',met:'METR',pub:'Тесты METR',nov:'Прогноз авторов',adp:'Стэнфорд',rl:'Scale AI',front:'История ECI',gen:'LEAP · опрос',feb:'Итоги 2025',fri:'Обзор FRI',debate:'Дискуссия',aug:'Оценка авторов',note:'Кокотайло',wave:'LEAP · модели',ctrl:'Аудит METR',oa:'OpenAI',gov:'Контракт',panel:'LEAP · занятость',prot:'Ограничения',ann:'Риски AI',ep:'InnovationEval'}
 
 function Sources({ ids }) {
   return <div className="links">{[...new Set(ids)].map(id => <a key={id} href={sources[id].url} target="_blank" rel="noreferrer"
@@ -72,11 +73,41 @@ function Top({ open }) {
   </header>
 }
 
-function Dialog({ type, close }) {
+function YearList({view,showMonth}) {
+  return <div className="year-list">
+    <p>Выберите месяц, чтобы сравнить мой критерий с главой AI 2027. Число справа — вероятность по выбранной версии.</p>
+    {view.months.map(item=><button key={item.id} onClick={()=>showMonth(item.id)}>
+      <span><small>{cap(displayDate(item.id))}</small><b>{item.title}</b>
+      <span>{indicators[item.id]?.label || item.indicator || item.test}</span></span>
+      <span className="year-value">{item.probability}%
+        {item.probability!==item.first.probability&&<small>было {item.first.probability}%</small>}
+        {item.result&&<small>{statuses[item.result]}</small>}
+      </span><ChevronRight/>
+    </button>)}
+  </div>
+}
+
+function observation(item,view){
+  if(item.observation) return item.observation
+  const ref=indicators[item.id]?.observed
+  if(!ref) return null
+  if(!Object.hasOwn(view.readings,ref)) return ref
+  const [date,name,score]=view.readings[ref]
+  if(ref==='rli') return name+' · '+num(score)+'% в RLI по таблице на '+displayDate(date)+'.'
+  if(ref==='eci') return name+' · '+num(score)+' ECI в таблице от '+displayDate(date)+'.'
+  if(ref==='decide') return cap(displayDate(date.slice(0,7)))+' · '+name+' зафиксировала '+num(score)+'% в категории выбора решения.'
+  return null
+}
+
+function visibleSources(view){
+  return Object.fromEntries(Object.entries(sources).filter(([,s])=>!s.since || s.since<=editionId(view.current)))
+}
+
+function Dialog({ type, close, view, showMonth }) {
   const ref=useRef(null)
   const [search,setSearch]=useState('')
   const isLibrary=type==='sources'
-  const list=Object.entries(sources).filter(([,s])=>[s.by,s.name,s.date,new URL(s.url).hostname].join(' ').toLowerCase().includes(search.toLowerCase().trim()))
+  const list=Object.entries(visibleSources(view)).filter(([,s])=>[s.by,s.name,s.date,new URL(s.url).hostname].join(' ').toLowerCase().includes(search.toLowerCase().trim()))
   useEffect(()=>{
     const dialog=ref.current
     const restore=document.body.style.overflow
@@ -86,8 +117,8 @@ function Dialog({ type, close }) {
   },[])
   return <dialog ref={ref} aria-labelledby="modal-title" onCancel={close} onClick={e=>{ if (e.target === ref.current) close() }}>
     <div className="dialog-box">
-      <div className="modal-top"><h2 id="modal-title">{isLibrary?'Источники':'Как читать прогноз'}</h2><button className="icon" autoFocus aria-label="Закрыть" onClick={close}><X/></button></div>
-      {isLibrary ? <>
+      <div className="modal-top"><h2 id="modal-title">{isLibrary?'Источники':type==='year'?'Прогноз на год':'Как читать прогноз'}</h2><button className="icon" autoFocus aria-label="Закрыть" onClick={close}><X/></button></div>
+      {type==='year'?<YearList view={view} showMonth={showMonth}/>:isLibrary ? <>
         <label className="search"><Search/><input type="search" aria-label="Поиск по источникам" value={search} placeholder="Автор, тема или организация" onChange={e=>setSearch(e.target.value)} /><span>{list.length}</span></label>
         <div className="library">
           {list.map(([id,item])=><a key={id} href={item.url} target="_blank" rel="noreferrer">
@@ -103,7 +134,9 @@ function Dialog({ type, close }) {
           <h3>Откуда взялись проценты</h3>
           <p>Вероятность рядом с месяцем относится только к указанному критерию. Это моя субъективная оценка, сделанная с помощью ИИ. Выше всего я ставлю сопоставимые независимые замеры, затем данные лабораторий и только потом экспертные прогнозы. Повторение одного и того же исследования в нескольких прогнозах не добавляет независимых наблюдений.</p>
           <h3>Когда засчитываю результат</h3>
+          <p>Короткий критерий под прогнозом проверяет только один его аспект. Например, результат на проектах с фриланса ничего не говорит о самообучении Agent-2. Совпадение с оригинальным сюжетом отмечаю отдельно.</p>
           <p>Для порогов «к концу месяца» учитываю данные, доступные до 23:59 последнего дня по Сингапуру. Для отложенной статистики беру указанный в прогнозе период измерения. Решение можно вынести позже. Изменившаяся методика и отсутствие сведений получают отдельную отметку.</p>
+          <p>Epoch заново оценивает баллы старых моделей по мере поступления результатов. История до 21 декабря 2026-го взята из одного пересчёта. Для будущих сверок сохраняю дату и версию таблицы. При пересмотре шкалы отдельно проверяю, как изменилась оценка одной и той же модели.</p>
           <p>Проверяю исходные вероятности по оценке Брайера. Для каждого решённого вопроса беру квадрат разницы между вероятностью от 0 до 1 и исходом (1 или 0), затем усредняю. Чем ближе к нулю, тем лучше. Сюжетные совпадения и неразрешённые вопросы в расчёт не входят.</p>
           <h3>История вместо перезаписи</h3>
           <p>Журнал сохраняет факты, источники и изменения оценок по датам. Обзор обновляется при выпуске новой сверки. Если её ещё нет, на странице видна дата последней проверки.</p>
@@ -120,7 +153,7 @@ function Lead({ view, open }) {
       <div className="hero-text">
         <div className="overline"><span className="beacon"/> Срез на {displayDate(view.current.date)}</div>
         <h1 id="heading">AI <span>2027</span></h1>
-        <p>{view.current.lead || baseline.message}</p>
+        <p>{view.lead}</p>
         <div className="hero-actions">
           <a className="primary" href="#calendar">Смотреть прогноз <ArrowDown size={17}/></a>
           <button className="text-link" onClick={()=>open('method')}><CircleHelp size={17}/> Методика</button>
@@ -173,6 +206,7 @@ function MonthPanel({ months, selected, move, view, open }) {
     <div className="section-top">
       <h2>{monthTitle}</h2>
       <div className="period-controls">
+        <button className="outline year" onClick={()=>open('year')}>Весь год</button>
         <button className="icon" aria-label="Предыдущий месяц" onClick={()=>move(selected-1)} disabled={selected===0}><ChevronLeft/></button>
         <button className="icon" aria-label="Следующий месяц" onClick={()=>move(selected+1)} disabled={selected===months.length-1}><ChevronRight/></button>
       </div>
@@ -201,22 +235,24 @@ function MonthPanel({ months, selected, move, view, open }) {
             {item.probability!==item.first.probability&&<small>Было {item.first.probability}%</small>}
           </button>
         </div>}
+      {!past && observation(item,view) && <div className="measured"><span>{item.result?'Последний замер':'С чем сравнить'}</span>{observation(item,view)}</div>}
       {item.changes.length>0&&<div className="change-block">
         <h4><History/>Сверки по этому месяцу</h4>
-        {item.changes.map(change=><div key={change.date}><b>{displayDate(change.date)}{change.probability!=null?' · '+change.probability+'%':''}</b>
+        {item.changes.map(change=><div key={editionId(change)}><b>{editionLabel(change)}{change.probability!=null?' · '+change.probability+'%':''}</b>
           {change.verdict&&<span className="scenario-check">Сценарий AI 2027 <Flag type={change.verdict}/></span>}
-          <p>{change.reason}</p>{change.outlook&&<p>{change.outlook}</p>}{change.work&&<p>{change.work}</p>}<Sources ids={change.refs}/></div>)}
+          <p>{change.reason}</p>{change.outlook && change.outlook!==item.outlook && <p>{change.outlook}</p>}
+          {change.work && change.work!==item.work && <p>{change.work}</p>}<Sources ids={change.refs}/></div>)}
         {updated&&<details><summary>Первая версия · {displayDate(item.created)}</summary>
-          <p>{item.first.probability}% · {item.first.outlook}</p><p>{item.first.work}</p></details>}
+          <p>{item.first.probability}% · {item.first.outlook}</p>{item.first.work!==item.work&&<p>{item.first.work}</p>}</details>}
         </div>}
       <details className="deep">
         <summary><span>{past?'Что можно проверить точнее':'Почему так и как подготовиться'}</span><ChevronDown/></summary>
-        <p>{item.why} {past && item.test}</p>
+        {updated&&<h4>Исходная логика</h4>}<p>{item.why} {past && item.test}</p>
         <h4><BriefcaseBusiness/>Для работы</h4><p>{item.work}</p>
       </details>
       <div className="issue-foot">
         <Sources ids={[...links,...eventRefs]}/>
-        <CopyButton key={item.id} value={window.location.origin+'/ai-2027?month='+item.id + (view.current.date!==archive.at(-1).date?'&asof='+view.current.date:'')+'#calendar'} label="Ссылка на месяц"/>
+        <CopyButton key={item.id} value={window.location.origin+'/ai-2027?month='+item.id + (view.entries.length!==archive.length?'&asof='+editionId(view.current):'')+'#calendar'} label="Ссылка на месяц"/>
       </div>
     </article>
     <div className="change-month">
@@ -249,7 +285,7 @@ function Models({view}) {
         <div className="current-stat"><strong>{num(eci[2])}</strong><span>{eci[1]}<small>{displayDate(eci[0])}</small></span></div>
       </div>
       <Trajectory series={view.series} branches={view.branches}/>
-      <div className="graph-notes"><p>За 2025 год максимум вырос на 16,1 пункта. С декабря 2025-го по 21 декабря 2026-го прибавилось ещё 20,2. В опросе LEAP медианы групп для закрытых моделей на конец 2027-го составили 190–192 балла. Мой ориентир при устойчивом росте — 195.</p>
+      <div className="graph-notes"><p>По пересчёту от 21 декабря 2026-го за 2025 год максимум вырос на 16,1 пункта. С декабря 2025-го по 21 декабря 2026-го прибавилось ещё 20,2. В опросе LEAP медианы групп для закрытых моделей на конец 2027-го составили 190–192 балла. Мой ориентир при устойчивом росте — 195.</p>
       <p>ECI объединяет несколько тестов. Десять баллов здесь не означают десять процентов автоматизированной работы. Пунктир показывает три возможных исхода на конец года. Промежуточные значения не прогнозируются.</p></div>
       <Sources ids={['front','eci','wave',...evidence.filter(id=>!['rl','an'].includes(id))]}/>
     </div>
@@ -328,7 +364,7 @@ function Scenarios({view}) {
   const scenario=view.branches.find(b=>b.id===focus)
   return <section className="wrap chapter" id="scenarios">
     <SectionTitle id="03" label="Прогноз на год" title="Три варианта декабря 2027-го"/>
-    <p className="intro">{view.current.thesis || baseline.thesis}</p>
+    <p className="intro">{view.thesis}</p>
     <div className="scenario-cards" role="group" aria-label="Варианты роста ECI">
       {view.branches.map((b,i)=><button className={'scenario '+b.id} key={b.id} onClick={()=>select(b.id)}
         aria-controls="scenario-body" aria-pressed={focus===b.id}>
@@ -344,8 +380,21 @@ function Scenarios({view}) {
     </div>
     <p className="hint">Мои вероятности для лучшего результата ECI в таблице Epoch AI на конец 2027 года. {baseline.scenarioIntro} Порог 190 близок к нижней медиане групп LEAP для закрытых моделей, 207,4 означает прибавку в 30 пунктов за год. При смене шкалы потребуется отдельная сверка.</p>
     <Sources ids={['eci','front','wave']}/>
+    <div className="panel timing">
+      <h3>Когда ИИ сам будет создавать следующий ИИ?</h3>
+      <div className="twins">
+        <div><h4>Сильная версия AI 2027</h4>
+          <p>У авторов есть две разные планки. Первая — ИИ, который пишет весь код исследовательского проекта и выбирает эксперименты на уровне лучших сотрудников лаборатории. У всех шести прогнозистов медиана приходится на 2027-й, если не вводить дополнительных ограничений.</p>
+          <p>Вторая планка выше. ИИ превосходит лучших экспертов почти во всех интеллектуальных задачах. К концу 2027-го авторы дают этому от 35% до 65%. Эти оценки ничего не говорят о доле людей, которые лишатся работы.</p>
+          <Sources ids={['nov','fore','note']}/></div>
+        <div><h4>Моя оценка на 26 декабря 2026-го</h4>
+          <p>Я бы дал около 35% первой планке к концу 2027-го и около 10% второй. Это личные ориентиры при реальных ограничениях. Им трудно присвоить однозначный результат по открытым данным, поэтому в оценку точности они не входят.</p>
+          <p>Снижаю вес быстрого варианта из-за разрыва между исполнением и выбором решения, ограничений на использование внутренних моделей и трудности переноса навыка на незнакомые задачи. Подниму оценку, если разные лаборатории воспроизведут полезные открытия агентов, которые сами выбрали гипотезу и проверили её.</p>
+          <Sources ids={['an','oa','ep','delay']}/></div>
+      </div>
+    </div>
     <h3 className="subheading">Почему прогнозы расходятся</h3>
-    <p className="intro">В AI 2027 моделируют быстрый путь. AI 2040 описывает, как его можно замедлить. Усреднять даты двух текстов одной команды бессмысленно. Я сравниваю условия, при которых их выводы могли бы сбыться.</p>
+    <p className="intro">В AI 2027 моделируют быстрый путь. AI 2040 описывает, как его можно замедлить. У текстов общие авторы, поэтому в прогнозе я учитываю их как один источник и сравниваю с независимыми оценками.</p>
     <div className="voices">
       {research.voices.map(v=><details key={v.by} className="voice">
         <summary><small>{v.by}</small><span>{v.title}</span><ChevronDown/></summary>
@@ -362,7 +411,7 @@ function Work() {
     <div className="twins work-grid">
       <div className="panel work-evidence">
         <h3>Сначала меняется найм</h3>
-        <p>В исследовании MIT и Microsoft Research на данных 5 414 компаний оценка квартального найма технических специалистов через год оказалась на 29% ниже для группы, принявшей ИИ из-за условий закупки. Сильнее задеты начальные позиции. Убедительного изменения общей численности и уходов не обнаружили.</p>
+        <p>MIT и Microsoft Research изучили 5 414 международных компаний. В группе, где на внедрение GitHub Copilot повлиял график закупок, через год квартальный найм технических специалистов был на 29% ниже ожидаемого без внедрения. Сильнее всего это коснулось начинающих с большой долей программирования. Исследователи не обнаружили значимого эффекта на численность техперсонала и уходы.</p>
         <p>В ноябре 2026-го самый частый запрос в категории ИИ на Upwork — «AI developer». В числе быстро растущих навыков есть интеграция ИИ. Рынок США и одна платформа слабо предсказывают судьбу конкретного исполнителя.</p>
         <Sources ids={['mit','adp','work','yale']}/>
       </div>
@@ -377,13 +426,19 @@ function Work() {
 }
 
 function exportFile(view){
-  const blob=new Blob([JSON.stringify({ edition:view.current.date, baseline, december, research, archive:view.entries, sources },null,2)],{type:'application/json'})
+  const blob=new Blob([JSON.stringify({ edition:editionId(view.current), baseline, december, research, indicators, archive:view.entries, sources:visibleSources(view) },null,2)],{type:'application/json'})
   const url=URL.createObjectURL(blob)
   const link=document.createElement('a')
   link.href=url
-  link.download='muvs-ai-2027-'+view.current.date+'.json'
+  link.download='muvs-ai-2027-'+editionId(view.current).replace(':','-')+'.json'
   link.click()
   setTimeout(()=>URL.revokeObjectURL(url),5000)
+}
+
+function Events({events}) {
+  return <div className="timeline">{[...events].reverse().map((e,i)=><div key={i} className="event">
+    <time dateTime={e.date}>{displayDate(e.date,'short')}</time><h4>{e.title}</h4><p>{e.text}</p><Sources ids={e.refs}/>
+  </div>)}</div>
 }
 
 function Journal({view,index,choose,open,showMonth}){
@@ -393,17 +448,17 @@ function Journal({view,index,choose,open,showMonth}){
   return <section id="journal" className="wrap chapter">
     <SectionTitle id="05" label="История версий" title="Журнал сверок" extra={<label className="picker">
       <History/><select value={index} aria-label="Версия прогноза" onChange={e=>choose(Number(e.target.value))}>
-        {archive.map((entry,i)=><option key={entry.date} value={i}>{displayDate(entry.date)}{i===newest?' · последняя':''}</option>).reverse()}
+        {archive.map((entry,i)=><option key={editionId(entry)} value={i}>{editionLabel(entry,'short')}{i===newest?' · сейчас':''}</option>).reverse()}
       </select><ChevronDown/></label>}/>
-    <p className="intro">Здесь остаются исходный прогноз и все последующие решения. Смена даты возвращает календарь, измерения и оценки к выбранной версии.</p>
+    <p className="intro">Здесь остаются исходный прогноз и все последующие решения. При выборе выпуска календарь, измерения и оценки возвращаются к этой версии. Время указано по Сингапуру.</p>
     <div className="quarterly">
-      <div><b>{settled.length} из {view.months.length}</b><span>Есть итог по критерию</span></div>
+      <div><b>{settled.length} из {view.months.length}</b><span>Проверено прогнозов</span></div>
       <div><b>{score===null?'Пока рано':score.toFixed(3).replace('.',',')}</b><button className="text-link" onClick={()=>open('method')}>Оценка Брайера <CircleHelp size={15}/></button></div>
       <div><b>{displayDate(isLatest?next:archive[index+1].date,'short')}</b><span>{isLatest?'Ориентир для ручной сверки':'Следующий выпуск'}</span></div>
     </div>
     <div className="journal-body">
       <div>
-        <div className="overline">{displayDate(current.date)}</div>
+        <div className="overline">{editionLabel(current)}{current.time?' SGT':''}</div>
         <h3>{current.title}</h3><p>{current.summary}</p>
         {index===0&&<p className="hint">Нулевая версия. Первая проверка месячного критерия возможна после окончания января.</p>}
         {current.scenarios&&<div className="revision"><b>Изменились веса сценариев</b><p>{current.scenarios.reason}</p><Sources ids={current.scenarios.refs}/></div>}
@@ -413,10 +468,12 @@ function Journal({view,index,choose,open,showMonth}){
         {index>0&&<button className="ghost" onClick={()=>choose(index-1)}><ArrowLeft/>Предыдущая сверка</button>}
         {!isLatest&&<button className="ghost" onClick={()=>choose(index+1)}>Следующая сверка<ArrowRight/></button>}
       </div>
-      <div className="timeline">{[...current.events].reverse().map((e,i)=><div key={i} className="event">
-        <time dateTime={e.date}>{displayDate(e.date,'short')}</time><h4>{e.title}</h4><p>{e.text}</p><Sources ids={e.refs}/>
-      </div>)}</div>
+      <Events events={current.events}/>
     </div>
+    {index>0&&<details className="callout event-archive">
+      <summary><span><History/>События предыдущей сверки · {editionLabel(archive[index-1],'short')}</span><ChevronDown/></summary>
+      <Events events={archive[index-1].events}/>
+    </details>}
     <div className="export">
       <p>Сверку проводим вручную. Новые выводы публикуются с датой и источниками.</p>
       <button className="outline" onClick={()=>exportFile(view)}><Download/>Скачать данные JSON</button>
@@ -427,7 +484,7 @@ function Journal({view,index,choose,open,showMonth}){
 
 function readLocation(){
   const query=new URLSearchParams(window.location.search)
-  const found=archive.findIndex(a=>a.date===query.get('asof'))
+  const found=archive.findIndex(a=>editionId(a)===query.get('asof'))
   const index=found<0?newest:found
   return {index,month:query.get('month') || archive[index].date.slice(0,7)}
 }
@@ -447,7 +504,7 @@ export default function App() {
   },[])
   function change(which,id,anchor) {
     const url=new URL(window.location)
-    if (which!==newest) url.searchParams.set('asof',archive[which].date)
+    if (which!==newest) url.searchParams.set('asof',editionId(archive[which]))
     else url.searchParams.delete('asof')
     url.searchParams.set('month',id)
     if (anchor) url.hash=anchor
@@ -455,11 +512,12 @@ export default function App() {
     setPage({index:which,month:id})
     if (anchor) requestAnimationFrame(()=>document.getElementById(anchor)?.scrollIntoView({block:'start'}))
   }
-  const choose=i=>change(i,archive[i].date.slice(0,7),'journal')
+  const choose=i=>change(i,months[selected].id,'journal')
+  function showMonth(id) { open(null); change(index,id,'calendar') }
   return <>
     <a href="#calendar" className="skip">Перейти к календарю</a>
     <Top open={open}/>
-    {index!==newest&&<div className="archive-bar"><span>Архив · {displayDate(view.current.date)}</span>
+    {index!==newest&&<div className="archive-bar"><span>Архив · {editionLabel(view.current,'short')}</span>
       <button className="text-link" onClick={()=>change(newest,archive.at(-1).date.slice(0,7),'calendar')}>К свежей версии<ArrowRight/></button></div>}
     <main>
       <Lead view={view} open={open}/>
@@ -468,15 +526,15 @@ export default function App() {
       <Analysis/>
       <Scenarios view={view}/>
       <Work/>
-      <Journal view={view} index={index} choose={choose} open={open} showMonth={id=>change(index,id,'calendar')}/>
+      <Journal view={view} index={index} choose={choose} open={open} showMonth={showMonth}/>
     </main>
     <footer className="wrap bottom">
       <div><a href="/">MUVS</a> <span>·</span> Личный прогноз при участии ИИ</div>
       <button className="text-link" onClick={()=>open('method')}>Методика</button>
-      <button className="text-link" onClick={()=>open('sources')}>Источники ({Object.keys(sources).length})</button>
+      <button className="text-link" onClick={()=>open('sources')}>Источники ({Object.keys(visibleSources(view)).length})</button>
       <a className="icon" href="#top" aria-label="В начало"><ArrowUp/></a>
     </footer>
-    {modal&&<Dialog type={modal} close={()=>open(null)}/>}
+    {modal&&<Dialog type={modal} close={()=>open(null)} view={view} showMonth={showMonth}/>}
   </>
 }
 

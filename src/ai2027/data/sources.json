@@ -280,5 +280,26 @@
     "name": "Независимая сверка исходного сценария",
     "date": "12.2026",
     "url": "https://ai2027-tracker.com/"
+  },
+  "rps": {
+    "by": "Bick, Blandin и Deming",
+    "name": "Опрос RPS. Внедрение ИИ, рабочие часы и экономия времени",
+    "date": "11.2026",
+    "url": "https://www.genaiadoptiontracker.com/",
+    "since": "2026-12-26T02:10"
+  },
+  "fed": {
+    "by": "FRED · RPS",
+    "name": "Использование генеративного ИИ среди занятых в США в возрасте 18–64 лет",
+    "date": "22.12.2026",
+    "url": "https://fred.stlouisfed.org/series/RPSGENAIUSAGESHAREWORK",
+    "since": "2026-12-26T02:10"
+  },
+  "math": {
+    "by": "FRED · RPS",
+    "name": "Использование ИИ в компьютерных и математических профессиях США",
+    "date": "22.12.2026",
+    "url": "https://fred.stlouisfed.org/series/RPSGENAIUSAGESHAREOCC3",
+    "since": "2026-12-26T02:10"
   }
 }

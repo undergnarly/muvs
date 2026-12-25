@@ -14,6 +14,12 @@ export function nextMonth(month) {
   return dateAfter(lastDay(month), 1).slice(0, 7)
 }
 
+export const editionId = entry => entry.date + (entry.time ? 'T' + entry.time : '')
+
+export function editionLabel(entry,format='long') {
+  return displayDate(entry.date,format) + (entry.time ? ' · ' + entry.time : '')
+}
+
 export function displayDate(value, format = 'long') {
   const month = value.length === 7
   return new Date(value + (month ? '-01' : '') + 'T00:00:00Z').toLocaleDateString('ru-RU', {
@@ -25,6 +31,8 @@ export function atEdition(baseline, archive, index) {
   const entries = archive.slice(0, index + 1)
   const current = entries.at(-1)
   const series = [...baseline.eci]
+  let lead = baseline.message
+  let thesis = baseline.thesis
   let branches = baseline.branches
   let readings = {}
   const months = new Map()
@@ -33,14 +41,16 @@ export function atEdition(baseline, archive, index) {
   })
   baseline.months.forEach(m => add(m, baseline.date))
   for (const entry of entries) {
+    lead = entry.lead ?? lead
+    thesis = entry.thesis ?? thesis
     for (const added of (entry.additions ?? [])) add(added, entry.date)
     for (const patch of entry.updates) {
       const month = months.get(patch.id)
       if (!month) throw new Error('Unknown month ' + patch.id)
-      for (const key of ['outlook', 'probability', 'work', 'result']) {
+      for (const key of ['outlook', 'probability', 'work', 'result', 'observation', 'verdict']) {
         if (patch[key] != null) month[key] = patch[key]
       }
-      month.changes.push({ ...patch, date: entry.date })
+      month.changes.push({ ...patch, date: entry.date, time: entry.time })
     }
     if (entry.scenarios) {
       branches = branches.map((item, n) => ({ ...item, weight: entry.scenarios.weights[n] }))
@@ -55,7 +65,7 @@ export function atEdition(baseline, archive, index) {
     const delta = m.first.probability / 100 - Number(m.result === 'yes')
     return sum + delta * delta
   }, 0) / settled.length
-  return { current, months: list, branches, readings, series, settled, score, entries }
+  return { current, months: list, branches, readings, series, settled, score, entries, lead, thesis }
 }
 
 export const statuses = {
