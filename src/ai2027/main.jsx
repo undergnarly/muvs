@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, BookOpen,
   Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clock3, Download,
@@ -15,25 +15,17 @@ import { atEdition, displayDate, dateAfter, monthStatus, statuses, editionId, ed
 import Orbit from './Orbit'
 import Trajectory from './Trajectory'
 import './forecast.css'
+import { Sources, Flag } from './Evidence'
+import society from './data/society.json'
+import { socialView } from './society'
+import { Story, SocialTrends, ReportLink } from './Society.jsx'
 
 const firstMonth = { ...december, id: '2026-12', result: 'part', changes: [] }
 const abbreviations = ['Янв','Фев','Мар','Апр','Май','Июн','Июл','Авг','Сен','Окт','Ноя','Дек']
 const newest = archive.length - 1
 const cap = text => text[0].toLocaleUpperCase('ru-RU') + text.slice(1)
 const num = n => n.toLocaleString('ru-RU', { maximumFractionDigits: 2 })
-const navigation = [['calendar','Календарь'],['models','Модели'],['analysis','Сверка'],['scenarios','Сценарии'],['journal','Журнал']]
-const scope = {rps:'Опрос RPS',fed:'FRED · все занятые',math:'FRED · ИТ',sc:'AI 2027',take:'Расчёт AI 2027',slow:'Замедление',race:'Гонка',plan:'AI 2040',an:'Anthropic',saf:'Отчёт Anthropic',met:'METR',pub:'Тесты METR',nov:'Прогноз авторов',adp:'Стэнфорд',rl:'Scale AI',front:'История ECI',gen:'LEAP · опрос',feb:'Итоги 2025',fri:'Обзор FRI',debate:'Дискуссия',aug:'Оценка авторов',note:'Кокотайло',wave:'LEAP · модели',ctrl:'Аудит METR',oa:'OpenAI',gov:'Контракт',panel:'LEAP · занятость',prot:'Ограничения',ann:'Риски AI',ep:'InnovationEval'}
-
-function Sources({ ids }) {
-  return <div className="links">{[...new Set(ids)].map(id => <a key={id} href={sources[id].url} target="_blank" rel="noreferrer"
-    title={sources[id].name} aria-label={sources[id].by + ' · ' + sources[id].name + ' (в новой вкладке)'}>
-    {scope[id] || sources[id].by} <ArrowUpRight size={13} aria-hidden /></a>)}</div>
-}
-
-function Flag({ type }) {
-  return <span className={'flag ' + type}><span />{statuses[type]}</span>
-}
-
+const navigation = [['calendar','Календарь'],['society','Жизнь'],['models','Модели'],['analysis','Сверка'],['scenarios','Сценарии'],['journal','Журнал']]
 function CopyButton({ value, label }) {
   const [state,setState]=useState('')
   const timeout=useRef(null)
@@ -52,7 +44,7 @@ function CopyButton({ value, label }) {
   return <button type="button" className="ghost" onClick={copy} aria-live="polite">{state ? <Check/> : <Link2/>}{state || label}</button>
 }
 
-function Top({ open }) {
+function Top({ open,hasSociety }) {
   const [menu,setMenu]=useState(false)
   useEffect(()=>{
     const esc = e => { if (e.key==='Escape') setMenu(false) }
@@ -63,7 +55,7 @@ function Top({ open }) {
     <div className="wrap topbar">
       <a className="brand" href="/" aria-label="Главная MUVS"><img alt="MUVS" src="/images/logo.png" width="90" height="48"/></a>
       <nav className={menu?'nav open':'nav'} aria-label="Основные разделы" id="nav">
-        {navigation.map(([id,label])=><a onClick={()=>setMenu(false)} key={id} href={'#'+id}>{label}</a>)}
+        {navigation.filter(([id])=>hasSociety||id!=='society').map(([id,label])=><a onClick={()=>setMenu(false)} key={id} href={'#'+id}>{label}</a>)}
       </nav>
       <div className="tools">
         <button className="outline" onClick={()=>{ setMenu(false); open('sources') }}><BookOpen/>Источники</button>
@@ -73,9 +65,22 @@ function Top({ open }) {
   </header>
 }
 
-function YearList({view,showMonth}) {
+function YearList({view,showMonth,social}) {
+  const [people,select]=useState(!!social)
   return <div className="year-list">
-    <p>Выберите месяц, чтобы сравнить мой критерий с главой AI 2027. Число справа — вероятность по выбранной версии.</p>
+    {social&&<div className="filters" role="group" aria-label="Режим обзора">
+      <button aria-pressed={people} onClick={()=>select(true)}>В жизни</button>
+      <button aria-pressed={!people} onClick={()=>select(false)}>Технологии</button>
+    </div>}
+    {people?<><p>Сцены из жизни и оценки масштаба. Выбери месяц, чтобы увидеть расчёт, прогноз моделей и источники.</p>
+      {view.months.map(item=>{
+        const scene=social.stories[item.id]
+        if(!scene) return null
+        return <button key={item.id} onClick={()=>showMonth(item.id)} className="story-option">
+          <span><small>{cap(displayDate(item.id))} · {scene.topic}</small>
+            <b>{scene.title}</b><span><em>{scene.value}</em> {scene.label}</span></span><ChevronRight/>
+        </button>
+      })}</> : <><p>Выбери месяц, чтобы сравнить мой критерий с главой AI 2027. Число справа — вероятность по выбранной версии.</p>
     {view.months.map(item=><button key={item.id} onClick={()=>showMonth(item.id)}>
       <span><small>{cap(displayDate(item.id))}</small><b>{item.title}</b>
       <span>{indicators[item.id]?.label || item.indicator || item.test}</span></span>
@@ -83,7 +88,7 @@ function YearList({view,showMonth}) {
         {item.probability!==item.first.probability&&<small>было {item.first.probability}%</small>}
         {item.result&&<small>{statuses[item.result]}</small>}
       </span><ChevronRight/>
-    </button>)}
+    </button>)}</>}
   </div>
 }
 
@@ -103,7 +108,7 @@ function visibleSources(view){
   return Object.fromEntries(Object.entries(sources).filter(([,s])=>!s.since || s.since<=editionId(view.current)))
 }
 
-function Dialog({ type, close, view, showMonth }) {
+function Dialog({ type, close, view, showMonth, social }) {
   const ref=useRef(null)
   const [search,setSearch]=useState('')
   const isLibrary=type==='sources'
@@ -118,7 +123,7 @@ function Dialog({ type, close, view, showMonth }) {
   return <dialog ref={ref} aria-labelledby="modal-title" onCancel={close} onClick={e=>{ if (e.target === ref.current) close() }}>
     <div className="dialog-box">
       <div className="modal-top"><h2 id="modal-title">{isLibrary?'Источники':type==='year'?'Прогноз на год':'Как читать прогноз'}</h2><button className="icon" autoFocus aria-label="Закрыть" onClick={close}><X/></button></div>
-      {type==='year'?<YearList view={view} showMonth={showMonth}/>:isLibrary ? <>
+      {type==='year'?<YearList view={view} showMonth={showMonth} social={social}/>:isLibrary ? <>
         <label className="search"><Search/><input type="search" aria-label="Поиск по источникам" value={search} placeholder="Автор, тема или организация" onChange={e=>setSearch(e.target.value)} /><span>{list.length}</span></label>
         <div className="library">
           {list.map(([id,item])=><a key={id} href={item.url} target="_blank" rel="noreferrer">
@@ -131,6 +136,9 @@ function Dialog({ type, close, view, showMonth }) {
           <h3>Что именно сравнивается</h3>
           <p>В апреле 2025 года авторы AI 2027 описали один возможный ход событий. Название указывает на вероятный в их глазах год. Это не обещание и не медиана всех авторов. Вымышленная OpenBrain не тождественна OpenAI или Anthropic.</p>
           <p>Для 2026-го в тексте есть периоды. Помесячные главы начинаются с января 2027-го. Когда в декабре я ссылаюсь на ориентир 2×, я опираюсь и на ноябрьское пояснение авторов.</p>
+          {social&&<><h3>Что значат истории из жизни</h3>
+          <p>Сцены 2027 года — мои предположения. Месяц выбираю как срок для сверки или характерный момент года. Условия у отраслей и стран разные. У статистики подписаны аудитория и территория. В примерах со студией и командой из ста человек можно проверить арифметику, но нельзя узнать судьбу отдельного сотрудника.</p>
+          <p>Пять рядов в графике измеряют разные вещи. На каждой линии заполняю пропуски только для отображения траектории. Для сверки беру опубликованные точки, а диапазон сценариев задаю сам. Это не статистический доверительный интервал. Апрельский пример расчёта и бытовые истории не входят в оценку Брайера.</p></>}
           <h3>Откуда взялись проценты</h3>
           <p>Вероятность рядом с месяцем относится только к указанному критерию. Это моя субъективная оценка, сделанная с помощью ИИ. Выше всего я ставлю сопоставимые независимые замеры, затем данные лабораторий и только потом экспертные прогнозы. Повторение одного и того же исследования в нескольких прогнозах не добавляет независимых наблюдений.</p>
           <h3>Когда засчитываю результат</h3>
@@ -188,7 +196,7 @@ function MonthStrip({months, selected, move}) {
   </div>
 }
 
-function MonthPanel({ months, selected, move, view, open }) {
+function MonthPanel({ months, selected, move, view, open, social, seeChart }) {
   const item=months[selected]
   const past=selected===0
   const status=monthStatus(item,view.current.date)
@@ -212,7 +220,10 @@ function MonthPanel({ months, selected, move, view, open }) {
       </div>
     </div>
     <MonthStrip months={months} selected={selected} move={move}/>
-    <article id="issue" role="tabpanel" aria-labelledby={'tab-'+item.id} tabIndex={0} key={item.id} className="issue">
+    <div id="issue" role="tabpanel" aria-labelledby={'tab-'+item.id} tabIndex={0} key={item.id}>
+      {social&&<Story story={social.stories[item.id]} seeChart={seeChart}/>}
+      <article className="issue">
+      {social?.stories[item.id]&&<div className="tech-tag">Модели и исследования</div>}
       <div className="issue-heading">
         <h3>{item.title}</h3>
         <Flag type={status}/>
@@ -254,7 +265,8 @@ function MonthPanel({ months, selected, move, view, open }) {
         <Sources ids={[...links,...eventRefs]}/>
         <CopyButton key={item.id} value={window.location.origin+'/ai-2027?month='+item.id + (view.entries.length!==archive.length?'&asof='+editionId(view.current):'')+'#calendar'} label="Ссылка на месяц"/>
       </div>
-    </article>
+      </article>
+    </div>
     <div className="change-month">
       {selected>0?<button onClick={()=>next(selected-1)}><ArrowLeft/>{cap(displayDate(months[selected-1].id))}</button>:<span/>}
       {selected<months.length-1&&<button onClick={()=>next(selected+1)}>{cap(displayDate(months[selected+1].id))}<ArrowRight/></button>}
@@ -404,7 +416,7 @@ function Scenarios({view}) {
   </section>
 }
 
-function Work() {
+function Work({hasSociety}) {
   return <section id="work" className="wrap chapter">
     <SectionTitle id="04" label="Работа и доход" title="Что менять в ближайшие 90 дней"/>
     <p className="intro">У профессии нет обоснованной даты окончания. У конкретной услуги может быстро поменяться цена. Для веб-разработчика я бы в первую очередь проверял, за что ещё готовы платить отдельно.</p>
@@ -422,11 +434,12 @@ function Work() {
       </div>
     </div>
     <div className="standfirst"><strong>Когда ускорить перестройку?</strong> Мой сигнал — две серии по десять похожих задач, в каждой хотя бы восемь приняты без существенной ручной доработки, и одновременно падает цена этой услуги. Тогда я бы переносил усилия на поиск клиентов, постановку задачи и поддержку работающей системы. Это личное правило для эксперимента.</div>
+    {hasSociety&&<ReportLink/>}
   </section>
 }
 
 function exportFile(view){
-  const blob=new Blob([JSON.stringify({ edition:editionId(view.current), baseline, december, research, indicators, archive:view.entries, sources:visibleSources(view) },null,2)],{type:'application/json'})
+  const blob=new Blob([JSON.stringify({ edition:editionId(view.current), baseline, december, research, indicators, archive:view.entries, sources:visibleSources(view), ...(editionId(view.current)>=society.since && {society}) },null,2)],{type:'application/json'})
   const url=URL.createObjectURL(blob)
   const link=document.createElement('a')
   link.href=url
@@ -486,13 +499,27 @@ function readLocation(){
   const query=new URLSearchParams(window.location.search)
   const found=archive.findIndex(a=>editionId(a)===query.get('asof'))
   const index=found<0?newest:found
-  return {index,month:query.get('month') || archive[index].date.slice(0,7)}
+  const metric=query.get('metric')
+  const chart={metric:Object.hasOwn(society.metrics,metric)?metric:'time',month:query.get('point')||'2027-12'}
+  return {index,month:query.get('month') || archive[index].date.slice(0,7),chart}
 }
 
 export default function App() {
-  const [{index,month},setPage]=useState(readLocation)
+  const [{index,month,chart},setPage]=useState(readLocation)
   const [modal,open]=useState(null)
-  const view=atEdition(baseline,archive,index)
+  const view=useMemo(()=>atEdition(baseline,archive,index),[index])
+  const social=useMemo(()=>socialView(society,view.entries),[view])
+  function seeChart(metric,id){
+    change(index,id,'society',{metric,month:id})
+  }
+  function plot(metric,point){
+    const url=new URL(window.location)
+    url.searchParams.set('metric',metric)
+    url.searchParams.set('point',point)
+    url.hash='society'
+    window.history.replaceState(null,'',url)
+    setPage({index,month,chart:{metric,month:point}})
+  }
   const months=[firstMonth,...view.months]
   const found=months.findIndex(m=>m.id===month)
   const selected=found<0?Math.max(0,months.findIndex(m=>m.id===view.current.date.slice(0,7))):found
@@ -502,30 +529,35 @@ export default function App() {
     const frame=requestAnimationFrame(()=>document.getElementById(window.location.hash.slice(1))?.scrollIntoView({behavior:'instant'}))
     return ()=>{ window.removeEventListener('popstate',pop); cancelAnimationFrame(frame) }
   },[])
-  function change(which,id,anchor) {
+  function change(which,id,anchor,nextChart=chart) {
     const url=new URL(window.location)
     if (which!==newest) url.searchParams.set('asof',editionId(archive[which]))
     else url.searchParams.delete('asof')
     url.searchParams.set('month',id)
+    if (anchor==='society') {
+      url.searchParams.set('metric',nextChart.metric)
+      url.searchParams.set('point',nextChart.month)
+    }
     if (anchor) url.hash=anchor
     window.history[anchor?'pushState':'replaceState'](null,'',url)
-    setPage({index:which,month:id})
+    setPage({index:which,month:id,chart:nextChart})
     if (anchor) requestAnimationFrame(()=>document.getElementById(anchor)?.scrollIntoView({block:'start'}))
   }
   const choose=i=>change(i,months[selected].id,'journal')
   function showMonth(id) { open(null); change(index,id,'calendar') }
   return <>
     <a href="#calendar" className="skip">Перейти к календарю</a>
-    <Top open={open}/>
+    <Top open={open} hasSociety={!!social}/>
     {index!==newest&&<div className="archive-bar"><span>Архив · {editionLabel(view.current,'short')}</span>
       <button className="text-link" onClick={()=>change(newest,archive.at(-1).date.slice(0,7),'calendar')}>К свежей версии<ArrowRight/></button></div>}
     <main>
       <Lead view={view} open={open}/>
-      <MonthPanel months={months} selected={selected} view={view} open={open} move={i=>months[i]&&change(index,months[i].id)}/>
+      <MonthPanel months={months} selected={selected} view={view} open={open} move={i=>months[i]&&change(index,months[i].id)} social={social} seeChart={seeChart}/>
+      {social&&<SocialTrends key={index} data={social} chart={chart} plot={plot} showMonth={showMonth}/>}
       <Models view={view}/>
       <Analysis/>
       <Scenarios view={view}/>
-      <Work/>
+      <Work hasSociety={!!social}/>
       <Journal view={view} index={index} choose={choose} open={open} showMonth={showMonth}/>
     </main>
     <footer className="wrap bottom">
@@ -534,7 +566,7 @@ export default function App() {
       <button className="text-link" onClick={()=>open('sources')}>Источники ({Object.keys(visibleSources(view)).length})</button>
       <a className="icon" href="#top" aria-label="В начало"><ArrowUp/></a>
     </footer>
-    {modal&&<Dialog type={modal} close={()=>open(null)} view={view} showMonth={showMonth}/>}
+    {modal&&<Dialog type={modal} close={()=>open(null)} view={view} showMonth={showMonth} social={social}/>}
   </>
 }
 

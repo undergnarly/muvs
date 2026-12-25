@@ -301,5 +301,117 @@
     "date": "22.12.2026",
     "url": "https://fred.stlouisfed.org/series/RPSGENAIUSAGESHAREOCC3",
     "since": "2026-12-26T02:10"
+  },
+  "ms": {
+    "by": "Microsoft",
+    "name": "Охват генеративного ИИ в мире, Сингапуре и других странах во II квартале",
+    "date": "21.09.2026",
+    "url": "https://blogs.microsoft.com/on-the-issues/2026/09/21/the-continued-state-of-global-ai-diffusion-in-2026/",
+    "since": "2026-12-26T02:30"
+  },
+  "bl": {
+    "by": "BLS",
+    "name": "Отчёт о занятости и безработице в США за ноябрь",
+    "date": "04.12.2026",
+    "url": "https://www.bls.gov/news.release/archives/empsit_12042026.htm",
+    "since": "2026-12-26T02:30"
+  },
+  "fed27": {
+    "by": "ФРС",
+    "name": "Декабрьские экономические прогнозы США на 2027 год",
+    "date": "09.12.2026",
+    "url": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20261209.htm",
+    "since": "2026-12-26T02:30"
+  },
+  "unrate": {
+    "by": "FRED · BLS",
+    "name": "Безработица в США по месяцам с сезонной корректировкой",
+    "date": "04.12.2026",
+    "url": "https://fred.stlouisfed.org/series/UNRATE",
+    "since": "2026-12-26T02:30"
+  },
+  "census": {
+    "by": "Бюро переписи США",
+    "name": "Как внедрение ИИ влияет на задачи и численность работников, BTOS",
+    "date": "2026",
+    "url": "https://www2.census.gov/ces/wp/2026/CES-WP-26-25R.pdf#page=6",
+    "since": "2026-12-26T02:30"
+  },
+  "inter": {
+    "by": "Indeed и YouGov",
+    "name": "Собеседования с ИИ, опрос 503 работодателей и 1 010 соискателей",
+    "date": "15.12.2026",
+    "url": "https://www.indeed.com/news/releases/ai-job-interviews-trends-prep-tips?co=US",
+    "since": "2026-12-26T02:30"
+  },
+  "rpsts": {
+    "by": "FRED · RPS",
+    "name": "Сколько рабочего времени экономит генеративный ИИ, все занятые в США",
+    "date": "22.12.2026",
+    "url": "https://fred.stlouisfed.org/series/RPSGENAITSALL",
+    "since": "2026-12-26T02:30"
+  },
+  "adpn": {
+    "by": "Стэнфорд и ADP",
+    "name": "Занятость в ранней карьере, октябрьский срез",
+    "date": "11.2026",
+    "url": "https://digitaleconomy.stanford.edu/app/uploads/2026/11/AIEI_MU_Nov26.pdf",
+    "since": "2026-12-26T02:30"
+  },
+  "kl": {
+    "by": "Klarna",
+    "name": "Первые пользователи ассистента для покупок и возвратов",
+    "date": "2026",
+    "url": "https://investors.klarna.com/News--Events/news/news-details/2026/From-returns-to-restaurant-bookings-Klarnas-AI-assistant-finds-the-best-product--price-buys-it-for-you-and-you-dont-pay-until-it-arrives-2026-AsJ__j3bx3/default.aspx",
+    "since": "2026-12-26T02:30"
+  },
+  "travel": {
+    "by": "Booking.com",
+    "name": "Как люди представляют себе отпуск в 2027 году",
+    "date": "2026",
+    "url": "https://news.booking.com/expect-the-unexpected-bookingcoms-2027-travel-predictions-reveal-the-ultimate-travel-flex-is-going-off-script/",
+    "since": "2026-12-26T02:30"
+  },
+  "travelco": {
+    "by": "Booking.com · Колумбия",
+    "name": "Применение ИИ при подготовке путешествий",
+    "date": "2026",
+    "url": "https://news.booking.com/es-co/el-68-de-los-viajeros-colombianos-ya-usa-inteligencia-artificial-para-planear-viajes/",
+    "since": "2026-12-26T02:30"
+  },
+  "deezer": {
+    "by": "Deezer",
+    "name": "Фильтр генеративной музыки, доля новых треков и прослушиваний",
+    "date": "21.12.2026",
+    "url": "https://newsroom-deezer.com/2026/12/deezer-activates-ai-music-filter/",
+    "since": "2026-12-26T02:30"
+  },
+  "pewteen": {
+    "by": "Pew Research Center",
+    "name": "Как американские подростки пользуются чат-ботами для учёбы",
+    "date": "24.02.2026",
+    "url": "https://www.pewresearch.org/internet/2026/02/24/how-teens-use-and-view-ai/",
+    "since": "2026-12-26T02:30"
+  },
+  "android": {
+    "by": "Google",
+    "name": "Проверка звонков знакомых контактов в приложении «Телефон»",
+    "date": "02.06.2026",
+    "url": "https://blog.google/security/android-fake-call-detection/",
+    "since": "2026-12-26T02:30"
+  },
+  "ftc": {
+    "by": "FTC",
+    "name": "Семейные звонки и подделка голоса, предупреждение для потребителей",
+    "date": "11.2026",
+    "url": "https://consumer.ftc.gov/consumer-alerts/2026/11/grandpa-i-need-your-help-how-spot-and-avoid-grandkid-scams",
+    "since": "2026-12-26T02:30"
+  },
+  "adobe": {
+    "by": "Adobe Analytics",
+    "name": "Киберпонедельник в США и переходы из ИИ-сервисов",
+    "date": "01.12.2026",
+    "url": "https://news.adobe.com/news/2026/12/us-cyber-monday-hits-record",
+    "since": "2026-12-26T02:30"
   }
 }

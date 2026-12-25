@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { validate, loadData, draft } from './ai-2027.mjs'
+import { socialView, weeklyHours } from '../src/ai2027/society.js'
 import { atEdition, dateAfter, nextMonth, lastDay, displayDate, monthStatus, editionId } from '../src/ai2027/ledger.js'
 
 function initial() {
@@ -17,6 +18,14 @@ function addWeek(db,day,updates=[]) {
   item.events=[{date:day,title:'Рейтинг',text:'Проверена актуальная таблица.',refs:['rl']}]
   item.updates=updates
   item.additions=item.additions.map(({id})=>({...db.baseline.months[0],id}))
+  if(item.society){
+    item.society.additions=item.additions.map(({id})=>({...db.society.stories[0],id}))
+    for(const revision of item.society.revisions) {
+      const m=db.society.metrics[revision.metric]
+      revision.path[0][1]=m.path.at(-1)[1]
+      Object.assign(revision,{lo:m.lo,hi:m.hi,refs:m.refs,note:'Новый месяц'})
+    }
+  }
   db.archive.push(item)
   return item
 }
@@ -135,4 +144,51 @@ test('missing horizon, future evidence, duplicate dates, arbitrary links and sca
     change(db,week)
     assert.throws(()=>validate(db),expected)
   }
+})
+
+test('social stories are replayed separately from the numerical forecast and nobody is counted as laid off',()=>{
+  const db=loadData()
+  assert.equal(socialView(db.society,db.archive.slice(0,2)),null)
+  const live=socialView(db.society,db.archive.slice(0,3))
+  assert.equal(Object.keys(live.stories).length,13)
+  assert.equal(Object.keys(live.metrics).length,5)
+  for(const m of Object.values(live.metrics)) {
+    assert(m.points.every(p=>p.low<=p.value&&p.high>=p.value))
+    assert.equal(m.points.filter(p=>p.month>='2026-12').length,13)
+  }
+  assert.equal(live.metrics.time.facts.at(-1)[1],1.5)
+  assert.equal(live.metrics.time.points.find(p=>p.month==='2027-02').value,1.9)
+  assert.equal(live.metrics.work.points.find(p=>p.month==='2027-05').value,44)
+  assert.equal(live.metrics.jobs.points.at(-1).value,4.2)
+  assert.equal(live.metrics.young.facts.at(-1)[1],-4.2)
+  assert.equal(weeklyHours(3,100/3).hours,120)
+  assert.ok(Math.abs(weeklyHours(3,100/3).positions-1)<1e-10)
+  assert.ok(Math.abs(weeklyHours(3,100/3).forOther-80)<1e-10)
+  assert.equal(weeklyHours(20,0).positions,0)
+  assert.equal(weeklyHours(20,100).positions,20)
+  assert.equal(weeklyHours(20,100/3).positions.toFixed(2),'6.67')
+})
+
+test('extend the year without changing the old curve, add an actual, then adjust only future months',()=>{
+  const db=loadData()
+  db.archive=db.archive.slice(0,3)
+  const start=socialView(db.society,db.archive)
+  const next=addWeek(db,'2027-01-02')
+  next.society.facts.push({metric:'jobs',month:'2026-12',value:4.3,note:'Тест',refs:['bl']})
+  next.society.checks.push({id:'2027-01',note:'Смотрим на данные',refs:['bl']})
+  assert.equal(validate(db).score,null)
+  const extended=socialView(db.society,db.archive)
+  assert.equal(extended.stories['2027-01'].changes.length,1)
+  assert.equal(extended.metrics.jobs.facts.at(-1)[1],4.3)
+  assert.equal(extended.metrics.jobs.points.at(-1).month,'2028-01')
+  assert.deepEqual(extended.metrics.jobs.points.slice(0,-1),start.metrics.jobs.points)
+  const visit=addWeek(db,'2027-01-09')
+  visit.society.revisions.push({metric:'jobs',note:'Сценарий',refs:['bl'],path:[['2028-01',4.7]],lo:4,hi:5})
+  validate(db)
+  const revised=socialView(db.society,db.archive)
+  assert.equal(revised.metrics.jobs.first.at(-1).value,4.2)
+  assert.equal(revised.metrics.jobs.points.at(-1).value,4.7)
+  assert.equal(revised.metrics.jobs.points[0].value,4.1)
+  visit.society.facts.push({metric:'jobs',month:'2027-03',value:4.3,note:'Тест',refs:['bl']})
+  assert.throws(()=>validate(db),/Future social reading/)
 })

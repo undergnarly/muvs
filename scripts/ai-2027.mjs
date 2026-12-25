@@ -9,7 +9,7 @@ const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const data=name=>path.join(root,'src','ai2027','data',name+'.json')
 const read=file=>JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,''))
 const encode=value=>JSON.stringify(value,null,2)+'\n'
-const files=['baseline','archive','december','research','sources']
+const files=['baseline','archive','december','research','sources','society']
 export const loadData=()=>Object.fromEntries(files.map(k=>[k,read(data(k))]))
 
 function someText(text) {
@@ -37,7 +37,7 @@ function reading(row,day) {
   assert(Number.isFinite(row[2])&&row[2]>=0,'Missing score')
 }
 
-export function validate({baseline,archive,december,research,sources}) {
+export function validate({baseline,archive,december,research,sources,society}) {
   date(baseline.date)
   assert.equal(baseline.date,'2026-12-26')
   assert.equal(archive[0].date,baseline.date)
@@ -78,10 +78,81 @@ export function validate({baseline,archive,december,research,sources}) {
     months.set(m.id,{created:day,closed:false})
   }
   baseline.months.forEach(m=>register(m,baseline.date))
+  const stories=new Set(society.stories.map(s=>s.id))
+  const horizons={}
+  const lastMeasure={}
+  const validateStory=(story,when)=>{
+    for(const field of ['topic','title','scene','value','label','kind','why','check']) someText(story[field])
+    assert(Object.hasOwn(society.metrics,story.metric),'Unknown social metric')
+    refs(story.refs,when)
+  }
+  for(const s of society.stories) validateStory(s,society.since)
+  function points(rows,after=''){
+    assert(rows.length>0,'At least one point required')
+    for(const [month,value] of rows){
+      date(month+'-01')
+      assert(month>after&&Number.isFinite(value),'Expected a chronological series of numbers')
+      after=month
+    }
+    return after
+  }
+  function interval(m){
+    assert(m.lo<=m.path.at(-1)[1]&&m.hi>=m.path.at(-1)[1],'Scenario range must contain the central estimate')
+  }
+  for(const [key,m] of Object.entries(society.metrics)){
+    refs(m.refs,society.since)
+    lastMeasure[key]=points(m.facts)
+    assert(lastMeasure[key]<=society.since.slice(0,7),'Observation postdates the initial release')
+    horizons[key]=points(m.path,lastMeasure[key])
+    interval(m)
+  }
+  function validateSociety(entry) {
+    const when=editionId(entry)
+    if (when<society.since) {
+      assert(!entry.society,'Premature society entry')
+      return
+    }
+    const social=entry.society??{}
+    keys(social,['additions','checks','facts','revisions'])
+    for(const s of social.additions??[]) {
+      assert(months.has(s.id)&&!stories.has(s.id),'Unknown or duplicate story')
+      validateStory(s,when)
+      stories.add(s.id)
+    }
+    for(const id of months.keys()) assert(stories.has(id),'Missing story for '+id)
+    for(const check of social.checks??[]) {
+      keys(check,['id','note','refs','status'])
+      assert(stories.has(check.id),'Unknown story')
+      if (check.status) {
+        assert(['yes','part','open','early','miss','no'].includes(check.status),'Unknown story verdict')
+        assert(entry.date>lastDay(check.id),'Do not judge stories before the period closes')
+      }
+      someText(check.note)
+      refs(check.refs,when)
+    }
+    for(const record of social.facts??[]) {
+      keys(record,['metric','month','value','refs','note'])
+      assert(Object.hasOwn(lastMeasure,record.metric),'Unknown social metric')
+      lastMeasure[record.metric]=points([[record.month,record.value]],lastMeasure[record.metric])
+      assert(record.month<=entry.date.slice(0,7),'Future social reading')
+      refs(record.refs,when)
+      someText(record.note)
+    }
+    for(const revision of social.revisions??[]) {
+      keys(revision,['metric','path','lo','hi','refs','note','extend'])
+      assert(Object.hasOwn(horizons,revision.metric),'Unknown social metric')
+      const after=revision.extend?horizons[revision.metric]:entry.date.slice(0,7)
+      horizons[revision.metric]=points(revision.path,after)
+      interval(revision)
+      refs(revision.refs,when)
+      someText(revision.note)
+    }
+    for (const end of Object.values(horizons)) assert(end>=last,'Extend the social forecast through '+last)
+  }
   let prevDate=''
   const lastReading={}
   for(const entry of archive) {
-    keys(entry,['date','time','title','summary','events','updates','readings','additions','scenarios','lead','thesis'])
+    keys(entry,['date','time','title','summary','events','updates','readings','additions','scenarios','lead','thesis','society'])
     date(entry.date)
     if ('time' in entry) assert(/^([01]\d|2[0-3]):[0-5]\d$/.test(entry.time),'Expected Singapore time HH:mm')
     const when=editionId(entry)
@@ -100,6 +171,7 @@ export function validate({baseline,archive,december,research,sources}) {
     for(const m of entry.additions??[]) register(m,when)
     const horizon=String(Number(entry.date.slice(0,4))+1)+entry.date.slice(4,7)
     assert(last>=horizon, 'Add an outlook through '+horizon)
+    validateSociety(entry)
     const seen=new Set()
     for(const update of entry.updates){
       keys(update,['id','reason','refs','probability','outlook','work','verdict','result','observation'])
@@ -159,7 +231,16 @@ export function draft(db, day) {
   for(let id=nextMonth(months.at(-1).id);id<=horizon;id=nextMonth(id)){
     additions.push({id,title:'',original:'',outlook:'',test:'',probability:null,why:'',work:'',refs:[]})
   }
-  return { date:day,title:'',summary:'',events:[{date:day,title:'',text:'',refs:[]}],updates:[],additions,readings:{} }
+  const entry={date:day,title:'',summary:'',events:[{date:day,title:'',text:'',refs:[]}],updates:[],additions,readings:{}}
+  if(day>=db.society.since.slice(0,10)) {
+    entry.society={additions:additions.map(({id})=>({id,topic:'',title:'',scene:'',value:'',label:'',kind:'Прогноз',why:'',check:'',refs:[],metric:''})),checks:[],facts:[],revisions:[]}
+    if(additions.length){
+      for(const metric of Object.keys(db.society.metrics)) {
+        entry.society.revisions.push({metric,extend:true,path:[[horizon,null]],lo:null,hi:null,note:'',refs:[]})
+      }
+    }
+  }
+  return entry
 }
 
 function main([command,argument]) {

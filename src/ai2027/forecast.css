@@ -392,7 +392,7 @@ dialog::backdrop { background:#030508c9; backdrop-filter:blur(8px) }
   .modal-top { padding:16px 0 }
 }
 @media(max-width:525px) {
-  .orbit { top:26%; width:435px; right:-170px; opacity:.88 }
+  .orbit { top:31%; width:65vw; right:-12vw; filter:brightness(1.45); mask-image:radial-gradient(ellipse 50% 50% at center,#000 55%,transparent 100%) }
   .hero-inner { min-height:0; padding-block:35px 27px }
   .hero::after { background:linear-gradient(90deg,#080a0fee 5%,#080a0fc5 28%,transparent 77%),linear-gradient(0deg,#080a0f 20%,#080a0f98 52%,transparent 72%) }
   h1 { font-size:clamp(56px,15.2vw,77px); margin-block:18px 24px }
@@ -414,7 +414,7 @@ dialog::backdrop { background:#030508c9; backdrop-filter:blur(8px) }
   .legend i { width:10px }
   .picker select { font-size:13px }
   .scenario-name { font-size:14px }
-  .orbit { right:-158px; width:372px }
+  .orbit { right:-13vw; width:63vw }
 }
 @media(prefers-reduced-motion:reduce) {
   *,*::before,*::after { transition:none!important; scroll-behavior:auto!important }
@@ -424,7 +424,7 @@ dialog::backdrop { background:#030508c9; backdrop-filter:blur(8px) }
   .orbit { display:none }
 }
 .year-list>p { margin-bottom:15px; color:var(--soft); font-size:15px }
-.year-list button { width:100%; padding:15px 0; display:grid; grid-template-columns:1fr 72px 18px; gap:12px; align-items:center; border-top:1px solid var(--line) }
+.year-list>button { width:100%; padding:15px 0; display:grid; grid-template-columns:1fr 72px 18px; gap:12px; align-items:center; border-top:1px solid var(--line) }
 .year-list button:hover b { color:var(--mint) }
 .year-list b,.year-list small,.year-list button>span>span { display:block }
 .year-list small,.year-list button>span>span,.year-list svg { color:var(--soft); font-size:13px; font-weight:500 }
@@ -453,7 +453,7 @@ dialog::backdrop { background:#030508c9; backdrop-filter:blur(8px) }
  .period-controls { gap:6px }
  .calendar .section-top { gap:6px }
  .calendar h2 { font-size:clamp(20px,5.6vw,26px) }
- .year-list button { grid-template-columns:minmax(0,1fr) 57px 14px; gap:7px }
+ .year-list>button { grid-template-columns:minmax(0,1fr) 57px 14px; gap:7px }
  .year-value { font-size:17px }
  .year-list b { font-size:15px }
  .year-list button>span>span,.year-list small { font-size:12px }
