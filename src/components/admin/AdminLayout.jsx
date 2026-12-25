@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Navigate, Outlet, useNavigate, Link, useLocation } from 'react-router-dom';
 import {
-    FaBars, FaBroadcastTower, FaCode, FaCog, FaCompactDisc, FaEnvelope, FaExternalLinkAlt,
+    FaBriefcase, FaBars, FaBroadcastTower, FaCode, FaCog, FaCompactDisc, FaEnvelope, FaExternalLinkAlt,
     FaHome, FaMusic, FaNewspaper, FaSignOutAlt, FaTimes, FaUser,
 } from 'react-icons/fa';
 import './AdminLayout.css';
@@ -9,6 +9,7 @@ import { excludeBrowser } from '../../utils/audience';
 
 const NAV_ITEMS = [
     { path: '/admin', label: 'Аудитория', icon: FaHome },
+    { path: '/admin/find-work', label: 'Поиск работы', icon: FaBriefcase },
     { path: '/admin/messages', label: 'Заявки', icon: FaEnvelope },
     { path: '/admin/news', label: 'News', icon: FaNewspaper },
     { path: '/admin/music', label: 'Music', icon: FaCompactDisc },

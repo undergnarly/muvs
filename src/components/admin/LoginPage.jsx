@@ -1,8 +1,10 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import Button from '../ui/Button';
 import './LoginPage.css';
 
 const LoginPage = () => {
+    const location = useLocation();
     const [password, setPassword] = useState('');
     const [error, setError] = useState('');
     const [invalidPin, setInvalidPin] = useState(false);
@@ -47,7 +49,7 @@ const LoginPage = () => {
                 throw new Error(`PIN validation failed with ${response.status}`);
             }
 
-            window.location.assign('/admin');
+            window.location.assign(location.state?.from === '/admin/find-work' ? '/admin/find-work' : '/admin');
         } catch (err) {
             console.error('Admin login failed:', err);
             setError('Login service unavailable');

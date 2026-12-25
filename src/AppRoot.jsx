@@ -28,6 +28,7 @@ const MusicManager = React.lazy(() => import('./components/admin/MusicManager'))
 const MixesManager = React.lazy(() => import('./components/admin/MixesManager'));
 const ProjectsManager = React.lazy(() => import('./components/admin/ProjectsManager'));
 const AboutManager = React.lazy(() => import('./components/admin/AboutManager'));
+const FindWork = React.lazy(() => import('./components/admin/FindWork'));
 const MessagesManager = React.lazy(() => import('./components/admin/MessagesManager'));
 const AdminSettings = React.lazy(() => import('./components/admin/AdminSettings'));
 const RadioSettings = React.lazy(() => import('./components/admin/RadioSettings'));
@@ -296,6 +297,7 @@ function AppRoot() {
                     <Route path="radio" element={<RadioSettings />} />
                     <Route path="projects" element={<ProjectsManager />} />
                     <Route path="about" element={<AboutManager />} />
+                    <Route path="find-work" element={<FindWork />} />
                     <Route path="messages" element={<MessagesManager />} />
                     <Route path="settings" element={<AdminSettings />} />
                 </Route>
