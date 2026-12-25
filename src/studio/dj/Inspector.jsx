@@ -62,7 +62,7 @@ function SearchPanel({row,deck,library,rows,mix,append,edit,busy}){
     </div>;
 }
 
-export default function Inspector({row,rows,mix,library,waves,deck,busy,edit,reorder,update,append,take,changeLock,mode,view,back}){
+export default function Inspector({row,rows,mix,library,waves,deck,busy,edit,reorder,update,append,take,requestMore,changeLock,mode,view,back}){
     const {s,c,i}=row||{};
     const listening=s?.choices.find(item=>item.media&&item.media===deck.track?.media);
     const working=c?.artist+' — '+c?.title;
@@ -90,23 +90,27 @@ export default function Inspector({row,rows,mix,library,waves,deck,busy,edit,reo
             {s.choices.length>1&&s.choices.every(a=>a.media)&&
                 <button className="dj-compare" onClick={()=>deck.comparing?deck.stop():deck.compare(s.choices)}
                     title="Слушать варианты по 15 секунд с Cue">{deck.comparing?'Стоп · '+deck.comparing:s.choices.length+' × 15 сек'}</button>}
-            <button aria-pressed={mode==='find'} onClick={()=>view('find')}><Search/>Найти ещё</button></div>}
+            <button aria-pressed={mode==='find'} onClick={()=>view('find')}><Search/>Библиотека</button></div>}
         <div className="dj-detail" key={mode+(s?.id||'')}>
             {s&&mode==='options'?<>
                 <div className="dj-choicebar" title={working}>
                     {listening&&!s.locked?<button className="dj-btn dj-accent" disabled={busy} onClick={()=>take(s,listening)}>
                         <Check/>Беру · {s.choices.indexOf(listening)+1} из {s.choices.length}</button>:
                     <button className={'dj-btn '+(s.locked?'dj-fixed':'dj-accent')} onClick={()=>changeLock(s)} disabled={busy}>
-                        {s.locked?<><LockKeyhole/>Подтверждено</>:<><Check/>Подтвердить выбор</>}</button>}
+                        {s.locked?<><LockKeyhole/>Подтверждено</>:<><Check/>{s.needsMore?'Вернуть и подтвердить':'Подтвердить выбор'}</>}</button>}
                     <button className="dj-btn" onClick={()=>edit({kind:'alt',slot:s})}><Plus/>Вариант</button>
                 </div>
+                {!s.locked&&<button type="button" aria-pressed={!!s.needsMore} className="dj-request" disabled={busy}
+                    onClick={()=>requestMore(s)} title="Отметить позицию для нового подбора и перейти дальше">
+                    {s.needsMore?<><X/>Нужны ещё 3 · снять отметку</>:<><Search/>Ничего не подходит · найти ещё 3</>}
+                </button>}
                 {s.locked&&<small>Для замены нажми «Подтверждено». Слушать можно все варианты.</small>}
                 {s.choices.map(a=>{
-                    const active=a.id===c.id,protectedChoice=active&&s.locked;
+                    const active=!s.needsMore&&a.id===c.id,protectedChoice=active&&s.locked;
                     return <Track key={a.id} c={a} deck={deck} active={active}>
                         <button className="dj-icon" title="Правка варианта" disabled={busy||protectedChoice} onClick={()=>edit({kind:'alt',slot:s,choice:a})}><Pencil/></button>
                         <button className="dj-icon" title="Убрать вариант" disabled={busy||protectedChoice||s.choices.length===1} onClick={()=>edit({kind:'remove',slot:s,choice:a})}><Trash2/></button>
-                        {!active&&!s.locked&&<button className="dj-btn" disabled={busy} onClick={()=>update({...s,pick:a.id})}>Выбрать</button>}
+                        {!active&&!s.locked&&<button className="dj-btn" disabled={busy} onClick={()=>update({...s,pick:a.id,needsMore:false})}>Выбрать</button>}
                         <small className="dj-blend" title="Совместимость тональностей с соседями по Camelot">
                             {i>0&&'Вход · '+transition(rows[i-1].c,a)}
                             {i>0&&i<rows.length-1&&' / '}

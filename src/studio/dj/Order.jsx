@@ -15,6 +15,7 @@ export function Arc({summary,mix,current,focus}){
     const {rows,time,unknown}=summary;
     if(!rows.length)return null;
     const count=rows.filter(r=>r.s.locked).length;
+    const pending=rows.filter(r=>r.s.needsMore);
     const diff=Math.round(time-mix.target*60);
     return <div className="dj-arc">
         <div className="dj-counters">
@@ -27,9 +28,14 @@ export function Arc({summary,mix,current,focus}){
         <div className="dj-steps" role="group" aria-label="Порядок и энергия треков">
             {rows.map(({s,c,i,time,length})=><button key={s.id} title={pad(i+1)+' · '+stamp(time)+' · '+c.artist+' — '+c.title}
                 aria-label={'К позиции '+(i+1)} aria-current={current===s.id} onClick={()=>focus(s.id,true)}
-                className={(s.locked?'yes ':'')+(c.artist.toLowerCase()==='muvs'?'own':'')}
+                className={(s.locked?'yes ':s.needsMore?'pending ':'')+(c.artist.toLowerCase()==='muvs'?'own':'')}
                 style={{flexGrow:Math.max(length,25)}}><i style={{height:c.energy?6+c.energy*4:5}}/></button>)}
         </div>
+        {pending.length>0&&<div className="dj-pending" aria-label="Позиции для нового подбора">
+            <span><Search/>Искать ещё · {pending.length}</span>
+            {pending.map(({s,i})=><button key={s.id} onClick={()=>focus(s.id,true)} aria-label={'Пересмотреть позицию '+(i+1)}
+                title={s.mood} aria-current={s.id===current}>{pad(i+1)}</button>)}
+        </div>}
     </div>;
 }
 
@@ -100,14 +106,14 @@ export default function Order({rows,current,focus,deck,changeLock,reorder,add,li
         <div className="dj-cols"><span>№</span><span>Вход</span><span>Артист / трек</span><span>BPM</span><span>Тон.</span><span>Энергия</span></div>
         <div ref={list} className={'dj-list'+(drag?' dragging':'')}>
             {rows.map(({s,i,c,time,duplicate,unknown})=>{
-                const lock=s.locked?'Снять подтверждение':'Подтвердить трек';
+                const lock=s.needsMore?'Пересмотреть':s.locked?'Снять подтверждение':'Подтвердить трек';
                 return <div key={s.id} data-pos={s.id} {...target(s.id)} style={offset(i)} aria-current={s.id===current}
                     className={'dj-row'+(drag?.from===i?' lifted':'')+(over===s.id?' over':'')}>
                     <button className="dj-handle" aria-label={'Переместить '+pad(i+1)} title="Перетащи или нажми ↑ ↓" disabled={busy} {...handle(i)}><GripVertical/>{pad(i+1)}</button>
                     <button className="dj-time" onClick={()=>focus(s.id)}>{unknown?'~':''}{stamp(time)}</button>
                     <div className="dj-cell"><Listen c={c} deck={deck}/>
                         <button className="dj-song" onClick={()=>focus(s.id)} title={c.artist+' — '+c.title}>
-                            <strong>{c.title}</strong><small className={c.artist.toLowerCase()==='muvs'?'dj-own':''}>{c.artist}</small>
+                            <strong>{s.needsMore?'Искать ещё 3':c.title}</strong><small className={c.artist.toLowerCase()==='muvs'?'dj-own':''}>{s.needsMore?s.mood||c.artist:c.artist}</small>
                         </button>
                         {duplicate&&<span title="Этот гость уже звучал в сете" className="dj-warn"><TriangleAlert/></span>}
                         {s.choices.length>1&&<button className="dj-count" onClick={()=>focus(s.id)} title="Сравнить варианты">{s.choices.length}</button>}
@@ -115,8 +121,8 @@ export default function Order({rows,current,focus,deck,changeLock,reorder,add,li
                     <button className="dj-bpm" onClick={()=>focus(s.id)}>{c.bpm||'—'}</button>
                     <button className="dj-ton" title={c.key} onClick={()=>focus(s.id)}>{c.key.split(' · ')[0]||'—'}</button>
                     <button className="dj-nrg" onClick={()=>focus(s.id)}><Energy c={c}/></button>
-                    <button className="dj-status" aria-pressed={s.locked} aria-label={lock+' '+pad(i+1)} title={lock} disabled={busy} onClick={()=>changeLock(s)}>
-                        {s.locked?<CheckCircle2/>:<Circle/>}</button>
+                    <button className={'dj-status'+(s.needsMore?' pending':'')} aria-pressed={s.locked} aria-label={lock+' '+pad(i+1)} title={lock} disabled={busy} onClick={()=>s.needsMore?focus(s.id):changeLock(s)}>
+                        {s.needsMore?<Search/>:s.locked?<CheckCircle2/>:<Circle/>}</button>
                     {over===s.id&&<span className="dj-drop">Добавить вариант в {pad(i+1)}</span>}
                 </div>;
             })}

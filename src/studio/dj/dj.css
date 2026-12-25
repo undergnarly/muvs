@@ -221,3 +221,14 @@
 .dj .dj-tabs .dj-compare{color:var(--lav);border-inline:1px solid var(--dj-line);font-variant-numeric:tabular-nums}
 .dj .dj-tabs .dj-compare:hover{background:#ffffff0a}
 @media(max-width:450px){.dj .dj-tabs button{font-size:12px;gap:3px}}
+.dj button.dj-request,.dj .dj-pending,.dj-pending span{display:flex;align-items:center;gap:7px}
+.dj button.dj-request{margin-top:10px;background:#ffbd7210;color:#ffc788;border:1px solid #ffbd722e;border-radius:9px;width:100%;min-height:38px;font-size:13px;justify-content:center}
+.dj button.dj-request:hover,.dj button.dj-request[aria-pressed=true]{background:#ffc78822}
+.dj .dj-pending{margin-top:10px;gap:5px;overflow:auto;color:#ffc788;scrollbar-width:thin}
+.dj .dj-pending span{font-size:12px;white-space:nowrap;margin-right:5px}
+.dj .dj-pending button{border-radius:7px;min-width:35px;height:31px;background:#ffbd7219;color:#ffc788;font:12px var(--mono)}
+.dj .dj-pending button:is(:hover,[aria-current=true]){background:#ffc788;color:#15171a}
+.dj .dj-steps .pending i{background:#ffc788}
+.dj .dj-status.pending{color:#ffc788}
+.dj .dj-request svg,.dj .dj-pending svg{width:15px;height:15px}
+@media(max-width:360px){.dj button.dj-request{font-size:12px}}

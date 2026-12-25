@@ -1,7 +1,7 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {AudioLines,Check,ChevronDown,Copy,Download,FileUp,ListMusic,Plus,RotateCcw,Settings2,X} from 'lucide-react';
 import {request} from '../studio';
-import {identity,libraryOf,move,position,selected,timeline,uid,unpack} from './model';
+import {identity,libraryOf,move,position,selected,nextReview,timeline,uid,unpack} from './model';
 import {Player} from './Audition';
 import {useDeck} from './useDeck';
 import Order,{Arc} from './Order';
@@ -27,7 +27,7 @@ export default function DJMixes({db,collection,lock}){
     const mix=visible.find(m=>m.id===mixId)||visible[0];
     const summary=useMemo(()=>mix?timeline(mix):null,[mix]);
     const rows=summary?.rows||[];
-    const row=rows.find(r=>r.s.id===slotId)||rows[0];
+    const row=rows.find(r=>r.s.id===slotId)||rows.find(r=>!r.s.locked&&!r.s.needsMore)||rows[0];
     const {catalog,waves}=useMemo(()=>{
         const lib=libraryOf(db,data?.mixes||[],mix?.collection||cid);
         for(const a of data?.assets||[])lib.waves.set(a.media,a.wave);
@@ -105,17 +105,25 @@ export default function DJMixes({db,collection,lock}){
         const old=mix.slots.find(a=>a.id===s.id);
         return save(replace(s),{historyEntry:old.locked===s.locked});
     }
-    function take(s,choice){
-        const i=rows.findIndex(r=>r.s.id===s.id);
-        const next=[...rows.slice(i+1),...rows.slice(0,i)].find(r=>!r.s.locked);
+    function finishSlot(s){
+        const next=nextReview(mix.slots,s.id);
         return run(async()=>{
-            await persist(replace({...s,pick:choice.id,locked:true}),{historyEntry:false,focusId:next?.s.id});
+            await persist(replace(s),{historyEntry:!s.locked,focusId:next||s.id});
             deck.stop();
+            if(!next)open(false);
         });
+    }
+    function take(s,choice){
+        return finishSlot({...s,pick:choice.id,locked:true,needsMore:false});
+    }
+    function requestMore(s){
+        if(s.locked)return;
+        if(s.needsMore)return update({...s,needsMore:false});
+        return finishSlot({...s,needsMore:true});
     }
     function changeLock(s){
         if(s.locked)edit({kind:'unlock',slot:s,choice:selected(s)});
-        else update({...s,locked:true});
+        else update({...s,locked:true,needsMore:false});
     }
     function reorder(from,to){
         if(from===to||to<0||to>=rows.length)return;
@@ -222,7 +230,7 @@ export default function DJMixes({db,collection,lock}){
             <div className="dj-work">
                 <Order {...{rows,deck,focus,reorder,changeLock,list,search,drop}} current={row?.s.id} busy={!!busy} add={()=>edit({kind:'track'})}/>
                 <button className="dj-shade" aria-label="К сету" onClick={()=>open(false)}/>
-                <Inspector {...{row,rows,mix,deck,waves,edit,reorder,update,append,take,changeLock,mode,view}} busy={!!busy} library={catalog} back={()=>open(false)}/>
+                <Inspector {...{row,rows,mix,deck,waves,edit,reorder,update,append,take,requestMore,changeLock,mode,view}} busy={!!busy} library={catalog} back={()=>open(false)}/>
             </div>
         </>}
         {modal&&<Forms {...{modal,db,commit,importFile,busy,error}} mix={modal.newMix?null:mix} scope={collection} close={()=>{form(null);if(!retry)fail('');}}/>}
