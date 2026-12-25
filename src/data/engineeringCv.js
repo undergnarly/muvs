@@ -12,7 +12,7 @@ export function engineeringCv(language) {
         intro: local(
             'I build tools for operations teams and musicians. I’ve spent about a decade in software, including eight years with Python and Django. At Nuanu, I connect AI agents to business systems and build voice interfaces.',
             'Создаю сервисы для бизнеса и инструменты для музыкантов. Около десяти лет в разработке, из них примерно восемь работаю с Python и Django. В Nuanu подключаю ИИ-агентов к бизнес-системам и разрабатываю голосовые интерфейсы.'),
-        location: local('Bali, Indonesia · UTC+8 · Remote', 'Бали, Индонезия · UTC+8 · Удалённо'),
+        location: local('Bali, Indonesia · UTC+8 · Remote preferred, open to hybrid work in Bali', 'Бали, Индонезия · UTC+8 · Предпочитаю удалёнку, открыт к гибриду на Бали'),
         projects: [
             ['Aurora AI', 'OpenAI Realtime · WebRTC · WebGL · Next.js',
                 local('I build the digital guide visitors talk to at Nuanu in Bali. Aurora listens, answers aloud and shows photos of places around the park. A light ring tells visitors when to speak. I work on the handoff between listening and playback so the avatar can handle interruptions. I also built the operator console and separated test sessions from real conversations for quality reviews.',
