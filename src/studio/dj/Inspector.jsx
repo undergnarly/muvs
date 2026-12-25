@@ -64,6 +64,7 @@ function SearchPanel({row,deck,library,rows,mix,append,edit,busy}){
 
 export default function Inspector({row,rows,mix,library,waves,deck,busy,edit,reorder,update,append,take,changeLock,mode,view,back}){
     const {s,c,i}=row||{};
+    const listening=s?.choices.find(item=>item.media&&item.media===deck.track?.media);
     const working=c?.artist+' — '+c?.title;
     const seekPitch=c?.bpm?100*(row.tempo/c.bpm-1):0;
     return <aside className="dj-inspector">
@@ -86,12 +87,17 @@ export default function Inspector({row,rows,mix,library,waves,deck,busy,edit,reo
         </div>}
         <Player deck={deck} waves={waves}/>
         {s&&<div className="dj-tabs"><button aria-pressed={mode==='options'} onClick={()=>view('options')}>Варианты · {s.choices.length}</button>
+            {s.choices.length>1&&s.choices.every(a=>a.media)&&
+                <button className="dj-compare" onClick={()=>deck.comparing?deck.stop():deck.compare(s.choices)}
+                    title="Слушать варианты по 15 секунд с Cue">{deck.comparing?'Стоп · '+deck.comparing:s.choices.length+' × 15 сек'}</button>}
             <button aria-pressed={mode==='find'} onClick={()=>view('find')}><Search/>Найти ещё</button></div>}
         <div className="dj-detail" key={mode+(s?.id||'')}>
             {s&&mode==='options'?<>
                 <div className="dj-choicebar" title={working}>
+                    {listening&&!s.locked?<button className="dj-btn dj-accent" disabled={busy} onClick={()=>take(s,listening)}>
+                        <Check/>Беру · {s.choices.indexOf(listening)+1} из {s.choices.length}</button>:
                     <button className={'dj-btn '+(s.locked?'dj-fixed':'dj-accent')} onClick={()=>changeLock(s)} disabled={busy}>
-                        {s.locked?<><LockKeyhole/>Подтверждено</>:<><Check/>Подтвердить выбор</>}</button>
+                        {s.locked?<><LockKeyhole/>Подтверждено</>:<><Check/>Подтвердить выбор</>}</button>}
                     <button className="dj-btn" onClick={()=>edit({kind:'alt',slot:s})}><Plus/>Вариант</button>
                 </div>
                 {s.locked&&<small>Для замены нажми «Подтверждено». Слушать можно все варианты.</small>}

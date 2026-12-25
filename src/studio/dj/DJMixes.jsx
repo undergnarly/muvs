@@ -68,6 +68,7 @@ export default function DJMixes({db,collection,lock}){
         });
     }
     function focus(id,scroll=false){
+        if(deck.comparing)deck.stop();
         select(id);view('options');open(true);
         if(scroll)reveal(id);
     }

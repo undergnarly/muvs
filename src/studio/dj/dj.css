@@ -218,3 +218,6 @@
 
 @media(max-height:650px) and (max-width:880px){.dj-open .dj-inspector{height:98dvh;overflow:auto}.dj .dj-detail{flex:auto;overflow:visible}.dj-context p{display:none}}
 .dj .dj-actions .dj-blend{order:2;flex-basis:100%;text-align:left;white-space:normal;margin-top:3px;font-size:11px}
+.dj .dj-tabs .dj-compare{color:var(--lav);border-inline:1px solid var(--dj-line);font-variant-numeric:tabular-nums}
+.dj .dj-tabs .dj-compare:hover{background:#ffffff0a}
+@media(max-width:450px){.dj .dj-tabs button{font-size:12px;gap:3px}}
