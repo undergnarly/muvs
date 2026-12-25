@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f6f3eb">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Проводник">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <meta name="referrer" content="no-referrer">
+  <title>Проводник · Секретный ингредиент</title>
+  <link rel="icon" href="./emblem.svg">
+  <link rel="apple-touch-icon" href="./touch.png">
+  <link rel="manifest" href="./conductor.json">
+  <link rel="stylesheet" href="./ui.css?b=02">
+  <script>try{document.documentElement.dataset.theme=JSON.parse(localStorage.getItem("guide.theme"))||"auto"}catch{}</script>
+  <script type="module" src="./app.js?b=02"></script>
+</head>
+<body>
+<svg width="0" height="0" class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-night" viewBox="0 0 24 24"><path d="M21 13a9 9 0 0 1-10-10 9 9 0 1 0 10 10Z"/></symbol>
+  <symbol id="i-day" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.3 1.3m11.4 11.4L19 19M5 19l1.3-1.3M17.7 6.3 19 5"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.6 2.6 0 0 1 5 .5c0 2-2.5 2-2.5 4m0 3v.2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 13 5 5L20 6"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  <symbol id="i-load" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="m6 4 14 8-14 8z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4.5"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></symbol>
+  <symbol id="i-cue" viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M3 14v-3a9 9 0 0 1 18 0v3M3 13h4v7H5q-2 0-2-2zm18 0h-4v7h2q2 0 2-2z"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.1M3 12h.1M3 18h.1"/></symbol>
+  <symbol id="i-route" viewBox="0 0 24 24"><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="6" r="2.5"/><path d="M7.5 18H18a3 3 0 0 0 0-6H6a3 3 0 0 1 0-6h10.5"/></symbol>
+  <symbol id="i-mix" viewBox="0 0 24 24"><path d="M3 7h5m5 0h8M3 17h9m5 0h4"/><circle cx="10.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></symbol>
+  <symbol id="i-retry" viewBox="0 0 24 24"><path d="M4 5v6h6m-6-1a8 8 0 1 1 .5 6.5"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M8 9H4v12h16V9h-4M12 15V2m-4 4 4-4 4 4"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="m12 3 10 17H2zM12 9v4m0 3v.1"/></symbol>
+  <pattern id="brick" patternUnits="userSpaceOnUse" width="14" height="19">
+    <path d="M2 17V7a4 4 0 0 1 8 0v10z" fill="#5b302b"/>
+    <path d="M2 9V7a4 4 0 0 1 8 0v2Z" fill="#ffb57d"/>
+    <path d="M6 2v15" stroke="#c65434" stroke-width="1"/>
+  </pattern>
+  <pattern id="darkwindow" patternUnits="userSpaceOnUse" width="12" height="15">
+    <path d="M2 14V6a3 3 0 0 1 6 0v8z" fill="#ff9160"/>
+    <path d="M2 6h6M5 2v12" stroke="#592924" stroke-width="1"/>
+  </pattern>
+</defs></svg>
+<div class="wrap">
+  <header>
+    <div class="brand" id="brand"><img src="./emblem.svg" width="32" height="32" alt="">Проводник</div>
+    <button id="openRoute" hidden class="plain headroute"><svg><use href="#i-list"/></svg><span id="headRouteText"></span></button>
+    <div class="separate"></div>
+    <button class="topicon" id="theme" aria-label="Сменить тему"><svg><use href="#i-night"/></svg></button>
+    <button class="topicon" id="guide" aria-label="Помощь"><svg><use href="#i-help"/></svg></button>
+  </header>
+  <main>
+    <section id="setup">
+      <div class="poster">
+        <div><p class="over">Красный Октябрь</p><h1>Секретный<br>ингредиент</h1></div>
+        <svg viewBox="0 0 350 158" preserveAspectRatio="xMaxYMax meet" aria-hidden="true" class="skyline">
+          <g class="sky-art">
+          <circle cx="284" cy="59" r="46" fill="#ffda86"/>
+          <path d="M170 49q3-5 10 3 1-9 10-9m114-14q5-3 9 2 3-7 9-6m-39 17q3-2 6 1 3-5 7-4" stroke="#532b26" fill="none" stroke-width="1.8" stroke-linecap="round"/>
+          <path d="M180 128v-41h13V74h20v9h20v-6h55v8h20V45h4v22h12v6h26v64H178" fill="#f29c67"/>
+          <path d="M226 94l3-71h9l3 71m50-5 3-76h10l3 76" fill="#ae3929"/>
+          <path d="M228 22h11v6h-11m65-16h12v6h-12M228 38h11v4h-11m65-12h12v4h-12" fill="#552d26"/>
+          <path d="M194 130V78h17V64h3V52h19v12h4v14h17v52z" fill="#9c392b"/>
+          <path d="M196 77h60m-44-13h24m-24-12h23" stroke="#5d2925" stroke-width="3"/>
+          <circle cx="223" cy="63" r="6.7" fill="#ffe1a4"/><path d="M223 58v5l4 2" stroke="#472b26" stroke-width="1.4" fill="none"/>
+          <path d="M196 81h53v46h-53z" fill="url(#darkwindow)"/>
+          <path d="M244 130V68h14V58h10V48h8V47h11v2h5v10h11v10h13v60Z" fill="#ce5636"/>
+          <path d="M244 68h14V58h10V48h24v11h11v10h13M244 92h75m-75 22h75" stroke="#843326" stroke-width="3" fill="none"/>
+          <path d="M252 73h58v54h-58zm16-18h25v13h-25z" fill="url(#brick)"/>
+          <path d="M311 130V85h13v-7h12v-8h14v60m-196 0V99h18V90h13V77h7v53Z" fill="#84352a"/>
+          <path d="M312 89h41v38h-41zm-155 15h33v23h-33z" fill="url(#darkwindow)"/>
+          </g>
+          <path d="M0 136q42-7 86-6h264v28H0" fill="#612f29"/>
+          <path d="M0 141h141m40 4h30m13-7h36m39 0h46M63 151h93m97 1h37" stroke="#eb895d" stroke-width="2.8" stroke-linecap="round" fill="none"/>
+          <path d="M0 124q100 4 183-12M0 115q100 4 183-12M148 98v37h5V96M30 110v26m53-24v22" stroke="#4b2d28" stroke-width="2.8" fill="none"/>
+        </svg>
+      </div>
+      <div id="access" hidden>
+        <h2>Откройте приглашение</h2>
+        <p>Вставьте ссылку на пульт из сообщения. Для первого запуска нужен интернет.</p>
+        <form id="enterLink">
+          <input id="key" type="password" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Ссылка на пульт" placeholder="Ссылка на пульт">
+          <button class="cta primary">Открыть</button>
+        </form>
+      </div>
+      <div id="connecting" role="status">Открываем программу…</div>
+      <div id="choose" hidden>
+        <div class="split lineup"><h2>Маршрут</h2><button id="order" type="button" class="plain">Сцены <svg><use href="#i-open"/></svg></button></div>
+        <div class="choices" id="routes" role="group" aria-label="Маршрут"></div>
+        <h2 class="finalTitle">Финал</h2>
+        <div class="segments" role="group" aria-label="Финал">
+          <button id="with" aria-pressed="true">С шатрами</button>
+          <button id="without" aria-pressed="false">Без шатров</button>
+        </div>
+        <p id="orderInfo" class="meta"></p>
+        <div id="advice" hidden></div>
+        <div id="controls"></div>
+        <div id="tools"></div>
+      </div>
+      <p id="setupStatus" role="status" hidden></p>
+      <noscript>Откройте страницу в Safari с включённым JavaScript.</noscript>
+    </section>
+    <section id="live" hidden>
+      <div id="strip" aria-hidden="true"></div>
+      <div class="split" id="sceneLine"><span id="sceneNumber" class="over"></span><span id="mode"></span></div>
+      <h1 id="name" aria-live="polite"></h1>
+      <div id="middle">
+        <div class="split clockrow"><div class="readout"><span id="currentTime">00:00</span><span id="length"></span></div><div class="sideclock"><span id="clockHint">Осталось</span><b id="remaining"></b></div></div>
+        <div id="wave" aria-hidden="true"><svg viewBox="0 0 352 68" preserveAspectRatio="none">
+          <defs><clipPath id="played"><rect id="playedWidth" width="0" height="68"/></clipPath></defs>
+          <g class="baseWave"><path id="envelope"/></g><use href="#envelope" clip-path="url(#played)" class="past"/>
+          <path id="mark"/><path id="pointer" d="M0 0v68"/>
+        </svg></div>
+        <div class="split timeline"><span id="timelineText"></span><button class="plain" id="adjust"><svg><use href="#i-mix"/></svg> Управление</button></div>
+      </div>
+      <div id="explain"></div>
+      <div id="operating">
+        <p id="liveStatus" role="alert" hidden></p>
+        <button id="speak" class="cta cue" hidden></button>
+        <div id="transport">
+          <button id="toggle" class="transport"></button>
+          <button id="forward" class="cta primary"></button>
+        </div>
+        <div id="after"></div>
+      </div>
+    </section>
+  </main>
+</div>
+<dialog id="sheet" aria-labelledby="sheetTitle"><div class="dialogBar"><h2 id="sheetTitle"></h2><button class="topicon" id="hide" aria-label="Закрыть"><svg><use href="#i-close"/></svg></button></div><div id="panel"></div></dialog>
+<div id="toast" role="status" hidden></div>
+</body>
+</html>

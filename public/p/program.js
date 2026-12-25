@@ -1,0 +1,73 @@
+// The complete running order and cue points are part of each saved edition.
+// Keep this module DOM-free. The same checks are run on stage and during QA.
+const safe = (ok) => { if (!ok) throw new Error('Проверьте версию программы у студии.') }
+const validId = s => typeof s === 'string' && /^[\wА-ЯЁ-]{1,24}$/.test(s)
+export function checkProgram(p) {
+  safe(p?.schema === 1 && /^[a-f0-9]{20}$/.test(p.version) && typeof p.complete === 'boolean')
+  safe(Array.isArray(p.files) && p.files.length > 0 && p.files.length < 80)
+  safe(Array.isArray(p.routes) && p.routes.length > 0)
+  const known = new Set()
+  for (const f of p.files) {
+    safe(validId(f.id) && !known.has(f.id) && typeof f.title === 'string')
+    safe(/^[a-f0-9]{64}$/.test(f.sha) && Number.isSafeInteger(f.bytes) && f.bytes > 0 && f.bytes < 256*1024*1024)
+    safe(Number.isFinite(f.duration) && f.duration > 0 && f.duration < 7200 &&
+      Number.isFinite(f.first) && f.first >= 0 && f.first < f.duration)
+    safe(Array.isArray(f.peaks) && f.peaks.length <= 600 && f.peaks.every(v => Number.isInteger(v) && v >= 0 && v <= 255))
+    if (f.tail != null) safe(f.tail >= f.first && f.tail <= f.duration)
+    known.add(f.id)
+  }
+  const seen = new Set()
+  for (const item of p.routes) {
+    safe(validId(item.id) && !seen.has(item.id) && Array.isArray(item.steps) && item.steps.length &&
+      Array.isArray(item.finals) && item.finals.length === 2)
+    seen.add(item.id)
+    for (const tents of [true, false]) {
+      const list = route(p, item.id, tents)
+      safe(new Set(list).size === list.length)
+      list.forEach((f, i) => {
+        safe(f && !f.insert && (!f.cue || track(p, f.cue)?.insert))
+        if (f.auto) safe(list[i + 1]?.id === f.auto)
+      })
+    }
+  }
+  return p
+}
+export function track(p, id) { return p.files.find(f => f.id === id) }
+export function route(p, id, tents = true) {
+  const current = p.routes.find(x => x.id === id) || p.routes[0]
+  return current.steps.concat(current.finals[tents ? 0 : 1]).map(key => track(p, key))
+}
+export const totalBytes = p => [...new Map(p.files.map(f => [f.sha, f.bytes])).values()].reduce((a,b) => a+b,0)
+export const mb = n => (n / 1000000).toFixed(n < 1e7 ? 1 : 0).replace('.', ',') + ' МБ'
+export const clock = t => {
+  const s = Math.floor(Math.max(0, Number(t) || 0))
+  return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0')
+}
+export const located = (t, f) => Math.min(Math.max(0, Number(t) || 0), Math.max(0, f.duration - 0.08))
+export function entry(f, full = false) {
+  return full || f.keepIntro ? 0 : Math.max(0, Math.round(1000*(f.first - (f.lead ?? 2.5))) / 1000)
+}
+export function fadeTime(f, start = 0) {
+  // Short downbeat when the narration begins immediately. Never fade away
+  // a word to make a transition sound smoother.
+  return Math.min(2.1, Math.max(0.035, (f.first - start) * 0.79))
+}
+export function jump(list, i, t, full = false) {
+  const a = list[i], b = list[i+1]
+  if (!b) return null
+  const elapsed = Math.max(0, a.duration - t)
+  // Preserve the exact 30 s gap at the tree. When the operator skips ahead
+  // manually, retain up to the entire intro of the next scene.
+  const auto = a.auto === b.id
+  const start = entry(b, auto || full)
+  const fade = Math.min(elapsed, fadeTime(b, start))
+  return { index: i+1, start, fade, auto }
+}
+export function restore(p, mark) {
+  if (!mark || mark.version !== p.version || !p.routes.some(r => r.id === mark.route) ||
+      typeof mark.tents !== 'boolean' || !Number.isFinite(mark.time)) return null
+  const list = route(p, mark.route, mark.tents)
+  const index = list.findIndex(x => x.id === mark.id)
+  if (index < 0) return null
+  return { ...mark, index, time: located(mark.time, list[index]) }
+}

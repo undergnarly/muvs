@@ -599,6 +599,11 @@ function Admin({ p, mutate, receive, mode, setMode, active, select }) {
           <Link2 />
           Ссылка клиенту
         </button>
+        {p.slug === 'ingredient-sound' && p.share && (
+          <button onClick={() => window.open('/api/work/admin/ingredient-sound/conductor/link', '_blank', 'noopener,noreferrer')}>
+            <Headphones /> Пульт проводника
+          </button>
+        )}
       </div>
       {mode && (
         <div className="wk-panel wk-slide">
