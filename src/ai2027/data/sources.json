@@ -1,0 +1,284 @@
+{
+  "sc": {
+    "by": "AI Futures Project",
+    "name": "Исходный сценарий AI 2027",
+    "date": "03.04.2025",
+    "url": "https://ai-2027.com/"
+  },
+  "take": {
+    "by": "AI Futures Project",
+    "name": "Условия перехода к сверхинтеллекту",
+    "date": "04.2025",
+    "url": "https://ai-2027.com/research/takeoff-forecast"
+  },
+  "race": {
+    "by": "AI Futures Project",
+    "name": "Ветка «Гонка»",
+    "date": "04.2025",
+    "url": "https://ai-2027.com/race"
+  },
+  "slow": {
+    "by": "AI Futures Project",
+    "name": "Ветка «Замедление»",
+    "date": "04.2025",
+    "url": "https://ai-2027.com/slowdown"
+  },
+  "rev": {
+    "by": "AI Futures Project",
+    "name": "Пересмотр модели сроков",
+    "date": "31.12.2025",
+    "url": "https://blog.aifutures.org/p/ai-futures-model-dec-2025-update"
+  },
+  "feb": {
+    "by": "AI Futures Project",
+    "name": "Проверка прогноза за 2025 год",
+    "date": "12.02.2026",
+    "url": "https://blog.aifutures.org/p/grading-ai-2027s-2025-predictions"
+  },
+  "q1": {
+    "by": "AI Futures Project",
+    "name": "Сроки автоматизации разработки",
+    "date": "02.04.2026",
+    "url": "https://blog.aifutures.org/p/q1-2026-timelines-update"
+  },
+  "plan": {
+    "by": "AI Futures Project",
+    "name": "AI 2040. План A и роль международного соглашения",
+    "date": "07.2026",
+    "url": "https://ai-2040.com/"
+  },
+  "aug": {
+    "by": "AI Futures Project",
+    "name": "Летняя сверка темпа с AI 2027",
+    "date": "16.08.2026",
+    "url": "https://blog.aifutures.org/p/q25-2026-timelines-update-uplift"
+  },
+  "nov": {
+    "by": "AI Futures Project",
+    "name": "Пересмотр сроков после оценки METR",
+    "date": "10.11.2026",
+    "url": "https://blog.aifutures.org/p/q35-timelines-update-looks-like-the"
+  },
+  "note": {
+    "by": "Дэниел Кокотайло",
+    "name": "Когда ждать автоматизации исследований",
+    "date": "23.12.2026",
+    "url": "https://blog.aifutures.org/p/brake-before-reaching-the-cliff"
+  },
+  "fore": {
+    "by": "Tomorrow’s Tech Tree",
+    "name": "Сводная таблица прогнозов шести авторов",
+    "date": "12.2026",
+    "url": "https://tomorrowstechtree.com/forecasters"
+  },
+  "debate": {
+    "by": "Dwarkesh Podcast",
+    "name": "Спор Дэниела Кокотайло и Эге Эрдиля о сроках",
+    "date": "11.2026",
+    "url": "https://www.dwarkesh.com/p/daniel-kokotajlo-ege-erdil"
+  },
+  "alt": {
+    "by": "Дваркеш Патель",
+    "name": "Когда агенты сравняются с лучшими исследователями",
+    "date": "11.2026",
+    "url": "https://www.dwarkesh.com/p/rsi"
+  },
+  "skept": {
+    "by": "Картик Тадепалли",
+    "name": "Почему ускорение исследований не гарантирует сверхинтеллект",
+    "date": "11.2026",
+    "url": "https://blog.karthiktadepalli.com/p/asi-2027"
+  },
+  "fri": {
+    "by": "Forecasting Research Institute",
+    "name": "Обзор свидетельств самоулучшения ИИ",
+    "date": "11.2026",
+    "url": "https://forecastingresearch.org/research/recursive-self-improvement"
+  },
+  "hai": {
+    "by": "Stanford HAI",
+    "name": "Восемь прогнозов на 2027 год",
+    "date": "18.12.2026",
+    "url": "https://hai.stanford.edu/news/what-will-happen-in-ai-in-2027-eight-predictions-from-stanford-hai-experts"
+  },
+  "fo": {
+    "by": "Forrester",
+    "name": "Как компании будут использовать агентов",
+    "date": "11.2026",
+    "url": "https://www.forrester.com/blogs/predictions-2027-the-outcome-economy-hits-enterprise-software-and-reality-hits-back/"
+  },
+  "wave": {
+    "by": "LEAP",
+    "name": "Оценки открытых и закрытых моделей на 2027 год",
+    "date": "19.11.2026",
+    "url": "https://leap.forecastingresearch.org/forecasts/capabilities-eci-closed-vs-open-models"
+  },
+  "panel": {
+    "by": "LEAP",
+    "name": "Занятость в профессиях с высокой долей задач для ИИ",
+    "date": "10.12.2026",
+    "url": "https://leap.forecastingresearch.org/reports/wave14"
+  },
+  "gen": {
+    "by": "LEAP",
+    "name": "Доля работников в США, использующих генеративный ИИ",
+    "date": "12.2026",
+    "url": "https://leap.forecastingresearch.org/forecasts/genai-adoption-tracker?view=genai-adoption-by-workers"
+  },
+  "global": {
+    "by": "ManpowerGroup",
+    "name": "Планы найма в 42 странах в первом квартале",
+    "date": "08.12.2026",
+    "url": "https://investor.manpowergroup.com/news-releases/news-release-details/global-hiring-optimism-grows-employers-look-ahead-2027"
+  },
+  "met": {
+    "by": "METR",
+    "name": "Независимая оценка ускорения исследований в Anthropic",
+    "date": "05.11.2026",
+    "url": "https://metr.org/blog/2026-11-05-anthropic-ai-rd-acceleration-assessment/"
+  },
+  "pub": {
+    "by": "METR",
+    "name": "Возможности общедоступных моделей и сложность их оценки",
+    "date": "20.11.2026",
+    "url": "https://metr.org/blog/2026-11-20-q4-2026-capability-update/"
+  },
+  "ctrl": {
+    "by": "METR",
+    "name": "Аудит надзора за агентами Anthropic",
+    "date": "22.12.2026",
+    "url": "https://metr.org/blog/2026-12-22-anthropic-control-assessment/"
+  },
+  "ep": {
+    "by": "Epoch AI",
+    "name": "InnovationEval. Поиск новых методов обучения",
+    "date": "2026",
+    "url": "https://epoch.ai/publications/innovationeval"
+  },
+  "eci": {
+    "by": "Epoch AI",
+    "name": "Индекс возможностей моделей ECI",
+    "date": "Рейтинг",
+    "url": "https://epoch.ai/eci"
+  },
+  "front": {
+    "by": "Epoch AI",
+    "name": "История рекордных значений ECI и локальные модели",
+    "date": "12.2026",
+    "url": "https://epoch.ai/data-insights/laptop-open-models-eci-gap"
+  },
+  "rl": {
+    "by": "Scale AI",
+    "name": "Remote Labor Index. Сдача проектов с фриланса",
+    "date": "Рейтинг",
+    "url": "https://labs.scale.com/leaderboard/rli"
+  },
+  "cod": {
+    "by": "OpenAI",
+    "name": "Запуск облачного агента Codex",
+    "date": "16.05.2025",
+    "url": "https://openai.com/index/introducing-codex/"
+  },
+  "gov": {
+    "by": "OpenAI",
+    "name": "Первые контракты с правительством США",
+    "date": "16.06.2025",
+    "url": "https://openai.com/global-affairs/introducing-openai-for-government/"
+  },
+  "goal": {
+    "by": "OpenAI",
+    "name": "Цель лаборатории на март 2028 года",
+    "date": "2026",
+    "url": "https://openai.com/index/research-acceleration-view-inside-openai/"
+  },
+  "oa": {
+    "by": "OpenAI",
+    "name": "Как меняется автономность исследовательских агентов",
+    "date": "23.12.2026",
+    "url": "https://openai.com/index/research-acceleration-jagged-frontier/"
+  },
+  "eim": {
+    "by": "OpenAI",
+    "name": "Непредвиденное поведение агентов в EIM-1",
+    "date": "12.2026",
+    "url": "https://openai.com/index/surprising-agent-behavior-in-eim1/"
+  },
+  "ann": {
+    "by": "Anthropic",
+    "name": "Обновление оценки рисков и первых самостоятельных результатов",
+    "date": "10.12.2026",
+    "url": "https://www.anthropic.com/news/risk-report-updates"
+  },
+  "saf": {
+    "by": "Anthropic",
+    "name": "Декабрьский отчёт об автоматизации исследований, с. 3, 8 и 15",
+    "date": "10.12.2026",
+    "url": "https://www.anthropic.com/dec-2026-aird-risk-update"
+  },
+  "an": {
+    "by": "Anthropic",
+    "name": "Анализ, разработка и принятие решений в лаборатории",
+    "date": "21.12.2026",
+    "url": "https://www.anthropic.com/research/ai-changing-ai-research"
+  },
+  "delay": {
+    "by": "Anthropic",
+    "name": "Первые результаты 14-дневной задержки",
+    "date": "21.12.2026",
+    "url": "https://www.anthropic.com/news/piloting-a-speed-limit"
+  },
+  "prot": {
+    "by": "Anthropic",
+    "name": "Ограничения на помощь в исследованиях ИИ",
+    "date": "18.12.2026",
+    "url": "https://www.anthropic.com/news/expanding-safeguards-ai-research"
+  },
+  "mit": {
+    "by": "MIT и Microsoft Research",
+    "name": "Как Copilot повлиял на технический найм",
+    "date": "06.11.2026",
+    "url": "https://economics.mit.edu/sites/default/files/inline-files/AILaborDemand_23Nov2026%20%281%29.pdf"
+  },
+  "adp": {
+    "by": "Стэнфорд и ADP",
+    "name": "Занятость молодых специалистов в США до ноября",
+    "date": "12.2026",
+    "url": "https://digitaleconomy.stanford.edu/app/uploads/2026/12/AIEI_MU_Dec26.pdf"
+  },
+  "yale": {
+    "by": "Yale Budget Lab",
+    "name": "Структура занятости в США",
+    "date": "01.12.2026",
+    "url": "https://budgetlab.yale.edu/research/tracking-impact-ai-labor-market"
+  },
+  "work": {
+    "by": "Upwork",
+    "name": "Что клиенты искали и заказывали в ноябре",
+    "date": "12.2026",
+    "url": "https://www.upwork.com/research/upwork-monthly-hiring-insights-november-2026"
+  },
+  "sec": {
+    "by": "SEC",
+    "name": "Anthropic. Выручка за девять месяцев 2026 года",
+    "date": "11.2026",
+    "url": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026068676/anthropicpbc-sx1ax1.htm"
+  },
+  "dc": {
+    "by": "March for an AI Treaty",
+    "name": "Отчёт организаторов о ноябрьских акциях",
+    "date": "17.11.2026",
+    "url": "https://aitreatymarch.org/press/"
+  },
+  "sp": {
+    "by": "Associated Press",
+    "name": "Доходность фондовых индексов США на 24 декабря",
+    "date": "24.12.2026",
+    "url": "https://apnews.com/article/dcbd87ad2f33878336d558458af1d023"
+  },
+  "tr": {
+    "by": "AI 2027 Tracker",
+    "name": "Независимая сверка исходного сценария",
+    "date": "12.2026",
+    "url": "https://ai2027-tracker.com/"
+  }
+}

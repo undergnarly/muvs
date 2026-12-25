@@ -52,6 +52,21 @@ test('unknown routes have true 404 HTML and private routes have raw noindex with
     }
 });
 
+test('AI 2027 has an independent Russian document and keeps month links out of the CMS', async t => {
+    const h = await harness(t, { fail: true });
+    await fs.writeFile(path.join(h.dir, 'ai-2027.html'), '<html lang="ru"><title>AI 2027</title></html>');
+    for (const path of ['/ai-2027', '/ai-2027/', '/ai-2027?month=2027-01']) {
+        const response = await h.get(path);
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get('content-language'), 'ru');
+        assert.match(response.headers.get('cache-control'), /no-store/);
+        assert.match(await response.text(), /<title>AI 2027<\/title>/);
+    }
+    assert.equal(h.state.reads, 0);
+    const regular = await harness(t);
+    assert.equal((await regular.get('/ai-2027/missing')).status, 404);
+});
+
 test('all Veiled experiences serve their own documents without the main site or a CMS read', async t => {
     const h = await harness(t, { fail: true });
     const mixerMarkers = { game: 'id="mix-pad"', game2: 'Veiled · Rhythm Mixer', game3: 'Veiled · Drop Ride', game5: 'Veiled · Slipstream' };

@@ -49,6 +49,10 @@ function installPublicDocuments(app, { getPublicData, distDir, audioDir } = {}) 
         const original = originalDocumentUrl(req.get('X-Muvs-Document-Uri'));
         if (!original) return res.status(404).set('X-Robots-Tag', NOINDEX).type('text/plain').send('Not found');
         try {
+            if (/^\/ai-2027\/?$/.test(original.pathname)) {
+                const html = await fs.readFile(path.resolve(distDir, 'ai-2027.html'), 'utf8');
+                return res.set('Content-Language', 'ru').type('text/html').send(html);
+            }
             const experience = /^\/(game[235]?)\/?$/.exec(original.pathname);
             if (experience) {
                 const html = await fs.readFile(path.resolve(distDir, experience[1], 'index.html'), 'utf8');

@@ -14,7 +14,7 @@ const CORE_NAVIGATION = Object.freeze([
     { title: 'Code', url: '/code' }, { title: 'Mixes', url: '/mixes' }, { title: 'About', url: '/about' },
     { title: 'Radio', url: '/radio' },
 ]);
-const RESERVED = new Set(['music', 'mixes', 'code', 'about', 'radio', 'news', 'cv', 'lecture', 'lecture-text',
+const RESERVED = new Set(['music', 'mixes', 'code', 'about', 'radio', 'news', 'cv', 'lecture', 'lecture-text', 'ai-2027',
     'admin', 'login', 'projects', 'dubplates', 'work', 'reels', 'test', 'veiled-game', 'api', 'assets', 'uploads', 'images', 'videos', 'fonts',
     'home-old', 'music-old', 'mixes-old', 'code-old', 'about-old', 'news-old', 'cv-old', 'lecture-old', 'lecture-text-old']);
 const LEGACY = Object.freeze({ 'home-old': '/', 'music-old': '/music', 'mixes-old': '/mixes', 'code-old': '/code',
