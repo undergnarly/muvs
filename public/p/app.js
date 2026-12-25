@@ -1,6 +1,6 @@
-import {clock, totalBytes, mb, route, track, entry, restore, stageNote} from './program.js?b=03'
-import {getPref,savePref,readSaved,extractKey,fetchProgram,installProgram,shell,checkShell,withTimeout} from './storage.js?b=03'
-import {SoundDesk} from './engine.js?b=03'
+import {clock, totalBytes, mb, route, track, entry, restore, stageNote} from './program.js?b=04'
+import {getPref,savePref,readSaved,extractKey,fetchProgram,installProgram,shell,checkShell,withTimeout,uiBuild} from './storage.js?b=04'
+import {SoundDesk} from './engine.js?b=04'
 
 const $ = id => document.getElementById(id)
 const icon = name => '<svg aria-hidden="true"><use href="#i-'+name+'"/></svg>'
@@ -208,12 +208,12 @@ $('enterLink').onsubmit=e=>{
   sync(key,true)
 }
 let registration, offlineTask
-function prepareShell(again = false) {
+function prepareShell(again = false, build = uiBuild) {
   if (offlineTask && !again) return offlineTask
   offlineTask = (async()=>{
     if (navigator.serviceWorker?.controller && !navOnline()) { await checkShell(); return true }
     try {
-      registration=await shell()
+      registration=await shell(build)
       const prompt = () => {
         if (registration.waiting && navigator.serviceWorker.controller) {
           hasUpdate=registration.waiting
@@ -249,6 +249,14 @@ async function sync(key='', manual=false) {
   if (manual) registration?.update().catch(()=>{})
   try {
     available=await fetchProgram(key)
+    const build=available.uiBuild
+    if (/^[0-9]{2,6}$/.test(build) && Number(build)>Number(uiBuild)) {
+      // Never interrupt a live walk. The new shell remains on standby until
+      // the guide accepts the UI update or relaunches with no open clients.
+      Promise.resolve(offlineTask).then(()=>{
+        if (!station && !job && !hasUpdate && navOnline()) prepareShell(true,build)
+      })
+    }
     needsKey=false
     launchKey=''
     show($('access'),false)
@@ -472,7 +480,7 @@ function openDesk(mark=null, pick=null) {
     liveLoop=setInterval(liveTime,130)
     const i=mark?.index ?? pick ?? 0
     m.select(i,mark?.time??null,{done:!!mark?.done,cueDone:!!mark?.cueDone,pausedCue:mark?.pausedCue, full:i===0 || !!list[i].keepIntro})
-    if (mark) notice('Позиция восстановлена. Звук на паузе.')
+    if (mark) notice('Позиция восстановлена')
   } catch(e) { if(station) leave(); status(errText(e)) }
 }
 function leave(finished=false) {

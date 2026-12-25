@@ -1,6 +1,9 @@
-import {checkProgram, totalBytes, mb} from './program.js?b=03'
+import {checkProgram, totalBytes, mb} from './program.js?b=04'
 
 const base = '/api/work/conductor/'
+// The CDN may retain an unversioned worker for an hour. Register the exact
+// build that owns the document, even on a phone using a different cache.
+export const uiBuild = new URL(import.meta.url).searchParams.get('b')
 const DATABASE = 'ingredient-guide'
 const FILES = 'tracks'
 let opened
@@ -166,10 +169,11 @@ export async function installProgram(program, progress, signal, beforeCommit) {
   await run('show','put','active',p)
   return p
 }
-export async function shell() {
+export async function shell(build = uiBuild) {
   if (!('serviceWorker' in navigator) || !('caches' in window) || !crypto.subtle)
     throw new Error('Для офлайна откройте ссылку в Safari или Chrome через HTTPS.')
-  const reg = await navigator.serviceWorker.register('./sw.js', {scope:'./', updateViaCache:'none'})
+  if (!/^[0-9]{2,6}$/.test(build)) throw new Error('Проверьте обновления пульта.')
+  const reg = await navigator.serviceWorker.register('./sw.js?b='+build, {scope:'./', updateViaCache:'none'})
   const live = await withTimeout(navigator.serviceWorker.ready, 22000, 'Подключитесь к интернету и повторите установку пульта.')
   if (!live.active || live.scope !== new URL('./',location.href).href) throw new Error('Закройте и снова откройте пульт.')
   return reg

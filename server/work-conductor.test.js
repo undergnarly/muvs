@@ -81,6 +81,14 @@ test('Four walks, correct letters, no double insert, checkpoint and timed entry 
   const {data,media}=example(t)
   const api=await import('../public/p/program.js')
   const p=api.checkProgram(desk.edition(data,media,check))
+  const read=name=>fs.readFileSync(path.join(__dirname,'../public/p',name),'utf8')
+  a.match(p.uiBuild,/^[0-9]{2,6}$/)
+  a.ok(read('sw.js').includes("const BUILD = '"+p.uiBuild+"'"))
+  a.ok(read('go.html').includes('src="./app.js?b='+p.uiBuild+'"'))
+  for (const name of ['go.html','app.js','engine.js','storage.js']) {
+    const refs=Array.from(read(name).matchAll(/\?b=([0-9]+)/g), m=>m[1])
+    a.ok(refs.length>0 && refs.every(n=>n===p.uiBuild), name)
+  }
   a.equal(p.routes.length,2)
   const endings=new Set()
   for(const r of p.routes) for(const tents of [true,false]){
