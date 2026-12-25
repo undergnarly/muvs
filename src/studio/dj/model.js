@@ -24,6 +24,12 @@ export function timeline(mix) {
     return {rows,time,unknown};
 }
 
+export function nextReview(slots,id){
+    const i=slots.findIndex(s=>s.id===id);
+    const remaining=i<0?slots:[...slots.slice(i+1),...slots.slice(0,i)];
+    return remaining.find(s=>!s.locked&&!s.needsMore)?.id;
+}
+
 export function move(items,from,to) {
     const result=[...items];
     if(from<0||to<0||from>=items.length||to>=items.length)return items;
@@ -78,7 +84,8 @@ export function download(name,data,type='text/plain') {
 export function tracklist(mix) {
     const {rows,time,unknown}=timeline(mix);
     return [mix.name+' · '+tempoLabel(mix)+' BPM · '+(unknown?'≈ ':'')+stamp(time),'',
-        ...rows.map(({c,time,unknown})=>(unknown?'~':'')+stamp(time)+'  '+c.artist+' — '+c.title)].join('\r\n');
+        ...rows.map(({s,c,time,unknown})=>(unknown?'~':'')+stamp(time)+'  '+
+            (s.needsMore?'[Искать ещё 3] '+s.mood:c.artist+' — '+c.title))].join('\r\n');
 }
 
 // A package starts with a 4-byte LE length, UTF-8 manifest, then sequential

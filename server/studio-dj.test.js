@@ -42,3 +42,18 @@ test('Slot tempo controls duration and the confirmed list keeps original cue tim
   assert.equal(transition(a,{...b,key:'9A'}),'Через ударные');
   assert.equal(transition(a,{...b,key:'1A ?'}),'На слух');
 });
+
+test('Review moves past locked and requested slots and keeps the timing of gaps',async()=>{
+  const {position,nextReview,confirmedList,tracklist}=await import('../src/studio/dj/model.js');
+  const mk=title=>({...position({title,artist:'A',id:title,bpm:120}),bars:60,id:title});
+  const slots=[mk('Free'),{...mk('Pass'),needsMore:true},{...mk('Done'),locked:true},mk('Last')];
+  const m={name:'Show',slots,bpm:120};
+  assert.equal(nextReview(slots,'Free'),'Last');
+  assert.equal(nextReview(slots,'Last'),'Free');
+  assert.match(tracklist(m),/02:00.*Искать ещё 3/);
+  assert.match(tracklist(m),/04:00.*Done/);
+  assert.doesNotMatch(tracklist(m),/Pass/);
+  assert.doesNotMatch(confirmedList(m),/Pass|Free|Last/);
+  slots[0].needsMore=true;
+  assert.equal(nextReview(slots,'Last'),undefined);
+});

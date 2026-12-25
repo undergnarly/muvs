@@ -48,6 +48,8 @@ module.exports = function dj({root,library,check,atomic,checksum,header}) {
     check(Array.isArray(input.slots) && input.slots.length<=180,'В одном миксе до 180 позиций');
     const slots = input.slots.map(s=>{
       check(s && !slotIds.has(id(s.id)) && typeof s.locked==='boolean','Проверь позиции сета');
+      check((s.needsMore===undefined||typeof s.needsMore==='boolean')&&!(s.needsMore&&s.locked),
+        'Для нового поиска сначала сними подтверждение');
       slotIds.add(s.id);
       check(Array.isArray(s.choices) && s.choices.length>0 && s.choices.length<=32,'На позиции от 1 до 32 вариантов');
       const ids = new Set();
@@ -65,7 +67,7 @@ module.exports = function dj({root,library,check,atomic,checksum,header}) {
           url:link(c.url), reference:link(c.reference)};
       });
       check(ids.has(s.pick),'Выбери рабочий вариант');
-      return {id:s.id, locked:s.locked, pick:s.pick,
+      return {id:s.id, ...(s.needsMore?{needsMore:true}:{}), locked:s.locked, pick:s.pick,
         ...(s.tempo==null || s.tempo==='' ? {} : {tempo:number(s.tempo,40,300)}), bars:number(s.bars,0,2048,true),
         mood:text(s.mood,70), note:text(s.note,1600), choices};
     });

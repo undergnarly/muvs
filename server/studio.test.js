@@ -145,3 +145,32 @@ test('A snapshot can only be assigned to its own track and never replace an esta
   assert.equal(result.track.versions[0].setHash,project);
   assert.equal((await call(route,'POST',{setHash:project,revision:1})).status,409);
 });
+
+test('A request for three replacements persists through reload and reorder until cleared or confirmed',async t=>{
+  const {call}=await fixture(t);
+  const choice={id:'a',artist:'Guest',title:'Old',bpm:124,energy:2,seek:10,key:'8B',duration:180,note:''};
+  const choices=['a','b','c'].map(id=>({...choice,id,title:'Track '+id}));
+  const first={id:'first',pick:'b',choices,bars:64,tempo:125,locked:false,mood:'Warm up',note:'Cue',needsMore:true};
+  const other={...first,id:'next',needsMore:false,locked:true};
+  const start={id:'revisit',name:'Set',revision:0,bpm:140,target:60,slots:[first,other]};
+  const put=mix=>call('/dj/revisit','PUT',{mix});
+  for(const change of [{needsMore:'yes'},{needsMore:true,locked:true}]){
+    assert.equal((await put({...start,slots:[{...first,...change}]})).status,400);
+  }
+  const saved=await (await put(start)).json();
+  assert.equal(saved.slots[0].needsMore,true);
+  assert.equal(saved.slots[0].choices.length,3);
+  const moved=await (await put({...saved,slots:[...saved.slots].reverse()})).json();
+  const reread=(await (await call('/dj')).json()).mixes[0];
+  assert.equal(reread.slots[1].needsMore,true);
+  assert.equal(reread.slots[1].pick,'b');
+  assert.equal(reread.slots[0].locked,true);
+  assert.deepEqual(reread,moved);
+  const clear=await (await put({...moved,slots:[other,{...first,needsMore:false}]})).json();
+  assert.ok(!clear.slots[1].needsMore);
+  const accepted=await (await put({...clear,slots:[other,{...first,needsMore:false,pick:'c',locked:true}]})).json();
+  assert.equal(accepted.slots[1].locked,true);
+  assert.equal(accepted.slots[1].pick,'c');
+  assert.ok(!accepted.slots[1].needsMore);
+  assert.equal((await put(start)).status,409);
+});
