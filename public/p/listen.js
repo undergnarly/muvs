@@ -38,13 +38,14 @@ function button(name,act,at='') {
 // Pickup times come from the four delivered edits. Never point into a replacement file.
 function markers(f) {
   const start={
-    '03fe5023797fd1e2':505.144, '68aac12a3b7b11ea':482.304,
-    'd4d3e0fdc507cfe5':630.687, '17990fd35cb5ab9b':607.847
+    'db731a743457479f':505.144, '73bcb5871112a413':482.304,
+    '10199c0735365f23':630.687, '1cbddf87a865c2af':607.847
   }[f.sha.slice(0,16)]
   if(!start)return []
   return [
     ['Начало вставки',start-6],['Объятие',start+28.8],
-    ['Благодарность',start+92.5],['Возврат к тексту',start+104.1]
+    ['Я слышу тебя',start+49.4],['После «погулять»',start+83.45],
+    ['Благодарность',start+99],['Возврат к тексту',start+109.5]
   ].map(([title,at])=>({title,at:Math.round(at*1000)/1000}))
 }
 function position(t) {
@@ -114,7 +115,11 @@ audio.ontimeupdate=()=>{
   if(file&&pending===undefined&&audio.hasAttribute('src')&&audio.readyState>0)position(audio.currentTime)
 }
 audio.onplay=audio.onpause=audio.onended=transport
-audio.onplaying=()=>{tell('');transport()}
+audio.onplaying=()=>{
+  tell('')
+  transport()
+  by('state').textContent='Выберите финал или сразу включите нужную фразу.'
+}
 audio.onwaiting=()=>{if(!audio.paused)tell('Загружаем звук…')}
 audio.onerror=()=>{
   if(!audio.hasAttribute('src'))return
@@ -218,8 +223,9 @@ function choose(i=0,t=true,entry=0){
 }
 by('to-final').onclick=()=>select(sequence.at(-1))
 
+const reviewQuote=new URLSearchParams(location.search).get('from')==='quote'
 let key=extractKey(location.hash)
-if(location.hash)history.replaceState(null,'',location.pathname)
+if(location.hash)history.replaceState(null,'',location.pathname+(reviewQuote?'?from=quote':''))
 async function connect(){
   by('state').textContent='Проверяем доступ…'
   by('access').hidden=by('retry').hidden=true
@@ -228,7 +234,11 @@ async function connect(){
     if(!programme.complete||programme.edition!==3)throw Error('programme')
     key=''
     choose()
-    by('state').textContent='Выберите финал или сразу включите нужную фразу.'
+    const requested=reviewQuote&&markers(file).find(mark=>mark.title==='Я слышу тебя')
+    if(requested)seek(requested.at)
+    by('state').textContent=requested
+      ? 'Нажмите «Слушать». Запись начнётся перед фразой «Я слышу тебя».'
+      : 'Выберите финал или сразу включите нужную фразу.'
     by('show').hidden=false
   } catch(e) {
     if(e.denied){

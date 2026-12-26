@@ -167,7 +167,7 @@ function withFinals(plan, endings) {
     return { ...track, media:file.media, tail:file.tail,
       prompts:[...track.prompts, note(from, until, text, true)] };
   });
-  return { ...plan, release:'Два маршрута · новый финал', review:sources, guide:[...plan.guide, ...finals] };
+  return { ...plan, release:'Два маршрута · паузы и музыка', review:sources, guide:[...plan.guide, ...finals] };
 }
 const pair = withFinals(pairPlan(require('./work-ingredient-bridge.json')), require('./work-ingredient-finals.json'));
 module.exports = { pair, release: 'Репетиция второй части', complete: false, routes, review, guide: [], first };

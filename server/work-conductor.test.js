@@ -198,8 +198,8 @@ test('Revocable invitation does not grant a review session or access to drafts',
   const rose=api.track(both,'4Б')
   a.equal(rose.cue,'4Б.1')
   a.equal(both.files.length,26)
-  const ends = [['11',757.031,658.20,546.934],['11.1',734.191,635.36,524.094],
-    ['11М',805.031,783.75,672.477],['11МА',782.191,760.91,649.637]]
+  const ends = [['11',757.031,660.814,546.934],['11.1',734.191,637.974,524.094],
+    ['11М',805.031,786.364,672.477],['11МА',782.191,763.524,649.637]]
   for (const [id,length,tail,hug] of ends) {
     const f = api.track(both,id)
     a.equal(f.duration,length)
