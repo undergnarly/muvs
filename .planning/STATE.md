@@ -1,5 +1,7 @@
 # State
 
+2026-12-26 · 11-11–12. A private lyrics project groups documents without changing their IDs. New versions, attaching a loose document, duplication, metadata and search use the existing admin session. Verified 65 tests, lint, build, layout at three widths, real playback and section repeat, independent copy edits and legacy links. Prepared square-based readings can use the first measured downbeat as the first section start.
+
 2026-12-26 · 11-06–10. Private lyrics now support line editing, Russian annotations, notes and keep/rewrite decisions. Linked edits update rehearsal without altering recorded cues. Verified the build, 57 tests and Chromium with real playback, including phone layouts, cross-device conflicts, review filtering and reload. No private content in Git.
 
 2026-12-25 · 14-02. Private DJ replacement queue shipped with reversible slot requests and review navigation. See 14-02-SUMMARY.

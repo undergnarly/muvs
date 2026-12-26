@@ -38,6 +38,8 @@
 - [x] 11-08 · Edit text, translation and a private note from the reader.
 - [x] 11-09 · Store explicit approval separately from undecided and rewrite states.
 - [x] 11-10 · Review with a tap and filter the draft by decision.
+- [x] 11-11 · Store groups of lyric versions, beat notes and tempo. Duplicate a prepared version with independent edits.
+- [x] 11-12 · Browse one card per song, open its versions and add drafts or ungrouped texts.
 
 ## Phase 10 — Beatmaker
 

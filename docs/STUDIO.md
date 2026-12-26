@@ -13,6 +13,10 @@ Entry point [/admin/studio](https://muvs.dev/admin/studio). The app uses the exi
 
 ## Lyrics
 
+Use **Новый проект** to create a song with an optional tempo and beat description. Inside the project, **Новая версия** adds a standalone draft. **Из текстов** links an existing unassigned document. The copy icon duplicates a version, including its notes, translations, decisions and prepared rehearsal. Changes to the copy stay separate. File imports and **Новый текст** create unassigned documents. Searching a version title or lyric also finds its parent project.
+
+Project links use `#project/<id>`. Existing document and rehearsal links keep their original IDs. Private `<id>.project.json` files in the lyrics data directory contain metadata, revision and ordered `versionIds` from oldest to newest. The reader shows newest first. Keep this directory in the Studio backup. Audio may be hard-linked across copies. Replace an immutable recording by atomic rename if it ever needs correction.
+
 Open [Тексты](/admin/studio/lyrics) from Studio. This collection is independent of tracks and releases. A fragment containing the document ID opens the reader. Append `/play` to the fragment for a prepared rehearsal. Studio login is required. The editor uses explicit saves and offers a separate copy on revision conflicts. Search includes the words. The import preview reads UTF-8 TXT, Markdown, LRC or SRT locally, skips duplicate bodies and submits selected texts without subtitle timings.
 
 Back up `DATA_DIR/studio/lyrics/data` with the other private Studio data. Keep it outside static hosting. A document is a UUID-named JSON file with a previous snapshot on update. For a prepared take, the same ID pairs an MP3 with a rehearsal JSON snapshot containing duration, tempo, sections and phrase timings. Media, documents and rehearsal data use the same admin session. Do not commit any of these files.
