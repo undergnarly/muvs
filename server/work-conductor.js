@@ -37,10 +37,11 @@ function edition(project, assets, good, plan = score) {
   for (const { media, ...meta } of plan.guide) add(meta, media);
   const data = { schema: 1, title: 'Секретный ингредиент', release: plan.release, complete: plan.complete,
     files, routes: plan.routes };
+  if (plan.edition === 3) data.edition = plan.edition;
   data.version = createHash('sha256').update(JSON.stringify(data)).digest('hex').slice(0, 20);
   // Independent of the programme version. A UI update never invalidates a
   // playback checkpoint and never requires the audio to be downloaded again.
-  data.uiBuild = '09';
+  data.uiBuild = '10';
   return data;
 }
 
@@ -88,7 +89,7 @@ function fallbackPack(show, route, tents, good, door) {
 }
 function register({ api, get, good, assets, media, limit, requireAdmin }) {
   const load = () => get(projectId);
-  const build = (req, p) => edition(p, assets, good, req.query.v === '2' ? score.first : score);
+  const build = (req, p) => edition(p, assets, good, req.query.v === '3' ? score.pair : req.query.v === '2' ? score.first : score);
   function authorized(req) {
     const p = load();
     const pair = (req.headers.cookie || '').split(/;\s*/).find((q) => q.startsWith(cookie + '='));

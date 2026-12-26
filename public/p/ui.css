@@ -75,6 +75,8 @@ header{height:72px;gap:4px}
 .choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .choice{position:relative;align-items:flex-start;text-align:left;flex-direction:column;gap:4px;justify-content:flex-start;
   min-height:99px;background:var(--surface);border:1.5px solid var(--line);padding:13px 14px;border-radius:var(--r)}
+/* The fill and check must switch on the same frame, even on a quick double tap. */
+.choice,.segments button{transition-property:transform}
 .choice[aria-pressed=true]{background:var(--selected);color:var(--pick-ink);border-color:var(--pick-line)}
 .choice small{font-size:13px;font-weight:500;color:var(--muted)}
 .choice .split{margin-bottom:6px;width:100%}

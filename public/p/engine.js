@@ -1,6 +1,6 @@
-import { audioData, withTimeout } from './storage.js?b=09'
-import { BufferDeck } from './deck.js?b=09'
-import { entry, fadeTime, jump, track } from './program.js?b=09'
+import { audioData, withTimeout } from './storage.js?b=10'
+import { BufferDeck } from './deck.js?b=10'
+import { cueBed, entry, fadeTime, jump, track } from './program.js?b=10'
 
 const WARN = 'Звук остановлен. Проверьте наушники и нажмите «Продолжить».'
 const fail = e => e?.name === 'NotAllowedError' ? 'Коснитесь «Продолжить», чтобы включить звук.' :
@@ -241,7 +241,9 @@ export class SoundDesk {
       const spent = Math.min(1,(a.offset-release)/recovery)
       ramp(this.ctx,this.bed,1,recovery*(1-spent),bed+(1-bed)*spent)
     } else {
-      ramp(this.ctx,this.bed,bed,Math.min(a.offset ? .025 : .16,holdUntil))
+      const shape = cueBed(insert, a.offset)
+      ramp(this.ctx,this.bed,shape.level,Math.min(a.offset ? .025 : .16,holdUntil))
+      for (const [at,level] of shape.changes) this.bed.gain.linearRampToValueAtTime(level,a.when + at)
       this.bed.gain.setValueAtTime(bed,a.when + holdUntil)
       this.bed.gain.linearRampToValueAtTime(1,a.when + holdUntil + recovery)
     }

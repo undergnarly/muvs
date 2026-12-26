@@ -16,6 +16,16 @@ export function checkProgram(p) {
     if (f.tail != null) safe(f.tail >= f.first && f.tail <= f.duration)
     if (f.mix != null) safe(f.insert && [f.mix.voice,f.mix.bed].every(g=>Number.isFinite(g) && g>0 && g<=1))
     if (f.releaseAt != null) safe(f.insert && Number.isFinite(f.releaseAt) && f.releaseAt>=f.first && f.releaseAt<=f.duration)
+    if (f.mix?.breaks != null) {
+      safe(Array.isArray(f.mix.breaks) && f.mix.breaks.length <= 16)
+      let after = .2
+      for (const b of f.mix.breaks) {
+        safe(Number.isFinite(b?.start) && Number.isFinite(b.end) && Number.isFinite(b.ramp) &&
+          Number.isFinite(b.level) && b.level > f.mix.bed && b.level <= 1 &&
+          b.start >= after && b.ramp > 0 && b.start + b.ramp*2 < b.end && b.end <= f.releaseAt)
+        after = b.end
+      }
+    }
     if (f.prompts != null) {
       safe(Array.isArray(f.prompts) && f.prompts.length <= 200)
       let end = 0
@@ -58,6 +68,7 @@ export function stageNote(f, t, cueDone = false) {
     if (cueDone) text = ({
       '3.1': 'Дойдите до двери Бюро. У двери нажмите «Дальше».',
       '4.3': 'Дождитесь, когда все оденутся. На лестнице нажмите «Дальше».',
+      '4Б': 'Выходите во двор. Когда все соберутся, нажмите «Дальше» для проходки 5Б.',
       '09': 'Группа собралась? Нажмите «Дальше», чтобы запустить паровозик.',
       '10': 'Когда все войдут, нажмите «Дальше», чтобы начать финал.',
     })[f.id] || text
@@ -67,6 +78,28 @@ export function stageNote(f, t, cueDone = false) {
   if (f.id === '09' && t < f.first) text = 'Переход от ёлки. Соберите группу у следующей точки.'
   if (t >= f.tail && !f.cue && f.id.startsWith('11')) text = 'Дайте музыке доиграть. После финала снимите наушники. Видео запускается отдельно.'
   return { text, seconds: null }
+}
+
+// Follow the recording clock during a long pause inside an insert. Each
+// breakpoint is relative to the voice recording, even after pause/resume.
+export function cueBed(insert, offset = 0) {
+  const bed = insert?.mix?.bed ?? .285
+  const breaks = insert?.mix?.breaks || []
+  let at = 0, level = bed
+  const changes = []
+  for (const b of breaks) {
+    const mark = [[b.start,bed],[b.start+b.ramp,b.level],[b.end-b.ramp,b.level],[b.end,bed]]
+    for (const [t,value] of mark) {
+      if (t <= offset) {
+        at = t
+        level = value
+      } else {
+        if (!changes.length) level += (value-level)*(offset-at)/(t-at)
+        changes.push([t-offset,value])
+      }
+    }
+  }
+  return { level, changes }
 }
 export function route(p, id, tents = true, door = '') {
   const current = p.routes.find(x => x.id === id) || p.routes[0]
@@ -141,4 +174,14 @@ export function carryPositions(before, after, marks) {
     if (restore(after,copy)) found[key] = copy
   }
   return found
+}
+// The optional gathering track can be music only. Use a short scene with
+// an immediate voice and accompaniment, even when the museum is selected.
+export function soundCheckClip(list) {
+  return list.find(f=>f.id==='05' || f.id==='5Б') || list.find(f=>f.first>0) || list[0]
+}
+export function archiveQuery(program, walk, door) {
+  if (!program.complete) return ''
+  const version = program.edition === 3 ? '3' : '2'
+  return '?v=' + version + (walk.entrances ? '&door=' + (door === walk.entrances[1] ? 'ready' : 'hide') : '')
 }

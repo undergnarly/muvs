@@ -1,4 +1,4 @@
-import {checkProgram, totalBytes, mb} from './program.js?b=09'
+import {checkProgram, totalBytes, mb} from './program.js?b=10'
 
 const base = '/api/work/conductor/'
 // The CDN may retain an unversioned worker for an hour. Register the exact
@@ -83,7 +83,7 @@ export async function fetchProgram(key = '') {
   const control = new AbortController()
   const timer = setTimeout(() => control.abort(), 18000)
   try {
-    const response = await fetch(base + (key ? 'open' : 'program')+'?v=2', {
+    const response = await fetch(base + (key ? 'open' : 'program')+'?v=3', {
       cache: 'no-store', credentials: 'same-origin', signal: control.signal, redirect: 'error',
       ...(key ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({key}) } : {})
     })
@@ -102,7 +102,7 @@ async function download(f, progress, signal) {
   signal?.addEventListener('abort', cancel, {once:true})
   try {
     refresh()
-    const response = await fetch(base+'audio/'+f.sha+'?v=2', { credentials:'same-origin', redirect:'error',
+    const response = await fetch(base+'audio/'+f.sha+'?v=3', { credentials:'same-origin', redirect:'error',
       cache:'no-store', signal:controller.signal })
     if (response.status === 403) throw Object.assign(new Error('Откройте ссылку на пульт ещё раз.'), {denied:true})
     if (!response.ok || !(response.headers.get('content-type') || '').startsWith('audio/mpeg'))

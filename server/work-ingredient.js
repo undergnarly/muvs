@@ -113,4 +113,36 @@ const cueMix = {
 for (const f of [...first.guide, ...Object.values(first.review)]) {
   if (f.insert && cueMix[f.id]) f.mix = cueMix[f.id];
 }
-module.exports = { release: 'Репетиция второй части', complete: false, routes, review, guide: [], first };
+function pairPlan({ bridge, museum }) {
+  const valid = f => Number.isFinite(f?.first) && f.first >= 0 &&
+    f.media?.mime === 'audio/mpeg' && /^[a-f0-9]{64}$/.test(f.media.file) &&
+    Number.isFinite(f.media.duration) && f.media.duration > f.first &&
+    (f.insert || (Number.isFinite(f.tail) && f.tail > f.first && f.tail <= f.media.duration));
+  if (bridge?.id !== '5Б' || bridge.insert || !valid(bridge))
+    throw new Error('Не хватает проходки 5Б');
+  // The older museum mix in Work contains the same dialogue as the new 5Б.
+  // Never fall back to it. This route needs its own reviewed, matching version.
+  if (!Array.isArray(museum) || !museum.every(valid) || museum[0]?.id !== '4Б' || museum[0].insert ||
+      museum.length !== 2 || museum[0].cue !== '4Б.1' || museum[0].cue !== museum[1].id ||
+      !museum[1].insert || new Set([...museum, bridge].map(x => x.media.file)).size !== museum.length + 1)
+    throw new Error('Сверьте музей, отдельную реплику и проходку 5Б');
+  const { cue, ...corridor } = first.guide.find(f=>f.id==='3.1');
+  if (cue!=='3.2') throw new Error('Проверьте переход из коридоров');
+  return {
+    release:'Маршруты 1 и 2', edition:3, complete:true,
+    routes: [first.routes[0],{
+      id:'museum', title:'Через музей', note:'Письмо в финале',
+      steps:['00','01','02','3М','4Б','5Б',...common], opening:'00', finals:['11М','11МА']
+    }],
+    review:{
+      ...first.review,
+      '9m':{ ...review['9m'], title:'Финал с письмом в шатрах' },
+      '9mopen':{ ...review['9mopen'], title:'Финал с письмом без шатров' }
+    },
+    guide:[...first.guide,
+      { ...corridor, id:'3М', hint:'После коридоров идите в музей. При входе нажмите «Дальше».' },
+      ...museum, bridge]
+  };
+}
+const pair = pairPlan(require('./work-ingredient-bridge.json'));
+module.exports = { pair, release: 'Репетиция второй части', complete: false, routes, review, guide: [], first };

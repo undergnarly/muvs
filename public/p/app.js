@@ -1,6 +1,6 @@
-import {clock, totalBytes, mb, route, track, entry, restore, stageNote, positionKey, carryPositions} from './program.js?b=09'
-import {audioUrl,getPref,savePref,storedKeys,readSaved,extractKey,fetchProgram,installProgram,shell,checkShell,withTimeout,uiBuild} from './storage.js?b=09'
-import {SoundDesk} from './engine.js?b=09'
+import {clock, totalBytes, mb, route, track, entry, restore, stageNote, positionKey, carryPositions, archiveQuery, soundCheckClip} from './program.js?b=10'
+import {audioUrl,getPref,savePref,storedKeys,readSaved,extractKey,fetchProgram,installProgram,shell,checkShell,withTimeout,uiBuild} from './storage.js?b=10'
+import {SoundDesk} from './engine.js?b=10'
 
 const $ = id => document.getElementById(id)
 const icon = name => '<svg aria-hidden="true"><use href="#i-'+name+'"/></svg>'
@@ -90,7 +90,7 @@ function backupLink() {
   const list=listFor()
   const files=list.flatMap(f=>f.cue?[f,track(bundle,f.cue)]:[f])
   const href='/api/work/conductor/backup/'+bundle.version+'/'+encodeURIComponent(walk.id)+'/'+(tents?'tents':'open')+'.zip'+
-    (walk.entrances?'?v=2&door='+(door===walk.entrances[1]?'ready':'hide'):'')
+    archiveQuery(bundle,walk,door)
   return '<h3>Запасные файлы</h3><p>'+clean(walk.title)+' · '+(walk.entrances?clean(track(bundle,door).title)+' · ':'')+(tents?'с шатрами':'без шатров')+' · финал '+clean(list.at(-1).id)+'</p>'+
     '<a href="'+href+'" download>Скачать маршрут · ZIP, около '+mb(totalBytes({files}))+'</a>'+
     '<p class="meta">Для второго телефона. Распакуйте архив до выхода. Внутри полные записи, реплики и порядок ручного запуска.</p>'
@@ -154,12 +154,13 @@ function help() {
     '<p class="meta">Если появится запрос доступа, скопируйте ссылку из чата и вставьте её в пульт. При работе без ярлыка возвращайтесь в тот же браузер.</p>'+
     '<h3>2. До выхода</h3><p>По Wi-Fi загрузите звук. Дождитесь отметки «Готово без сети». Выключите Wi-Fi и мобильные данные, оставив Bluetooth. Откройте пульт заново и подключите передатчик. Наденьте наушники группы. Нажмите «Проверить звук», затем «Проверить реплику и переход». Эта проба не сдвинет место прогулки.</p>'+
     '<p class="meta"><b>Видите «Звук сохранён»?</b> Сцены уже можно слушать в этом окне. С интернетом нажмите «Проверить офлайн». Если вы в Telegram, добавьте ярлык через Safari. В отдельном ярлыке записи может потребоваться загрузить один раз.</p>'+
-    '<p>Укажите, спрятана ли шкатулка, и выберите финал. Рыжая кнопка с галочкой показывает ваш выбор. У каждого варианта своя сохранённая позиция.</p>'+
+    '<p>Выберите маршрут и финал. На пути через Бюро укажите, спрятана ли шкатулка. Рыжая кнопка с галочкой показывает ваш выбор. У каждого варианта своя сохранённая позиция.</p>'+
     '<p>Сверьте порядок сцен. Отключите лишние уведомления. Держите пульт открытым, экран включённым, а обычные файлы под рукой.</p>'+
     '<h3>3. В пути</h3><p>«Старт» запускает сцену. На следующей точке нажмите «Дальше». Музыка сменится плавно. Чтобы сохранить весь проигрыш, откройте «Управление» до перехода. В остальных случаях голос вступит вскоре после нажатия.</p>'+
     '<p>Во время заданий под звуковой волной видно, когда снова зазвучит голос. У ёлки дайте записи доиграть. Колумб по умолчанию начнётся сам. В других сценах по окончании музыки пульт ждёт вас.</p>'+
     '<p><b>Голос поверх музыки.</b> Не ставьте музыку на паузу. Нажмите зелёную кнопку, когда придёт время для реплики. Фон станет тише и вернётся сам. На паузе и после конца музыки голос звучит отдельно.</p>'+
-    (selection()?.entrances?'<p>В коридорах нажмите 3.2 на стеклянном переходе. В Главной конторе нажмите 4.4, когда все закончат писать. Пролог для сбора гостей можно пропустить.</p>':'')+
+    (selection()?.id==='museum'&&track(bundle,'4Б')?.cue?'<p>В музее откройте шкатулку по знаку группы. На фоне музыки включите «Нашли?!». Реплика содержит паузу для записок и приглашение выйти во двор.</p>':'')+
+    (selection()?.entrances?'<p>В коридорах нажмите 3.2 на стеклянном переходе. В Главной конторе нажмите 4.4, когда все закончат писать. Пролог для сбора гостей можно пропустить.</p>':selection()?.opening?'<p>Ведите группу из коридоров в музей. Письмо уже есть в финале. На него отведено 90 секунд.</p>':'')+
     '<p>После миссии в 09 включите «Возвращение», если группа раздавала конфеты. В 10 у двери нажмите «Заходим внутрь».</p>'+
     '<h3>Если звук прервался</h3><p>Поставьте на паузу, проверьте вывод звука и нажмите «Продолжить». Передвиньте пальцем указатель на волне и отпустите. В «Управлении» можно шагнуть на 10 секунд и открыть запасной проигрыватель. Коснитесь названия маршрута вверху, чтобы выбрать другую сцену.</p>'+
     '<p class="meta">Звук хранится на этом устройстве. Перед каждым выходом проверяйте, что все записи на месте. После очистки данных браузера их нужно загрузить заново.</p>'+
@@ -240,7 +241,11 @@ function preview() {
     clean(r.title)+'<small>'+clean(r.note)+'</small></button>').join('')
   for (const el of $('routes').querySelectorAll('button')) el.onclick=()=>{
     if (job) return
+    // Preserve the chosen ending when moving back and forth during a rehearsal.
+    savePref('ending.'+rId,tents)
     rId=el.dataset.route
+    tents=getPref('ending.'+rId,tents)!==false
+    savePref('tents',tents)
     savePref('route',rId)
     preview()
   }
@@ -249,7 +254,7 @@ function preview() {
   const list=listFor(), final=list.at(-1)
   $('orderInfo').textContent=walk.entrances ?
     'Вход '+door+' · финал '+final.id+' · 4 реплики поверх музыки' :
-    'Финал '+final.id+' · '+(tents?'с шатрами':'без шатров')+' · '+walk.note.toLowerCase()
+    'Финал '+final.id+' · '+(tents?'с шатрами':'без шатров')+' · '+(walk.opening ? list.filter(f=>f.cue).length+' реплики поверх музыки' : walk.note.toLowerCase())
   if (job) return
   const ready = !!(saved && saved.version === bundle.version)
   const update = !!(saved && available && saved.version !== available.version)
@@ -270,7 +275,7 @@ function preview() {
   const partial = bytes>0 && bytes<totalBytes(count)
   const action = update ? 'Обновить программу' : !bytes ? 'Проверить сохранённый звук' :
     partial ? 'Продолжить загрузку' : 'Загрузить звук'
-  const dl = '<button class="cta primary" id="download">'+icon('load')+action+(bytes?' · '+mb(bytes):'')+'</button>'
+  const dl = '<button class="cta primary" id="download">'+icon('load')+action+(bytes?(update?' · до ':' · ')+mb(bytes):'')+'</button>'
   const controls=[]
   if (ready) {
     if (readyOffline) controls.push('<span class="ready">'+icon('check')+' Готово без сети · '+(single?bundle.files.length+' записей':'оба маршрута')+'</span>')
@@ -303,7 +308,7 @@ function preview() {
   if ($('download')) $('download').onclick=()=>download(count)
   if ($('checkAudio')) $('checkAudio').onclick=testAudio
   if ($('launch')) $('launch').onclick=()=> mark ?
-    question('Начать сначала?', 'При запуске звука изменится позиция только в выбранном варианте прогулки.', 'Открыть первую сцену',()=>openDesk()) :
+    question('Начать сначала?', 'Позиция изменится только в этом варианте прогулки, когда начнётся звук.', 'Открыть первую сцену',()=>openDesk()) :
     openDesk()
   if ($('prologue')) $('prologue').onclick=()=>mark?
     question('Открыть пролог?', 'Запуск пролога заменит сохранённую позицию.', 'Открыть пролог',()=>openDesk(null,0)) : openDesk(null,0)
@@ -312,7 +317,7 @@ function preview() {
   if ($('preflight')) $('preflight').onclick=() => download(saved)
 }
 for(const [key,val] of [['with',true],['without',false]]) $(key).onclick=()=>{
-  if(!job) { tents=val; savePref('tents',tents); preview() }
+  if(!job) { tents=val; savePref('tents',tents); savePref('ending.'+rId,tents); preview() }
 }
 for(const [key,i] of [['hideBox',0],['readyBox',1]]) $(key).onclick=()=>{
   if (!job && selection().entrances) {door=selection().entrances[i]; savePref('door',door);preview()}
@@ -541,18 +546,22 @@ function liveTime() {
   setText($('remaining'),clock(m.done&&!scrub?0:Math.max(0,Math.ceil(f.duration)-Math.floor(t))))
   let sentence, ending=f.tail && t>=f.tail
   const note=stageNote(f,t,m.cueDone)
+  const cueNote=m.cue?.node && f.cue ? stageNote(track(saved,f.cue),m.cueAt) : null
   const advice=$('explain')
   let message=note.text
-  if (m.cue) message=!m.cue.node?'Продолжите с того же слова.':m.cue.withBed?'Голос звучит поверх музыки. Фон вернётся сам.':'Идёт реплика без фона.'
+  if (cueNote?.text) message=cueNote.text
+  else if (m.cue) message=!m.cue.node?'Продолжите с того же слова.':m.cue.withBed?'Голос звучит поверх музыки. Фон вернётся сам.':'Идёт реплика без фона.'
   else if (f.cue && !m.cueDone && ending && !m.playing && !m.starting)
     message=m.done?'Музыка закончилась. Реплику можно включить отдельно.':'Для голоса поверх музыки сначала включите воспроизведение. На паузе прозвучит только голос.'
   if (f.auto && !m.auto) message=message.replace('Колумб начнётся сам.', 'У моста нажмите «Дальше».')
   setText(advice,message)
   if(advice.hidden === !!message) show(advice,!!message)
   if (scrub) sentence='Перейти к '+clock(t)
+  else if (cueNote?.seconds) sentence='До голоса '+clock(cueNote.seconds)
   else if (m.cue) sentence=m.cue.node?'Звучит реплика':'Реплика на паузе'
   else if (m.done) sentence=m.list[m.index+1]?'Ждём перехода':'Прогулка завершена'
-  else if (note.seconds) sentence=(f.id==='4.3' && t>=f.tail?'На открытку ':'До голоса ')+clock(note.seconds)
+  else if (note.seconds && ending && f.id==='4Б') sentence='На поиск '+clock(note.seconds)
+  else if (note.seconds) sentence=(f.id==='4.3' && ending?'На открытку ':'До голоса ')+clock(note.seconds)
   else if (t<f.first-.2) sentence='До голоса '+clock(Math.ceil(f.first-t))
   else if (ending && f.auto && m.auto && m.list[m.index+1]?.id === f.auto)
     sentence='До голоса '+clock(Math.ceil(f.duration-t+m.list[m.index+1].first))
@@ -705,7 +714,7 @@ function order(live) {
     const i=Number(button.dataset.index)
     if (!live) {
       const act=()=>{closeSheet();openDesk(null,i)}
-      if (markFor()) question('Открыть сцену '+sequence[i].id+'?', 'При запуске звука изменится позиция только в выбранном варианте прогулки.', 'Открыть',act)
+      if (markFor()) question('Открыть сцену '+sequence[i].id+'?', 'С началом воспроизведения изменится позиция только в выбранном варианте прогулки.', 'Открыть',act)
       else act()
     } else if (m.index===i) closeSheet()
     else question('Перейти к '+sequence[i].id+'?', 'Текущий звук остановится. «'+sequence[i].title+'» откроется на паузе.',
@@ -891,7 +900,7 @@ async function testAudio() {
     $('retest').onclick=()=>{closeSheet();testAudio()}
   }
   try {
-    const clip=track(saved,'05') || listFor()[0]
+    const clip=soundCheckClip(listFor())
     m=tester=new SoundDesk(saved,[clip],{warn:e=>result(e)})
     hold(true)
     panel('Проверка звука','<p>Слушайте в наушниках группы. Сейчас прозвучит несколько секунд записи.</p>'+

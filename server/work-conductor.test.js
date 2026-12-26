@@ -49,7 +49,7 @@ function example(t) {
   data.tracks.push({scene:'letter',shared:true,file:digest('letter'),id:makeKey()})
   data.tracks.push({...data.tracks[0],file:digest('raw'),shared:false})
   for(const x of data.tracks) fs.writeFileSync(path.join(media,x.file),'demo-'+x.scene)
-  for(const x of [...plan.guide,...plan.first.guide]) fs.writeFileSync(path.join(media,x.media.file),'demo-extra-'+x.id)
+  for(const x of [...plan.guide,...plan.first.guide,...plan.pair.guide.filter(m=>m.id==='5Б'||m.id.startsWith('4Б'))]) fs.writeFileSync(path.join(media,x.media.file),'demo-extra-'+x.id)
   const commit=()=>fs.writeFileSync(file,JSON.stringify(data))
   commit()
   return {dir,data,media,commit}
@@ -132,6 +132,31 @@ test('Revocable invitation does not grant a review session or access to drafts',
   a.equal(first.files.length,20)
   a.ok(!JSON.stringify(first).includes('PRIVATE'))
   const walk=first.routes[0]
+  // Even when the current scene is common to every variant, resuming it must
+  // never replace the selected door or ending with a different saved choice.
+  const slots = {}
+  for (const door of walk.entrances) for(const tents of [true,false]){
+    const mark={version:first.version,route:walk.id,tents,door,id:'09',time:218+Object.keys(slots).length,pausedCue:{at:3.05,bed:true}}
+    const key=api.positionKey(first,mark.route,tents,door)
+    a.ok(key&&!slots[key])
+    slots[key]=mark
+    a.deepEqual(api.carryPositions(first,first,[mark]),{[key]:mark})
+  }
+  a.equal(Object.keys(slots).length,4)
+  a.deepEqual(api.carryPositions(first,first,slots),slots)
+  const changedDoor=structuredClone(first)
+  changedDoor.version='00000000000000000001'
+  api.track(changedDoor,walk.entrances[1]).sha='0'.repeat(64)
+  const matches=api.carryPositions(first,changedDoor,slots)
+  a.equal(Object.keys(matches).length,2)
+  for (const m of Object.values(matches)){
+    a.equal(m.door,walk.entrances[0])
+    a.equal(m.version,changedDoor.version)
+    a.deepEqual(m.pausedCue,{at:3.05,bed:true})
+  }
+  api.track(changedDoor,'09.1').sha='0'.repeat(64)
+  a.deepEqual(api.carryPositions(first,changedDoor,slots),{})
+  a.deepEqual(api.carryPositions(null,first,slots),{})
   const spot=(id,t,done=false)=>api.stageNote(api.track(first,id),t,done)
   a.match(spot('3.1',302).text,/стеклянном/)
   a.match(spot('3.1',302,true).text,/двери/)
@@ -163,31 +188,115 @@ test('Revocable invitation does not grant a review session or access to drafts',
     a.equal(entries.filter(([n])=>n.startsWith('Реплики/')).length,4)
     a.equal(entries.length,21)
   }
-  // Even when the current scene is common to every variant, resuming it must
-  // never replace the selected door or ending with a different saved choice.
-  const slots = {}
-  for (const door of walk.entrances) for(const tents of [true,false]){
-    const mark={version:first.version,route:walk.id,tents,door,id:'09',time:218+Object.keys(slots).length,pausedCue:{at:3.05,bed:true}}
-    const key=api.positionKey(first,mark.route,tents,door)
-    a.ok(key&&!slots[key])
-    slots[key]=mark
-    a.deepEqual(api.carryPositions(first,first,[mark]),{[key]:mark})
+  // Verify a safe upgrade, independent checkpoints and exact reserve archives.
+  const res3=await request('/conductor/program?v=3',cfg)
+  a.equal(res3.status,200)
+  const both=api.checkProgram(await res3.json())
+  a.equal(both.edition,3)
+  a.equal(both.complete,true)
+  a.equal(both.routes.length,2)
+  const rose=api.track(both,'4Б')
+  a.equal(rose.cue,'4Б.1')
+  a.equal(both.files.length,26)
+  a.notEqual(rose.sha,api.track(p,'М').sha)
+  a.equal((await request('/conductor/audio/'+rose.sha+'?v=2',cfg)).status,404)
+  a.equal((await request('/conductor/audio/'+api.track(p,'М').sha+'?v=3',cfg)).status,404)
+  a.equal((await request('/conductor/audio/'+rose.sha+'?v=3',cfg)).status,200)
+  a.equal(api.track(both,'3.1').sha,api.track(both,'3М').sha)
+  a.equal(new Set(both.files.map(x=>x.sha)).size,25)
+  a.ok(!JSON.stringify(both).includes('PRIVATE'))
+  const museum=both.routes.find(r=>r.id==='museum')
+  a.equal(api.archiveQuery(first,walk,'4.1'),'?v=2&door=hide')
+  a.equal(api.archiveQuery(p,p.routes[0]),'')
+  a.equal(api.archiveQuery(both,museum,'4.1'),'?v=3')
+  a.equal((await request('/conductor/audio/'+api.track(both,'5Б').sha+'?v=2',cfg)).status,404)
+  a.equal((await request('/conductor/audio/'+api.track(both,'5Б').sha+'?v=3',cfg)).status,200)
+  const positions={}
+  let filesCount=0
+  for(const r of both.routes)for(const opt of r.entrances||[''])for(const tents of [true,false]){
+    const office=r.id==='office'
+    const path=api.route(both,r.id,tents,opt)
+    a.equal(api.soundCheckClip(path).id,r.id==='office'?'05':'5Б')
+    a.ok(api.soundCheckClip(path).first>0)
+    const ids=path.map(f=>f.id)
+    const cues=path.filter(f=>f.cue).map(f=>f.cue)
+    if(office){
+      a.deepEqual(path,api.route(first,'office',tents,opt))
+      a.deepEqual(cues,['3.2','4.4','09.1','10.1'])
+    }else {
+      a.deepEqual(ids,['00','01','02','3М','4Б','5Б','06','07','08','09','10',tents?'11М':'11МА'])
+      a.deepEqual(cues,[rose.cue,'09.1','10.1'])
+      {
+        const call=api.track(both,rose.cue)
+        a.ok(call.insert)
+        a.equal(api.entry(rose),0)
+        a.equal(api.stageNote(rose,452.25).seconds,13)
+        a.equal(api.stageNote(call,21.2).seconds,15)
+        a.match(api.stageNote(call,36.1).text,/во двор/)
+        a.equal(api.cueBed(call,0).level,call.mix.bed)
+        a.equal(api.cueBed(call,28).level,call.mix.breaks[0].level)
+        a.equal(api.cueBed(call,35.5).level,call.mix.bed)
+        a.equal(api.cueBed(call,28).changes.length,2)
+        a.ok(api.cueBed(call,22).level>call.mix.bed)
+        a.ok(api.cueBed(call,35).level<call.mix.breaks[0].level)
+        a.deepEqual(api.cueBed(api.track(both,'4.4'),12),{level:api.track(both,'4.4').mix.bed,changes:[]})
+        const bad={...call,mix:{...call.mix,breaks:[{start:30,end:55,ramp:2,level:.9}]}}
+        a.throws(()=>api.checkProgram({...both,files:both.files.map(f=>f===call?bad:f)}))
+        a.notEqual(call.sha,rose.sha)
+        a.match(api.stageNote(rose,rose.tail+.03,true).text,/во двор/)
+        a.ok(!api.stageNote(rose,rose.tail+.03,false).text.includes('Бюро'))
+        const cueMark={version:both.version,route:r.id,tents,door:opt,id:rose.id,time:rose.tail+19,
+          pausedCue:{at:4.3,bed:true},full:true,auto:true,done:false}
+        a.equal(api.restore(both,cueMark).pausedCue.at,4.3)
+      }
+      a.ok(!path.some(f=>String(f.hint).toLowerCase().includes('бюро')))
+      a.ok(!api.stageNote(path[3],310).text.includes('стеклянном'))
+      a.equal(api.stageNote(path.at(-1),tents?420.324:397.484).seconds,90)
+    }
+    const suffix=api.archiveQuery(both,r,opt)
+    const url='/conductor/backup/'+both.version+'/'+r.id+'/'+(tents?'tents':'open')+'.zip'+suffix
+    const response=await request(url,cfg)
+    a.equal(response.status,200)
+    const entries=await inspectZip(Buffer.from(await response.arrayBuffer()))
+    const map=new Map(entries)
+    const playlist=map.get('Прослушать подряд.m3u8').trim().split(/\r?\n/).slice(1)
+    a.equal(playlist.length,path.length)
+    a.ok(playlist.every((name,i)=>name.endsWith('('+ids[i]+').mp3')&&map.has(name)))
+    a.equal(entries.filter(([n])=>n.startsWith('Реплики/')).length,cues.length)
+    a.equal(map.size,path.length+cues.length+3)
+    a.ok(cues.every(id=>entries.some(([n])=>n.startsWith('Реплики/'+id+' · '))))
+    const mark={version:both.version,route:r.id,tents,door:opt,id:'09',time:267.125+filesCount,
+      pausedCue:{at:4.3,bed:true},full:false,auto:true,done:false}
+    const slot=api.positionKey(both,r.id,tents,opt)
+    a.ok(slot&&!positions[slot])
+    positions[slot]=mark
+    if(office) {
+      const prior={...mark,version:first.version}
+      a.deepEqual(api.carryPositions(first,both,[prior]),{[slot]:mark})
+    }
+    a.equal(api.restore(both,mark).index,ids.indexOf('09'))
+    filesCount++
   }
-  a.equal(Object.keys(slots).length,4)
-  a.deepEqual(api.carryPositions(first,first,slots),slots)
-  const changedDoor=structuredClone(first)
-  changedDoor.version='00000000000000000001'
-  api.track(changedDoor,walk.entrances[1]).sha='0'.repeat(64)
-  const matches=api.carryPositions(first,changedDoor,slots)
-  a.equal(Object.keys(matches).length,2)
-  for (const m of Object.values(matches)){
-    a.equal(m.door,walk.entrances[0])
-    a.equal(m.version,changedDoor.version)
-    a.deepEqual(m.pausedCue,{at:3.05,bed:true})
-  }
-  api.track(changedDoor,'09.1').sha='0'.repeat(64)
-  a.deepEqual(api.carryPositions(first,changedDoor,slots),{})
-  a.deepEqual(api.carryPositions(null,first,slots),{})
+  a.equal(filesCount,6)
+  a.equal((await request('/conductor/backup/'+both.version+'/museum/open.zip?v=3&door=hide',cfg)).status,400)
+  a.equal(api.positionKey(both,'museum',false,'4.1'),api.positionKey(both,'museum',false,'4.2'))
+  a.equal(api.positionKey(both,'office',false,'3.2'),'')
+  a.deepEqual(api.carryPositions(both,both,positions),positions)
+  const changed=structuredClone(both)
+  changed.version='f'.repeat(20)
+  api.track(changed,'4.2').sha=digest('different-door')
+  const kept=api.carryPositions(both,changed,positions)
+  a.equal(Object.keys(kept).length,4)
+  a.ok(Object.values(kept).every(m=>m.door!=='4.2'&&m.version===changed.version))
+  api.track(changed,'09.1').sha=digest('different-cue')
+  a.deepEqual(api.carryPositions(both,changed,positions),{})
+  a.deepEqual(api.carryPositions(first,both,[null,{},false]),{})
+  a.deepEqual(api.carryPositions(null,both,[]),{})
+  a.deepEqual(api.carryPositions(both,first,positions),Object.fromEntries(
+    Object.entries(positions).filter(([,m])=>m.route==='office').map(([k,m])=>[k,{...m,version:first.version}])))
+  // Adding a route must not invalidate the v2 fallback or its archive.
+  a.deepEqual(await (await request('/conductor/program?v=2',cfg)).json(),first)
+  a.equal((await request(root+'open.zip?v=2&door=ready',{...cfg,method:'HEAD'})).status,200)
   data.share=makeKey();commit()
   a.equal((await request(sid,cfg)).status,403)
   a.equal((await request(url,cfg)).status,403)

@@ -1,6 +1,6 @@
 // No interception outside /p/. In particular, keys, APIs and audio responses
 // never enter this cache. Media is verified and committed in IndexedDB.
-const BUILD = '09'
+const BUILD = '10'
 const PREFIX = 'ingredient-ui-'
 const CACHE = PREFIX + BUILD
 const path = name => new URL(name, self.registration.scope).href
