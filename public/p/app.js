@@ -1,6 +1,6 @@
-import {clock, totalBytes, mb, route, track, entry, restore, stageNote, positionKey, carryPositions} from './program.js?b=08'
-import {audioUrl,getPref,savePref,readSaved,extractKey,fetchProgram,installProgram,shell,checkShell,withTimeout,uiBuild} from './storage.js?b=08'
-import {SoundDesk} from './engine.js?b=08'
+import {clock, totalBytes, mb, route, track, entry, restore, stageNote, positionKey, carryPositions} from './program.js?b=09'
+import {audioUrl,getPref,savePref,storedKeys,readSaved,extractKey,fetchProgram,installProgram,shell,checkShell,withTimeout,uiBuild} from './storage.js?b=09'
+import {SoundDesk} from './engine.js?b=09'
 
 const $ = id => document.getElementById(id)
 const icon = name => '<svg aria-hidden="true"><use href="#i-'+name+'"/></svg>'
@@ -153,6 +153,7 @@ function help() {
     '<h3>1. Сначала ярлык</h3><p>На iPhone откройте ссылку в Safari. Нажмите «Поделиться», затем «На экран „Домой“». Если есть переключатель «Открывать как веб-приложение», включите его. Откройте «Проводник» с экрана телефона.</p>'+
     '<p class="meta">Если появится запрос доступа, скопируйте ссылку из чата и вставьте её в пульт. При работе без ярлыка возвращайтесь в тот же браузер.</p>'+
     '<h3>2. До выхода</h3><p>По Wi-Fi загрузите звук. Дождитесь отметки «Готово без сети». Выключите Wi-Fi и мобильные данные, оставив Bluetooth. Откройте пульт заново и подключите передатчик. Наденьте наушники группы. Нажмите «Проверить звук», затем «Проверить реплику и переход». Эта проба не сдвинет место прогулки.</p>'+
+    '<p class="meta"><b>Видите «Звук сохранён»?</b> Сцены уже можно слушать в этом окне. С интернетом нажмите «Проверить офлайн». Если вы в Telegram, добавьте ярлык через Safari. В отдельном ярлыке записи может потребоваться загрузить один раз.</p>'+
     '<p>Укажите, спрятана ли шкатулка, и выберите финал. Рыжая кнопка с галочкой показывает ваш выбор. У каждого варианта своя сохранённая позиция.</p>'+
     '<p>Сверьте порядок сцен. Отключите лишние уведомления. Держите пульт открытым, экран включённым, а обычные файлы под рукой.</p>'+
     '<h3>3. В пути</h3><p>«Старт» запускает сцену. На следующей точке нажмите «Дальше». Музыка сменится плавно. Чтобы сохранить весь проигрыш, откройте «Управление» до перехода. В остальных случаях голос вступит вскоре после нажатия.</p>'+
@@ -176,6 +177,7 @@ function help() {
 $('guide').onclick = help
 
 let saved = null, available = null, readyOffline = false, needsKey = false, checking = false, bundle = null
+let stored = new Set(), checkingOffline = false
 let job = null, hasUpdate = null, station = null, tester = null, launchKey = ''
 let rId = getPref('route',''), tents = getPref('tents',true) !== false
 let door = getPref('door','4.1')
@@ -207,13 +209,14 @@ function status(text = '', live = false) {
   if (live) show($('fallback'),!!text && !!saved)
 }
 function errText(e) {
+  if (e?.name === 'UnknownError') return 'Не удалось открыть или сохранить запись. Проверьте свободное место и повторите.'
   if (e?.name === 'QuotaExceededError') return 'Мало памяти на телефоне. Освободите место и продолжите загрузку.'
   if (/[а-я]/i.test(e?.message)) return e.message
   return 'Нет связи с сервером. Проверьте Wi-Fi и повторите.'
 }
 function fromKey() {
   const key = extractKey(location.hash.slice(1))
-  if (location.hash) history.replaceState(null,'',location.pathname)
+  try { if (location.hash) history.replaceState(null,'',location.pathname) } catch { /* Embedded browser. */ }
   return key
 }
 function askKey() {
@@ -248,13 +251,13 @@ function preview() {
     'Вход '+door+' · финал '+final.id+' · 4 реплики поверх музыки' :
     'Финал '+final.id+' · '+(tents?'с шатрами':'без шатров')+' · '+walk.note.toLowerCase()
   if (job) return
-  const ready = !!(saved && saved.version === bundle.version && readyOffline)
+  const ready = !!(saved && saved.version === bundle.version)
   const update = !!(saved && available && saved.version !== available.version)
   const mark = ready && markFor()
   const advice=[]
   if (!bundle.complete) advice.push('<p><b>'+clean(bundle.release)+'.</b> Первая сцена в этом комплекте — «'+clean(list[0].title)+'».</p>')
-  if (!standalone && apple && !saved)
-    advice.push('<button id="installHow">Сначала добавьте пульт на экран «Домой» в Safari '+icon('open')+'</button>')
+  if (!standalone && apple && (!saved || !readyOffline && !checkingOffline))
+    advice.push('<button id="installHow">'+(saved?'Как добавить пульт на экран «Домой»':'Сначала добавьте пульт на экран «Домой» в Safari')+' '+icon('open')+'</button>')
   if (hasUpdate) advice.push('<button id="refreshUI">Обновить интерфейс '+icon('retry')+'</button>')
   if (needsKey && saved && navOnline()) advice.push('<button id="freshKey">Открыть ссылку для обновлений '+icon('open')+'</button>')
   $('advice').innerHTML=advice.join(''); show($('advice'),advice.length>0)
@@ -262,13 +265,18 @@ function preview() {
   if ($('refreshUI')) $('refreshUI').onclick=activateUpdate
   if ($('freshKey')) $('freshKey').onclick=()=>{ askKey(); $('key').focus() }
   const count=available || bundle
-  const existing = new Set(saved?.files.map(f => f.sha))
-  const bytes = update ? totalBytes({files:count.files.filter(f=>!existing.has(f.sha))}) : totalBytes(count)
-  const dl = '<button class="cta primary" id="download">'+icon('load')+
-    (update?'Обновить программу':saved?'Проверить загрузку':'Загрузить звук')+(bytes?' · '+mb(bytes):'')+'</button>'
+  const existing = new Set([...(saved?.files || []).map(f=>f.sha),...stored])
+  const bytes = totalBytes({files:count.files.filter(f=>!existing.has(f.sha))})
+  const partial = bytes>0 && bytes<totalBytes(count)
+  const action = update ? 'Обновить программу' : !bytes ? 'Проверить сохранённый звук' :
+    partial ? 'Продолжить загрузку' : 'Загрузить звук'
+  const dl = '<button class="cta primary" id="download">'+icon('load')+action+(bytes?' · '+mb(bytes):'')+'</button>'
   const controls=[]
   if (ready) {
-    controls.push('<span class="ready">'+icon('check')+' Готово без сети · '+(single?bundle.files.length+' записей':'оба маршрута')+'</span>')
+    if (readyOffline) controls.push('<span class="ready">'+icon('check')+' Готово без сети · '+(single?bundle.files.length+' записей':'оба маршрута')+'</span>')
+    else controls.push('<span class="notice" role="status"><b>Звук сохранён.</b> '+
+      (checkingOffline ? 'Проверяем запуск без сети…' : 'Можно слушать. Пока не закрывайте пульт. Запуск без сети не подтверждён.'+
+        (apple && !standalone?' Для офлайна откройте пульт с экрана «Домой».':''))+'</span>')
     if (update) controls.push('<span class="notice">Можно загрузить «'+clean(available.release)+'». На телефоне пока «'+clean(saved.release)+'».</span>'+dl)
     if (mark) {
       const sc=track(bundle,mark.id)
@@ -280,11 +288,18 @@ function preview() {
       '<button class="cta secondary" id="checkAudio">'+icon('sound')+' Проверить звук</button>')
     if(walk.opening) controls.push('<button class="plain" id="prologue">'+icon('play')+' Пролог для сбора гостей</button>')
   } else {
-    controls.push(dl + '<p class="meta">Все варианты сохранятся на телефоне. Держите пульт открытым до конца загрузки.</p>')
+    controls.push(dl + '<p class="meta">'+(partial?'Сохранённые записи проверим. Скачаем только недостающие.':'Все варианты сохранятся на телефоне.')+
+      ' Держите пульт открытым до конца загрузки.</p>')
   }
   $('controls').innerHTML=controls.join('')
-  $('tools').innerHTML='<button class="plain" id="sync" '+(checking?'disabled':'')+'>'+icon('retry')+(checking?'Сверяем…':'Проверить обновления')+'</button>'+
+  $('tools').innerHTML=(ready && !readyOffline && !checkingOffline ?
+    '<button class="plain" id="repair">'+icon('retry')+' Проверить офлайн</button>':'')+'<button class="plain" id="sync" '+(checking?'disabled':'')+'>'+icon('retry')+(checking?'Сверяем…':'Проверить обновления')+'</button>'+
     (ready?'<button class="plain" id="preflight">'+icon('check')+' Сверить файлы</button>':'')
+  if ($('repair')) $('repair').onclick=async()=>{
+    const ok=await prepareShell(true)
+    if (!station && !job && !tester && !ok)
+      notice(apple && !standalone ? 'Откройте пульт с экрана «Домой»' : 'Подключитесь к Wi-Fi и повторите проверку')
+  }
   if ($('download')) $('download').onclick=()=>download(count)
   if ($('checkAudio')) $('checkAudio').onclick=testAudio
   if ($('launch')) $('launch').onclick=()=> mark ?
@@ -312,8 +327,10 @@ $('enterLink').onsubmit=e=>{
 }
 let registration, offlineTask
 function prepareShell(again = false, build = uiBuild) {
-  if (offlineTask && !again) return offlineTask
-  offlineTask = (async()=>{
+  if (offlineTask && (!again || checkingOffline)) return offlineTask
+  checkingOffline=true
+  if (saved && !station && !job && !tester) preview()
+  const check = (async()=>{
     if (navigator.serviceWorker?.controller && !navOnline()) { await checkShell(); return true }
     try {
       registration=await shell(build)
@@ -331,7 +348,13 @@ function prepareShell(again = false, build = uiBuild) {
     } catch(e) { if (!navigator.serviceWorker?.controller) throw e }
     await checkShell()
     return true
-  })().catch(()=>false)
+  })()
+  offlineTask = withTimeout(check,26000,'Не удалось проверить запуск.').catch(()=>false).then(good=>{
+    readyOffline=good
+    checkingOffline=false
+    if (saved && !station && !job && !tester) preview()
+    return good
+  })
   return offlineTask
 }
 function activateUpdate() {
@@ -351,7 +374,7 @@ async function sync(key='', manual=false) {
   if ($('sync')) $('sync').disabled=true
   if (manual) registration?.update().catch(()=>{})
   try {
-    available=await fetchProgram(key)
+    available=await withTimeout(fetchProgram(key),19000,'Связь прервалась. Проверьте интернет и откройте ссылку ещё раз.')
     const build=available.uiBuild
     if (/^[0-9]{2,6}$/.test(build) && Number(build)>Number(uiBuild)) {
       // Never interrupt a live walk. The new shell remains on standby until
@@ -363,7 +386,16 @@ async function sync(key='', manual=false) {
     needsKey=false
     launchKey=''
     show($('access'),false)
-    if (!saved) bundle=available
+    if (!saved) {
+      stored=await withTimeout(storedKeys(),3000,'Память недоступна').catch(()=>new Set())
+      bundle=available
+      // Earlier installations could leave verified files without the index.
+      // Recover in the same storage context, never fetching media automatically.
+      if (available.files.every(f=>stored.has(f.sha))) {
+        preview()
+        await download(available,true)
+      }
+    }
     if (manual && saved?.version===available.version && !hasUpdate && Number(build)<=Number(uiBuild))
       notice('Записи уже обновлены')
   } catch(e) {
@@ -377,27 +409,17 @@ async function sync(key='', manual=false) {
 }
 async function boot() {
   launchKey=fromKey()
-  const offline=prepareShell()
+  prepareShell()
   try {
-    saved=await withTimeout(readSaved(),9000,'Не удалось открыть локальные файлы.')
+    saved=await withTimeout(readSaved(),6000,'Не удалось открыть локальные файлы.')
     if (saved) {
       bundle=saved
-      if (navigator.serviceWorker?.controller) {
-        try { await checkShell(); readyOffline=true } catch { readyOffline=false }
-      }
       preview()
     }
   } catch(e) { status(errText(e)) }
   sync(launchKey)
-  const good=await offline
-  if (good && saved && !readyOffline && !station && !job) { readyOffline=true; preview() }
-  if (!good && !station && !job) {
-    readyOffline=false
-    if (saved) preview()
-    status('Офлайн-пульт не подтверждён. Откройте ссылку в обычном Safari или Chrome и повторите проверку.')
-  }
 }
-async function download(p) {
+async function download(p,localOnly=false) {
   if (job || station || !p) return
   closeSheet()
   status()
@@ -418,21 +440,21 @@ async function download(p) {
       $('loadPercent').textContent=percent+'%'
       $('bar').value=percent
       $('loadStep').textContent=x.track.title+' · '+mb(x.now)+' из '+mb(x.total)
-    },ctl.signal,async()=>{
-      $('loadTitle').textContent='Проверяем офлайн-режим'
-      if(!await prepareShell() && !await prepareShell(true)) throw new Error('Проверьте подключение к сети и повторите проверку пульта.')
-      await checkShell()
-    })
+    },ctl.signal,{localOnly})
     const retained=carryPositions(saved,fresh,marksFor(saved))
     saved=bundle=fresh
     savePref('positions',retained)
-    readyOffline=true
-    notice('Записи проверены и сохранены')
+    stored = new Set(fresh.files.map(f=>f.sha))
+    if (!readyOffline && !checkingOffline) prepareShell(true)
+    notice(localOnly?'Сохранённый звук восстановлен':'Записи проверены и сохранены')
   } catch(e) {
     status(errText(e))
     if (e.denied) { needsKey=true; askKey() }
+    stored=await withTimeout(storedKeys(),3000,'Память недоступна').catch(()=>new Set())
+    if (e.missing) stored.delete(e.missing)
     if (saved?.version === p.version && !ctl.signal.aborted) {
-      try { readyOffline=!!(await readSaved()) && await prepareShell() } catch { readyOffline=false }
+      const intact=await withTimeout(readSaved(),3000,'Память недоступна').catch(()=>null)
+      if (!intact) saved=null
     }
   } finally {
     hold(false)
@@ -617,7 +639,7 @@ function renderDesk(m) {
   liveTime()
 }
 function openDesk(mark=null, pick=null) {
-  if (!saved || !readyOffline || station || job) return
+  if (!saved || station || job) return
   bundle=saved
   status('',true)
   status()
@@ -666,7 +688,7 @@ function requestExit() {
 function order(live) {
   const m=station
   const sequence = live ? m.list : listFor()
-  const allowed=!!saved && readyOffline
+  const allowed=!!saved
   panel(selection().title,
     '<p class="meta">'+(tents?'С шатрами':'Без шатров')+' · '+clean(selection().note)+' · '+clean(bundle.release)+'</p>'+
     '<div id="sceneList">'+sequence.map((f,i)=>{
@@ -782,7 +804,7 @@ $('speak').onclick=()=>{
 // A short, optional check on the actual transmitter. Same two media decks
 // and cue mixer as on the walk, without reading or writing its checkpoint.
 async function tryButtons() {
-  if (!readyOffline || job || tester || station) return
+  if (!saved || job || tester || station) return
   const a=track(saved,'09'), b=track(saved,'10')
   if (!a?.cue || !b || !(a.duration>a.tail+20)) return
   let m, poll, guard, following=false, seen=false, before=false
@@ -852,7 +874,7 @@ async function tryButtons() {
   } catch(e) { result(errText(e)) }
 }
 async function testAudio() {
-  if (!readyOffline || job || tester || station) return
+  if (!saved || job || tester || station) return
   let m, timer, interval, seen=false
   const finish=()=>{
     clearInterval(interval); clearTimeout(timer)

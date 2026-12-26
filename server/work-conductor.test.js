@@ -195,6 +195,55 @@ test('Revocable invitation does not grant a review session or access to drafts',
   data.share=null;commit()
   a.equal((await request(link,{headers:{'x-test-admin':'yes'}})).status,409)
 })
+
+test('A failed shell install can recover verified local recordings offline without replacing a good show on failure', async t=>{
+  const original=Object.getOwnPropertyDescriptor(globalThis,'indexedDB')
+  const tables={tracks:new Map(), show:new Map()}
+  const db={
+    transaction(store) {
+      const table=tables[store], tx={objectStore:()=>({
+        getAllKeys:()=>({result:[...table.keys()]}),
+        get:k=>({result:table.get(k)}),
+        put:(value,k)=>({result:table.set(k,value)})
+      })}
+      queueMicrotask(()=>tx.oncomplete())
+      return tx
+    }
+  }
+  Object.defineProperty(globalThis,'indexedDB',{configurable:true,value:{open(){
+    const req={result:db}
+    queueMicrotask(()=>req.onsuccess())
+    return req
+  }}})
+  t.after(()=>{
+    if(original)Object.defineProperty(globalThis,'indexedDB',original)
+    else delete globalThis.indexedDB
+  })
+  const calls=t.mock.method(globalThis,'fetch',()=>{throw new Error('Unexpected request')})
+  const storage=await import('../public/p/storage.js?b=00')
+  const files=['01','11','11.1'].map(id=>{
+    const bytes=new TextEncoder().encode(id).buffer,sha=digest(id)
+    tables.tracks.set(sha,bytes)
+    return {id,sha,title:id,duration:30,first:1,peaks:[],bytes:bytes.byteLength}
+  })
+  const show={version:'a'.repeat(20),schema:1,complete:true,files,routes:[{id:'first',steps:['01'],finals:['11','11.1']}]}
+  const recover=(p,ctl=new AbortController())=>storage.installProgram(p,()=>{},ctl.signal,{localOnly:true})
+  a.equal(await storage.readSaved(),null)
+  a.equal((await storage.storedKeys()).size,3)
+  await recover(show)
+  a.deepEqual(await storage.readSaved(),show)
+  const next={...show,version:'b'.repeat(20)}
+  const ctl=new AbortController()
+  ctl.abort()
+  await a.rejects(recover(next,ctl),/на паузе/)
+  const changed={...files[1],sha:digest('ab')}
+  const edit={...next,files:[files[0],changed,files[2]]}
+  await a.rejects(recover(edit),e=>e.missing===changed.sha)
+  tables.tracks.set(changed.sha,new TextEncoder().encode('cd').buffer)
+  await a.rejects(recover(edit),e=>e.missing===changed.sha)
+  a.deepEqual(await storage.readSaved(),show)
+  a.equal(calls.mock.callCount(),0)
+})
 test('Four walks, correct letters, no double insert, checkpoint and timed entry rules',async t=>{
   const {data,media}=example(t)
   const api=await import('../public/p/program.js')

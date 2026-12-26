@@ -1,4 +1,4 @@
-import {checkProgram, totalBytes, mb} from './program.js?b=08'
+import {checkProgram, totalBytes, mb} from './program.js?b=09'
 
 const base = '/api/work/conductor/'
 // The CDN may retain an unversioned worker for an hour. Register the exact
@@ -48,11 +48,14 @@ async function run(store, action, key, value) {
   })
 }
 
+export async function storedKeys() {
+  return new Set(await run(FILES, 'getAllKeys'))
+}
 export async function readSaved() {
   const program = await run('show','get','active')
   if (!program) return null
   checkProgram(program)
-  const keys = new Set(await run(FILES, 'getAllKeys'))
+  const keys = await storedKeys()
   return program.files.every(f => keys.has(f.sha)) ? program : null
 }
 const validSize = (b, ref) => b instanceof ArrayBuffer && b.byteLength === ref.bytes
@@ -125,14 +128,14 @@ async function download(f, progress, signal) {
   } finally { signal?.removeEventListener('abort', cancel); clearTimeout(timer) }
 }
 const stopped = () => new Error('Загрузка на паузе. Уже сохранённые записи останутся на телефоне.')
-export async function installProgram(program, progress, signal, beforeCommit) {
+export async function installProgram(program, progress, signal, { localOnly = false } = {}) {
   const p = checkProgram(program)
-  const keys = new Set(await run(FILES, 'getAllKeys'))
+  const keys = await storedKeys()
   const files = [...new Map(p.files.map(f => [f.sha, f])).values()]
   const total = totalBytes(p)
   let loaded = 0
   let quota
-  try { quota = await navigator.storage?.estimate?.() } catch { quota = null }
+  try { if (!localOnly) quota = await withTimeout(navigator.storage?.estimate?.(), 1800, 'Оценка недоступна') } catch { quota = null }
   const extra = files.reduce((sum, f) => sum + (keys.has(f.sha) ? 0 : f.bytes), 0)
   if (extra && quota && quota.quota - quota.usage < extra)
     throw new Error('Мало места. Для записей нужно ещё ' + mb(extra) + '. Освободите память и повторите.')
@@ -141,6 +144,7 @@ export async function installProgram(program, progress, signal, beforeCommit) {
     const tell = (n, state) => progress({ i:i+1, all:files.length, track:f, total, now:loaded+n, state })
     tell(0, keys.has(f.sha) ? 'Проверка' : 'Загрузка')
     if (!keys.has(f.sha) || !await verified(await run(FILES,'get',f.sha), f)) {
+      if (localOnly) throw Object.assign(new Error('Нужно восстановить «'+f.title+'». Нажмите «Продолжить загрузку».'),{ missing:f.sha })
       for (let retry = 0; ; retry++) {
         if (signal?.aborted) throw stopped()
         try {
@@ -153,7 +157,7 @@ export async function installProgram(program, progress, signal, beforeCommit) {
           break
         } catch(e) {
           if (signal?.aborted) throw stopped()
-          if (retry >= 2 || e.denied || e.name === 'QuotaExceededError' || !navigator.onLine) throw e
+          if (retry >= 2 || e.denied || ['UnknownError','QuotaExceededError'].includes(e.name) || !navigator.onLine) throw e
           await delay(850 * (retry+1))
         }
       }
@@ -162,10 +166,8 @@ export async function installProgram(program, progress, signal, beforeCommit) {
     loaded += f.bytes
   }
   if (signal?.aborted) throw stopped()
-  // Only commit the index after ALL media and the offline shell are present.
-  // A stopped or failed download cannot destroy yesterday's working show.
-  await beforeCommit?.()
-  if (signal?.aborted) throw stopped()
+  // Only verified audio can replace the current programme. An unavailable
+  // service worker must never orphan a complete set of stored recordings.
   await run('show','put','active',p)
   return p
 }
@@ -173,18 +175,33 @@ export async function shell(build = uiBuild) {
   if (!('serviceWorker' in navigator) || !('caches' in window) || !crypto.subtle)
     throw new Error('Для офлайна откройте ссылку в Safari или Chrome через HTTPS.')
   if (!/^[0-9]{2,6}$/.test(build)) throw new Error('Проверьте обновления пульта.')
-  const reg = await navigator.serviceWorker.register('./sw.js?b='+build, {scope:'./', updateViaCache:'none'})
-  const live = await withTimeout(navigator.serviceWorker.ready, 22000, 'Подключитесь к интернету и повторите установку пульта.')
+  const reg = await withTimeout(navigator.serviceWorker.register('./sw.js?b='+build,
+    {scope:'./', updateViaCache:'none'}), 10000, 'Повторите проверку запуска.')
+  const live = await withTimeout(navigator.serviceWorker.ready, 12000, 'Подключитесь к интернету и повторите установку пульта.')
   if (!live.active || live.scope !== new URL('./',location.href).href) throw new Error('Закройте и снова откройте пульт.')
   return reg
 }
 export async function checkShell() {
-  const sw = (await withTimeout(navigator.serviceWorker.ready, 16000, 'Пульт ещё не установлен. Повторите с интернетом.')).active
+  const retry = 'Не удалось проверить запуск без сети.'
+  const reg = await withTimeout(navigator.serviceWorker.ready, 6000, retry)
+  const sw = reg.active
+  const scope = new URL('./',location.href).href
+  if (!sw || reg.scope !== scope || sw.scriptURL !== new URL('sw.js?b='+uiBuild,scope).href)
+    throw new Error(retry)
+  // WebKit can lose a MessageChannel reply while the tab is suspended.
+  // Check the active build's cache directly before asking the worker to repair it.
+  const local = async () => {
+    const cache = await caches.open('ingredient-ui-'+uiBuild)
+    const files = ['go.html', ...['ui.css','app.js','program.js','storage.js','engine.js','packets.js','deck.js'].map(f=>f+'?b='+uiBuild)]
+    const matches = await Promise.all(files.map(name=>cache.match(new URL(name,scope).href,{ignoreVary:true})))
+    if (matches.some(r=>!r?.ok)) return false
+    return (await matches[0].text()).includes('src="./app.js?b='+uiBuild+'"')
+  }
+  if (await withTimeout(local(),2500,retry).catch(()=>false)) return
   const ch = new MessageChannel()
   const ok = new Promise(r => { ch.port1.onmessage = e => r(e.data === 'cached') })
-  sw.postMessage('check', [ch.port2])
   try {
-    if (!await withTimeout(ok, 11000, 'Не удалось проверить пульт. Откройте его ещё раз с интернетом.'))
-      throw new Error('Для работы без сети перезагрузите пульт при включённом интернете.')
+    sw.postMessage('check', [ch.port2])
+    if (!await withTimeout(ok, 9000, retry)) throw new Error(retry)
   } finally { ch.port1.close() }
 }
