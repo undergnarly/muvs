@@ -1,7 +1,8 @@
-import React, {memo, useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
-import {ArrowLeft, ChevronDown, Headphones, Pause, Play, Repeat, SkipBack, SkipForward, Volume1, X} from 'lucide-react';
+import React, {memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {ArrowLeft, Check, ChevronDown, Headphones, LockKeyhole, Pause, Pencil, Play, Repeat, SkipBack, SkipForward, Volume1, X} from 'lucide-react';
 import {clock, request} from '../studio.js';
 import {cursor, mediaTime, readOffset} from './rehearsal.js';
+import LineEditor from './LineEditor.jsx';
 import './rehearsal.css';
 
 const clamp = (value, max) => Math.min(Math.max(value, 0), max);
@@ -16,7 +17,27 @@ function Words({text, word}) {
     });
 }
 
-const Script = memo(function Script({score, index, word, seekCount, startLine}) {
+const Line = memo(function Line({line, i, active, upcoming, word, startLine, editLine, info, showRu}) {
+    const editable = Number.isInteger(line.index);
+    const action = 'Править строку ' + (i + 1);
+    const reason = !editable ? 'Нет совпадения в тексте' : !editLine ? 'Сначала обнови текст' : '';
+    const kept = info?.needsEdit === false;
+    const label = kept ? 'Оставить' : info?.needsEdit ? 'Переписать' : info?.note ? 'Есть заметка' : '';
+    return <div className="lr-line">
+        <button type="button" className={upcoming ? 'lr-upcoming' : active && line.words ? 'lr-timed' : undefined}
+            aria-current={active ? 'true' : undefined} onClick={() => startLine(i)}>
+            {active && line.words ? <Words text={line.text} word={word}/> : line.text}
+            {showRu && info?.ru && <span className="lr-ru" lang="ru">{info.ru}</span>}
+        </button>
+        <button type="button" className="lr-pencil" aria-label={action} aria-haspopup="dialog"
+            disabled={!!reason} title={reason || label || action} aria-description={reason || label || undefined}
+            data-flag={kept ? 'keep' : info?.needsEdit ? 'edit' : info?.note ? 'note' : undefined} onClick={() => editLine(i)}>
+            {!editable ? <LockKeyhole/> : kept ? <Check/> : <Pencil/>}
+        </button>
+    </div>;
+});
+
+const Script = memo(function Script({score, index, word, seekCount, startLine, editLine, annotations, showRu}) {
     const list = useRef(null);
     const manualUntil = useRef(0);
     const lastSeek = useRef(0);
@@ -34,15 +55,15 @@ const Script = memo(function Script({score, index, word, seekCount, startLine}) 
                 behavior: jump || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
             });
         }
-    }, [index, word, seekCount]);
+    }, [index, word, seekCount, showRu]);
     function inspect() { manualUntil.current = performance.now() + 3500; }
     return <div className="lr-script" ref={list} onWheel={inspect} onTouchMove={inspect}>
+        {score.lines.some(line => !Number.isInteger(line.index)) &&
+            <p>У строк с замком нет точного совпадения в тексте.</p>}
         {score.lines.map((line, i) => <React.Fragment key={i}>
             {score.parts[line.c].first === i && <h3>{score.parts[line.c].name}</h3>}
-            <button type="button" className={i === index + 1 ? 'lr-upcoming' : i === index && line.words ? 'lr-timed' : undefined}
-                aria-current={i === index ? 'true' : undefined} onClick={() => startLine(i)}>
-                {i === index && line.words ? <Words text={line.text} word={word}/> : line.text}
-            </button>
+            <Line {...{line, i, startLine, editLine, showRu}} active={i === index} upcoming={i === index + 1}
+                word={i === index ? word : -1} info={annotations?.[line.index]}/>
         </React.Fragment>)}
     </div>;
 });
@@ -94,7 +115,7 @@ function BeatPicker({beat, score, close, choose}) {
     </dialog>;
 }
 
-function Player({score, url}) {
+function Player({score, url, item, lock, onSaved, onConflict, error, retry}) {
     const audio = useRef(null);
     const pending = useRef(null);
     const [time, setTime] = useState(0);
@@ -106,7 +127,12 @@ function Player({score, url}) {
     const [source, setSource] = useState('original');
     const [picker, setPicker] = useState(false);
     const [beat, setBeat] = useState(null);
+    const [editing, setEditing] = useState(null);
+    const [showRu, setShowRu] = useState(false);
     const {parts, lines, duration} = score;
+    const synced = score.revision === item.revision;
+    const annotations = synced ? item.annotations : null;
+    const hasRu = useMemo(() => lines.some(line => annotations?.[line.index]?.ru), [lines, annotations]);
     const {part, index, word} = cursor(score, time);
     const offset = source==='beat' ? beat.offset : 0;
     const cue = lines[index].t - time;
@@ -194,6 +220,12 @@ function Player({score, url}) {
         const line = lines[clamp(i, lines.length - 1)];
         seek(Math.max(parts[line.c].t, line.t - .085), true);
     }, [lines, parts, seek]);
+    const editLine = useCallback(i => {
+        if (!synced || !Number.isInteger(lines[i].index)) return;
+        audio.current.pause();
+        // Keep the opened revision even if the library refreshes in the background.
+        setEditing({item, index:lines[i].index, number:i+1, revision:score.revision});
+    }, [item, synced, lines, score.revision]);
     const toggle = () => {
         if (playing) audio.current.pause();
         else if (time >= duration || audio.current.ended) seek(0, true);
@@ -211,7 +243,7 @@ function Player({score, url}) {
         }
     }
     const percent = value => (value / duration * 100) + '%';
-    return <div className="lr-player" onKeyDown={keys}>
+    return <><div className="lr-player" onKeyDown={keys}>
         <audio preload="none" ref={audio}
             onLoadedMetadata={({currentTarget: el}) => {
                 if (pending.current !== null) el.currentTime = pending.current;
@@ -226,17 +258,22 @@ function Player({score, url}) {
             <label><select aria-label="Фрагмент" value={part} onChange={e => seek(parts[Number(e.target.value)].t, true)}>
                 {parts.map((p, i) => <option key={i} value={i}>{clock(p.t)} · {p.ru || p.name}</option>)}
             </select><ChevronDown aria-hidden="true"/></label>
-            <span><b>{score.bpm} BPM</b>{cue > .1 ? 'Вход через ' + (cue / rate).toFixed(1).replace('.', ',') + ' с' : (index + 1) + ' / ' + lines.length}</span>
+            <span><b>{score.bpm} BPM</b>{lines[index].approximate && <span title="Примерная подсветка слов">≈ </span>}
+                {cue > .1 ? 'Вход через ' + (cue / rate).toFixed(1).replace('.', ',') + ' с' : (index + 1) + ' / ' + lines.length}</span>
         </div>
         <div className="lr-sources">
             {source==='beat' ? <button type="button" onClick={()=>changeSource('original')}><ArrowLeft/>К записи</button> :
                 score.quiet && <button type="button" aria-pressed={source==='quiet'}
                     onClick={()=>changeSource(source==='quiet'?'original':'quiet')}><Volume1/>Голос тише</button>}
             <button type="button" aria-pressed={source==='beat'} onClick={()=>setPicker(true)}><Headphones/>Мой бит</button>
+            {hasRu && <button type="button" aria-pressed={showRu} aria-label="Русский перевод"
+                title="Русский перевод" onClick={()=>setShowRu(v=>!v)}>RU</button>}
         </div>
-        <Script {...{score, index, word, seekCount, startLine}}/>
+        <Script {...{score, index, word, seekCount, startLine, annotations, showRu}} editLine={synced ? editLine : null}/>
         {picker && <BeatPicker beat={beat} score={score} close={()=>setPicker(false)} choose={chooseBeat}/>}
         <div className="lr-dock">
+            {!synced && (error ? <p role="alert">{error} <button type="button" onClick={retry}>Обновить</button></p>
+                : <span role="status">Обновляю текст…</span>)}
             {failed && <p role="alert">Не удалось воспроизвести запись. Нажми «Играть», чтобы повторить.</p>}
             <div className="lr-progress">
                 <span>{clock(time)}</span>
@@ -265,29 +302,43 @@ function Player({score, url}) {
                 </select>
             </div>
         </div>
-    </div>;
+    </div>
+        {editing && <LineEditor {...editing} {...{lock, onConflict}} cancel={()=>setEditing(null)}
+            done={(saved, next)=>{setEditing(null);onSaved(saved,next);}}/>}
+    </>;
 }
 
-function Take({url}) {
+function Take({url, item, onSaved, lock, onConflict}) {
     const [score, setScore] = useState(null);
     const [error, setError] = useState('');
     const [attempt, setAttempt] = useState(0);
+    const synced = score?.revision === item.revision;
+    const refreshItem = useEffectEvent(latest => onSaved(latest));
+    const retry = () => {setError('');setAttempt(v => v+1);};
     useEffect(() => {
+        if (synced) return;
         let active = true;
-        request(url+'/rehearsal').then(next => {
+        request(url+'/rehearsal').then(async next => {
             if (!next.lines?.length || !next.parts?.length || !(next.duration > 0)) throw new Error('Нет разметки для этой записи.');
-            if (active) setScore(next);
+            if (active && next.revision !== item.revision) {
+                const {items} = await request('/lyrics');
+                const latest = items.find(doc => doc.id === item.id);
+                if (!latest || latest.revision !== next.revision) throw new Error('Текст изменился на другом устройстве.');
+                if (active) refreshItem(latest);
+            }
+            if (active) { setError(''); setScore(next); }
         }).catch(err => { if (active) setError(err.message); });
         return () => { active = false; };
-    }, [url, attempt]);
-    if (error) return <div className="lr-message" role="alert">{error}
-        <button type="button" className="s-secondary" onClick={() => {setError('');setAttempt(v => v+1);}}>Повторить</button>
+    }, [url, attempt, synced, item.id, item.revision]);
+    if (!score && error) return <div className="lr-message" role="alert">{error}
+        <button type="button" className="s-secondary" onClick={retry}>Повторить</button>
     </div>;
     if (!score) return <p className="lr-message" role="status">Загружаю разметку…</p>;
-    return <Player score={score} url={'/api/studio'+url+'/audio'}/>;
+    return <Player {...{score, item, lock, onConflict, error, retry}} url={'/api/studio'+url+'/audio'}
+        onSaved={(saved, next)=>{setScore(next);onSaved(saved);}}/>;
 }
 
-export default function Rehearsal({item, onClose}) {
+export default function Rehearsal({item, onClose, onSaved, lock, onConflict}) {
     const dialog = useRef(null);
     useLayoutEffect(() => {
         const el = dialog.current;
@@ -295,13 +346,13 @@ export default function Rehearsal({item, onClose}) {
         return () => el.close();
     }, []);
     return <dialog ref={dialog} className="lr-rehearsal" aria-label="Репетиция"
-        onCancel={e => { e.preventDefault(); onClose(); }}>
+        onCancel={e => { if (e.target === e.currentTarget) { e.preventDefault(); onClose(); } }}>
         <div className="lr-shell">
             <div className="lr-head">
                 <button type="button" aria-label="Назад к тексту" onClick={onClose}><ArrowLeft/></button>
                 <div><h2>{item.title}</h2><p>Репетиция · Текст под запись</p></div>
             </div>
-            <Take key={item.id} url={'/lyrics/'+encodeURIComponent(item.id)}/>
+            <Take key={item.id} {...{item, onSaved, lock, onConflict}} url={'/lyrics/'+encodeURIComponent(item.id)}/>
         </div>
     </dialog>;
 }
