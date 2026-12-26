@@ -212,7 +212,6 @@ module.exports = function work({ dataDir, requireAdmin }) {
   });
   registerFeedback({ api, review, good, str, time, limit, save });
   require('./work-conductor').register({ api, get, good, assets, media, limit, requireAdmin });
-  require('./work-guest-stage')({ api, assets });
   api.use('/admin', requireAdmin);
   require('./work-pass').register({ api, assets, get, edit, good, time, str });
   require('./work-aligned').register({ api, assets, good, edit, str, adminView, validatePeaks });
