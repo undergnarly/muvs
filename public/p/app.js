@@ -1,6 +1,6 @@
-import {clock, totalBytes, mb, route, track, entry, restore, stageNote} from './program.js?b=05'
-import {getPref,savePref,readSaved,extractKey,fetchProgram,installProgram,shell,checkShell,withTimeout,uiBuild} from './storage.js?b=05'
-import {SoundDesk} from './engine.js?b=05'
+import {clock, totalBytes, mb, route, track, entry, restore, stageNote} from './program.js?b=06'
+import {audioUrl,getPref,savePref,readSaved,extractKey,fetchProgram,installProgram,shell,checkShell,withTimeout,uiBuild} from './storage.js?b=06'
+import {SoundDesk} from './engine.js?b=06'
 
 const $ = id => document.getElementById(id)
 const icon = name => '<svg aria-hidden="true"><use href="#i-'+name+'"/></svg>'
@@ -89,11 +89,62 @@ function backupLink() {
   const walk=selection()
   const list=listFor()
   const files=list.flatMap(f=>f.cue?[f,track(bundle,f.cue)]:[f])
-  const href='/api/work/conductor/backup/'+bundle.version+'/'+encodeURIComponent(walk.id)+'/'+(tents?'tents':'open')+'.zip'
-  return '<h3>Запасные файлы</h3><p>'+clean(walk.title)+' · '+(tents?'с шатрами':'без шатров')+' · финал '+clean(list.at(-1).id)+'</p>'+
+  const href='/api/work/conductor/backup/'+bundle.version+'/'+encodeURIComponent(walk.id)+'/'+(tents?'tents':'open')+'.zip'+
+    (walk.entrances?'?v=2&door='+(door===walk.entrances[1]?'ready':'hide'):'')
+  return '<h3>Запасные файлы</h3><p>'+clean(walk.title)+' · '+(walk.entrances?clean(track(bundle,door).title)+' · ':'')+(tents?'с шатрами':'без шатров')+' · финал '+clean(list.at(-1).id)+'</p>'+
     '<a href="'+href+'" download>Скачать маршрут · ZIP, около '+mb(totalBytes({files}))+'</a>'+
     '<p class="meta">Для второго телефона. Распакуйте архив до выхода. Внутри полные записи, реплики и порядок ручного запуска.</p>'
 }
+// The reserve uses the phone's native media controls, outside Web Audio.
+// Only one local URL is held at a time. No server or network is required.
+function sparePlayer(id) {
+  if (!saved || job || tester) return
+  const m=station
+  if (m) { m.pause(); checkpoint(true) }
+  const seq=listFor().flatMap(x=>x.cue?[x,track(saved,x.cue)]:[x])
+  let url='', generation=0, player, dirty=false
+  const reset=()=>{
+    ++generation
+    if (player) {player.pause(); player.removeAttribute('src'); player.load()}
+    if (url) {URL.revokeObjectURL(url);url=''}
+  }
+  panel('Запасной проигрыватель',
+    '<p>Полные записи на телефоне. Выберите файл и нажмите ▶. Реплики здесь играют отдельно. Переходы и громкость — вручную.</p>'+
+    '<select id="sparePick" aria-label="Запись">'+seq.map(f=>'<option value="'+clean(f.id)+'">'+clean(f.id)+' · '+(f.insert?'Реплика · ':'')+clean(f.title)+'</option>').join('')+'</select>'+
+    '<audio id="spare" controls playsinline preload="metadata"></audio><p class="meta" role="status" id="spareStatus"></p>'+
+    '<a class="spareLink" id="spareFile" hidden>Сохранить MP3</a>'+
+    '<button id="spareEnd" class="cta secondary">'+(m?'Вернуться к пульту':'К настройкам')+'</button>',reset)
+  player=$('spare')
+  const select=$('sparePick'), link=$('spareFile'), hint=$('spareStatus')
+  if (seq.some(f=>f.id===id)) select.value=id
+  const start=async()=>{
+    reset()
+    const f=track(saved,select.value), ticket=generation
+    hint.textContent='Открываем запись…'
+    show(link,false)
+    link.removeAttribute('href')
+    try {
+      const u=await audioUrl(f)
+      if (ticket!==generation) {URL.revokeObjectURL(u);return}
+      url=u
+      player.onloadedmetadata=()=>{
+        if (ticket!==generation) return
+        if (!dirty && f===m?.current && !m.done && m.at>0) player.currentTime=m.at
+        hint.textContent='Сохранённая позиция прогулки не изменится.'
+      }
+      player.onerror=()=>{if(ticket===generation && player.hasAttribute('src')) hint.textContent='Сохраните MP3 и откройте его в «Файлах».'}
+      player.src=u
+      link.href=u
+      link.download=f.id+' · '+f.title+'.mp3'
+      link.textContent='Сохранить MP3 · '+mb(f.bytes)
+      show(link,true)
+    } catch(e) { if(ticket===generation) hint.textContent=errText(e) }
+  }
+  select.onchange=()=>{dirty=true;start()}
+  $('spareEnd').onclick=closeSheet
+  start()
+}
+$('fallback').onclick=()=>sparePlayer(station?.current?.id)
 function help() {
   panel('Как вести прогулку',
     '<h3>Тема экрана</h3><div class="segments" role="group" aria-label="Тема">'+
@@ -102,16 +153,20 @@ function help() {
     '<h3>1. Сначала ярлык</h3><p>На iPhone откройте ссылку в Safari. Нажмите «Поделиться», затем «На экран „Домой“». Если есть переключатель «Открывать как веб-приложение», включите его. Откройте «Проводник» с экрана телефона.</p>'+
     '<p class="meta">Если появится запрос доступа, скопируйте ссылку из чата и вставьте её в пульт. При работе без ярлыка возвращайтесь в тот же браузер.</p>'+
     '<h3>2. До выхода</h3><p>По Wi-Fi загрузите звук. Дождитесь отметки «Готово без сети». Выключите Wi-Fi и мобильные данные, оставив Bluetooth. Откройте пульт заново и подключите передатчик. Наденьте наушники группы. Нажмите «Проверить звук», затем «Проверить реплику и переход». Эта проба не сдвинет место прогулки.</p>'+
-    '<p>Выберите маршрут и вариант финала. Откройте список сцен и сверьте порядок. Отключите лишние уведомления. Держите пульт открытым, экран включённым, а обычные файлы под рукой.</p>'+
+    '<p>Укажите, спрятана ли шкатулка, и выберите финал. Откройте список сцен и сверьте порядок. Отключите лишние уведомления. Держите пульт открытым, экран включённым, а обычные файлы под рукой.</p>'+
     '<h3>3. В пути</h3><p>«Старт» запускает сцену. На следующей точке нажмите «Дальше». Музыка сменится плавно. Чтобы сохранить весь проигрыш, откройте «Управление» до перехода. В остальных случаях голос вступит вскоре после нажатия.</p>'+
     '<p>Во время заданий под звуковой волной видно, когда снова зазвучит голос. У ёлки дайте записи доиграть. Колумб по умолчанию начнётся сам. В других сценах по окончании музыки пульт ждёт вас.</p>'+
-    '<p>В сцене 09 нажмите «Возвращаемся», если группа раздала конфеты. В 10 у двери нажмите «Заходим внутрь». Фон станет тише и вернётся сам. Если музыка уже закончилась, реплика прозвучит отдельно.</p>'+
-    '<h3>Если звук прервался</h3><p>Поставьте на паузу, проверьте вывод звука и нажмите «Продолжить». Чтобы найти нужный момент, откройте «Управление». Коснитесь названия маршрута вверху, чтобы выбрать другую сцену.</p>'+
+    '<p><b>Голос поверх музыки.</b> Не ставьте музыку на паузу. Нажмите зелёную кнопку, когда придёт время для реплики. Фон станет тише и вернётся сам. На паузе и после конца музыки голос звучит отдельно.</p>'+
+    (selection()?.entrances?'<p>В коридорах нажмите 3.2 на стеклянном переходе. В Главной конторе нажмите 4.4, когда все закончат писать. Пролог для сбора гостей можно пропустить.</p>':'')+
+    '<p>После миссии в 09 включите «Возвращение», если группа раздавала конфеты. В 10 у двери нажмите «Заходим внутрь».</p>'+
+    '<h3>Если звук прервался</h3><p>Поставьте на паузу, проверьте вывод звука и нажмите «Продолжить». Передвиньте пальцем указатель на волне и отпустите. В «Управлении» можно шагнуть на 10 секунд и открыть запасной проигрыватель. Коснитесь названия маршрута вверху, чтобы выбрать другую сцену.</p>'+
     '<p class="meta">Звук хранится на этом устройстве. Перед каждым выходом проверяйте, что все записи на месте. После очистки данных браузера их нужно загрузить заново.</p>'+
     (bundle && navOnline() && !station && !needsKey ? '<a href="/api/work/conductor/guide.pdf" target="_blank" rel="noopener noreferrer">Памятка для печати · PDF</a>':'')+
+    (saved && !job?'<button class="cta secondary" id="spareHelp">Запасной проигрыватель · MP3</button>':'')+
     backupLink()+
     '<button class="cta secondary" id="ok">Понятно</button>')
   $('ok').onclick = closeSheet
+  if ($('spareHelp')) $('spareHelp').onclick=()=>sparePlayer(station?.current?.id || '09')
   for (const [mode] of Object.entries(labels)) $('theme-'+mode).onclick=()=>{
     setTheme(mode)
     for (const key of Object.keys(labels)) pressed($('theme-'+key),mode===key)
@@ -122,13 +177,15 @@ $('guide').onclick = help
 let saved = null, available = null, readyOffline = false, needsKey = false, checking = false, bundle = null
 let job = null, hasUpdate = null, station = null, tester = null, launchKey = ''
 let rId = getPref('route',''), tents = getPref('tents',true) !== false
-const selection = () => bundle?.routes.find(r=>r.id === rId) || bundle?.routes[0]
-const listFor = () => route(bundle,selection().id,tents)
+let door = getPref('door','4.1')
+const selection = () => bundle?.routes.find(r=>r.id === rId) ?? bundle?.routes[0]
+const listFor = () => route(bundle,selection().id,tents,door)
 const markFor = () => restore(bundle,getPref('position'))
 function status(text = '', live = false) {
   const el = $(live ? 'liveStatus':'setupStatus')
   el.textContent = text
   show(el,!!text)
+  if (live) show($('fallback'),!!text && !!saved)
 }
 function errText(e) {
   if (e?.name === 'QuotaExceededError') return 'Мало памяти на телефоне. Освободите место и продолжите загрузку.'
@@ -146,7 +203,15 @@ function askKey() {
 }
 function preview() {
   if (!bundle) return
-  rId = selection().id
+  const walk=selection()
+  rId = walk.id
+  if (walk.entrances && !walk.entrances.includes(door)) door=walk.entrances[0]
+  const single=bundle.routes.length===1
+  $('walkTitle').textContent=single?bundle.release:'Маршрут'
+  show($('routes'),!single)
+  show($('doors'),!!walk.entrances)
+  pressed($('hideBox'),door===walk.entrances?.[0])
+  pressed($('readyBox'),door===walk.entrances?.[1])
   show($('connecting'),false); show($('choose'),true)
   $('routes').innerHTML=bundle.routes.map((r,i)=>'<button class="choice" data-route="'+clean(r.id)+'" aria-pressed="'+(r.id===rId)+'">'+
     '<span class="split"><span class="over">Маршрут '+(i+1)+'</span><span class="radio">'+icon('check')+'</span></span>'+
@@ -160,7 +225,9 @@ function preview() {
   pressed($('with'),tents)
   pressed($('without'),!tents)
   const list=listFor(), final=list.at(-1)
-  $('orderInfo').textContent='Финал '+final.id+' · '+(tents?'с шатрами':'без шатров')+' · '+selection().note.toLowerCase()
+  $('orderInfo').textContent=walk.entrances ?
+    'Вход '+door+' · финал '+final.id+' · 4 реплики поверх музыки' :
+    'Финал '+final.id+' · '+(tents?'с шатрами':'без шатров')+' · '+walk.note.toLowerCase()
   if (job) return
   const ready = !!(saved && saved.version === bundle.version && readyOffline)
   const update = !!(saved && available && saved.version !== available.version)
@@ -182,7 +249,7 @@ function preview() {
     (update?'Обновить программу':saved?'Проверить загрузку':'Загрузить звук')+(bytes?' · '+mb(bytes):'')+'</button>'
   const controls=[]
   if (ready) {
-    controls.push('<span class="ready">'+icon('check')+' Готово без сети · оба маршрута</span>')
+    controls.push('<span class="ready">'+icon('check')+' Готово без сети · '+(single?bundle.files.length+' записей':'оба маршрута')+'</span>')
     if (update) controls.push('<span class="notice">Можно загрузить «'+clean(available.release)+'». На телефоне пока «'+clean(saved.release)+'».</span>'+dl)
     if (mark) {
       const sc=track(bundle,mark.id)
@@ -192,8 +259,9 @@ function preview() {
     }
     controls.push('<button class="cta '+(mark?'secondary':'primary')+'" id="launch">'+(mark?'Новый прогон':'Открыть пульт')+icon('next')+'</button>'+
       '<button class="cta secondary" id="checkAudio">'+icon('sound')+' Проверить звук</button>')
+    if(walk.opening) controls.push('<button class="plain" id="prologue">'+icon('play')+' Пролог для сбора гостей</button>')
   } else {
-    controls.push(dl + '<p class="meta">Одной загрузкой для обоих маршрутов. Оставьте пульт открытым до конца проверки.</p>')
+    controls.push(dl + '<p class="meta">Все варианты сохранятся на телефоне. Держите пульт открытым до конца загрузки.</p>')
   }
   $('controls').innerHTML=controls.join('')
   $('tools').innerHTML='<button class="plain" id="sync" '+(checking?'disabled':'')+'>'+icon('retry')+(checking?'Сверяем…':'Проверить обновления')+'</button>'+
@@ -203,12 +271,17 @@ function preview() {
   if ($('launch')) $('launch').onclick=()=> mark ?
     question('Начать сначала?', 'Новая прогулка заменит сохранённую позицию после запуска звука.', 'Открыть первую сцену',()=>openDesk()) :
     openDesk()
+  if ($('prologue')) $('prologue').onclick=()=>mark?
+    question('Открыть пролог?', 'Запуск пролога заменит сохранённую позицию.', 'Открыть пролог',()=>openDesk(null,0)) : openDesk(null,0)
   if ($('resume')) $('resume').onclick=()=>openDesk(mark)
   $('sync').onclick=()=>sync('',true)
-  if ($('preflight')) $('preflight').onclick=()=>download(saved)
+  if ($('preflight')) $('preflight').onclick=() => download(saved)
 }
 for(const [key,val] of [['with',true],['without',false]]) $(key).onclick=()=>{
   if(!job) { tents=val; savePref('tents',tents); preview() }
+}
+for(const [key,i] of [['hideBox',0],['readyBox',1]]) $(key).onclick=()=>{
+  if (!job && selection().entrances) {door=selection().entrances[i]; savePref('door',door);preview()}
 }
 $('order').onclick=()=>order(false)
 $('enterLink').onsubmit=e=>{
@@ -316,7 +389,7 @@ async function download(p) {
     '<button class="plain" id="stopLoad">Приостановить</button>'
   $('tools').replaceChildren()
   $('stopLoad').onclick=()=>ctl.abort()
-  const disabled=[$('order'),$('with'),$('without'),...$('routes').children]
+  const disabled=[$('order'),$('with'),$('without'),$('hideBox'),$('readyBox'),...$('routes').children]
   disabled.forEach(b=>b.disabled=true)
   try {
     const fresh=await installProgram(p,x=>{
@@ -357,7 +430,7 @@ function checkpoint(force = false) {
   if (!force && (!m.audible || now - lastSaved < 2600)) return
   lastSaved=now
   if (m.done && !m.list[m.index+1] && !m.cue) savePref('position',null)
-  else savePref('position',{version:bundle.version,route:rId,tents,id:m.current.id,time:m.at,done:m.done,
+  else savePref('position',{version:bundle.version,route:rId,tents,door,id:m.current.id,time:m.at,done:m.done,
     cueDone:m.cueDone, full:m.full, auto:m.auto,
     pausedCue:m.cue?{at:m.cueAt,bed:m.cue.withBed}:null})
 }
@@ -379,11 +452,40 @@ function outline(f) {
   $('envelope').setAttribute('d',d)
   $('mark').setAttribute('d',f.tail?'M'+(352*f.tail/f.duration)+' 0v68':'')
 }
+// Keep the running clock, checkpoints and interruption guard independent of
+// the visual preview. Commit one seek only when the operator releases a drag.
+let scrub=null, quietSince=0
+const wave=$('waveSeek')
+const cancelScrub=()=>{
+  scrub=null
+  $('wave').classList.remove('drag')
+}
+wave.oninput=()=>{
+  const m=station
+  if (!m || wave.disabled) return
+  scrub={scene:m.current,position:Number(wave.value)}
+  $('wave').classList.add('drag')
+  liveTime()
+}
+wave.onchange=()=>{
+  const pick=scrub
+  cancelScrub()
+  if (pick && !wave.disabled && station?.current===pick.scene && station.seek(pick.position)) {
+    checkpoint(true)
+    quietSince=0
+  }
+  liveTime()
+}
+wave.onpointercancel=cancelScrub
+wave.onblur=cancelScrub
 function liveTime() {
   const m=station
   if (!m || m.closed) return
   const f=m.current
-  const t=m.busy ? 0 : Math.min(f.duration,m.at)
+  const actual=m.busy ? 0 : Math.min(f.duration,m.at)
+  const t=scrub?.scene===f?scrub.position:actual
+  if(!scrub) wave.value=actual
+  wave.setAttribute('aria-valuetext',clock(t)+' из '+clock(f.duration))
   if (sheet.open && $('seek') && $('seekSet')?.hidden && document.activeElement !== $('seek')) {
     $('seek').value=t
     setText($('atTime'),clock(t))
@@ -391,33 +493,51 @@ function liveTime() {
   const x=Math.min(352,t/f.duration*352).toFixed(2)
   $('playedWidth').setAttribute('width',x)
   $('pointer').setAttribute('transform','translate('+x+' 0)')
-  setText($('currentTime'), clock(m.done?Math.ceil(f.duration):t))
-  setText($('remaining'),clock(m.done?0:Math.max(0,Math.ceil(f.duration)-Math.floor(t))))
+  setText($('currentTime'), clock(m.done&&!scrub?Math.ceil(f.duration):t))
+  setText($('remaining'),clock(m.done&&!scrub?0:Math.max(0,Math.ceil(f.duration)-Math.floor(t))))
   let sentence, ending=f.tail && t>=f.tail
   const note=stageNote(f,t,m.cueDone)
   const advice=$('explain')
-  setText(advice,note.text)
-  if(advice.hidden === !!note.text) show(advice,!!note.text)
-  if (m.done) sentence=m.list[m.index+1]?'Ждём перехода':'Прогулка завершена'
-  else if (note.seconds) sentence='До голоса '+clock(note.seconds)
+  let message=note.text
+  if (m.cue) message=!m.cue.node?'Продолжите с того же слова.':m.cue.withBed?'Голос звучит поверх музыки. Фон вернётся сам.':'Идёт реплика без фона.'
+  else if (f.cue && !m.cueDone && ending && !m.playing && !m.starting)
+    message=m.done?'Музыка закончилась. Реплику можно включить отдельно.':'Для голоса поверх музыки сначала включите воспроизведение. На паузе прозвучит только голос.'
+  if (f.auto && !m.auto) message=message.replace('Колумб начнётся сам.', 'У моста нажмите «Дальше».')
+  setText(advice,message)
+  if(advice.hidden === !!message) show(advice,!!message)
+  if (scrub) sentence='Перейти к '+clock(t)
+  else if (m.cue) sentence=m.cue.node?'Звучит реплика':'Реплика на паузе'
+  else if (m.done) sentence=m.list[m.index+1]?'Ждём перехода':'Прогулка завершена'
+  else if (note.seconds) sentence=(f.id==='4.3' && t>=f.tail?'На открытку ':'До голоса ')+clock(note.seconds)
   else if (t<f.first-.2) sentence='До голоса '+clock(Math.ceil(f.first-t))
   else if (ending && f.auto && m.auto && m.list[m.index+1]?.id === f.auto)
     sentence='До голоса '+clock(Math.ceil(f.duration-t+m.list[m.index+1].first))
-  else if (ending) sentence=f.cue?'Музыка для реплики':'Музыка'
+  else if (ending) sentence=f.cue && !m.cueDone?'Музыка для реплики':'Музыка'
   else if (f.tail) sentence='До конца речи '+clock(Math.ceil(f.tail-t))
   else sentence='Сцена '+f.id
   setText($('timelineText'),sentence)
   if (m.cue && $('cueTime')) setText($('cueTime'),clock(Math.ceil(m.cue.buffer.duration-m.cueAt)))
-  if (m.playing && m.auto && f.auto && f.duration - t <= 8) {
-    setText($('after'),'Автопереход через '+clock(Math.ceil(f.duration - t)))
+  if (m.playing && m.auto && f.auto && f.duration - actual <= 8) {
+    setText($('after'), 'Автопереход через '+clock(Math.ceil(f.duration - actual)))
   }
   if (m.playing && !m.starting && !m.busy) {
-    if (t !== lastTime) { lastTime=t; guardTime=Date.now() }
-    else if (guardTime && !m.now.a.seeking && Date.now()-guardTime>6500) {
+    // Only count silence where the measured envelope predicts a signal.
+    // No monitoring of the microphone or of the Bluetooth output is involved.
+    const bin=Math.min(f.peaks.length-1,Math.floor(actual/f.duration*f.peaks.length))
+    if (!m.now.seeking && !m.fading && f.peaks[bin]>19 && m.signal<.00004) {
+      if (!quietSince) quietSince=Date.now()
+      if (Date.now()-quietSince>4800) {
+        m.pause()
+        playAlert('Нет сигнала. Нажмите «Продолжить» или откройте запасной проигрыватель.')
+        return
+      }
+    } else quietSince=0
+    if (actual !== lastTime) { lastTime=actual; guardTime=Date.now() }
+    else if (guardTime && !m.now.seeking && Date.now()-guardTime>6500) {
       m.pause()
       playAlert('Звук прервался. Проверьте передатчик и нажмите «Продолжить».')
     }
-  } else { lastTime=t;guardTime=Date.now() }
+  } else { lastTime=actual;guardTime=Date.now();quietSince=0 }
   checkpoint()
 }
 function renderDesk(m) {
@@ -425,9 +545,13 @@ function renderDesk(m) {
   const f=m.current, next=m.list[m.index+1], arm=!!m.cue, running=m.audible || m.starting
   if (f.id !== lastName) {
     lastName=f.id
+    cancelScrub()
+    quietSince=0
+    wave.max=Math.floor(10*(f.duration-.08))/10
     status('',true)
     $('strip').innerHTML=m.list.map((_,j)=>'<span class="'+(j===m.index?'current':j<m.index?'seen':'')+'"></span>').join('')
-    $('sceneNumber').textContent='Сцена '+f.id+' · '+(m.index+1)+' из '+m.list.length
+    const skip=selection().opening ? 1 : 0
+    $('sceneNumber').textContent=f.id===selection().opening?'Пролог':'Сцена '+f.id+' · '+(m.index+1-skip)+' из '+(m.list.length-skip)
     $('name').textContent=f.title
     $('length').textContent='/ '+clock(Math.ceil(f.duration))
     outline(f)
@@ -437,14 +561,16 @@ function renderDesk(m) {
   const mode=m.busy?'Подготовка':m.starting?'Запуск':m.fading?'Переход':m.cue?.node?'Реплика':m.playing?'Идёт звук':m.done?'Конец сцены':m.played?'Пауза':'К старту'
   $('mode').classList.toggle('on',m.audible)
   $('mode').innerHTML='<i class="dot"></i>'+mode
+  wave.disabled=m.busy || m.fading || m.starting || arm || !m.ready
+  if (wave.disabled) cancelScrub()
   const speak=$('speak')
   show(speak,!!f.cue)
   if(f.cue){
     const voice=track(bundle,f.cue)
     speak.disabled=(!m.buffer && !m.cueFailed)||m.fading||m.busy||m.starting||!m.ready
     speak.classList.toggle('active',arm)
-    const text=arm?'Остановить реплику':m.cueFailed?'Повторить загрузку':m.cueDone?'Повторить реплику':'Реплика'
-    speak.innerHTML=icon(arm?'stop':'cue')+'<span><small>'+text+'</small>'+clean(voice.title)+'</span><b class="time" id="cueTime">'+clock(Math.ceil(voice.duration))+'</b>'
+    const text=arm?'Остановить реплику':m.cueFailed?'Повторить загрузку':m.cueDone?'Повторить реплику':m.playing?'Голос поверх музыки':'Голос без музыки'
+    speak.innerHTML=icon(arm?'stop':'cue')+'<span><small>'+clean(voice.id)+' · '+text+'</small>'+clean(voice.title)+'</span><b class="time" id="cueTime">'+clock(Math.ceil(voice.duration))+'</b>'
   }
   const toggle=$('toggle')
   toggle.disabled=m.busy || !!m.restoring
@@ -453,7 +579,7 @@ function renderDesk(m) {
   const forward=$('forward')
   forward.disabled=m.busy||m.fading||arm||m.starting||!m.ready
   const labelNext=m.fading?'Переход…':next?'Дальше':'Завершить'
-  forward.innerHTML='<span>'+labelNext+'<small>'+clean(m.fading?f.title:next ? next.id+' · '+next.title:'Вернуться к маршрутам')+'</small></span>'+icon(m.fading?'cue':next?'next':'check')
+  forward.innerHTML='<span>'+labelNext+'<small>'+clean(m.fading?f.title:next ? next.id+' · '+next.title:'К настройкам')+'</small></span>'+icon(m.fading?'cue':next?'next':'check')
   $('adjust').disabled=m.busy||m.fading||m.starting||!m.ready
   $('openRoute').disabled=m.busy||m.fading||m.starting
   const info=$('after')
@@ -473,8 +599,8 @@ function openDesk(mark=null, pick=null) {
   bundle=saved
   status('',true)
   status()
-  if(mark) { rId=mark.route; tents=mark.tents }
-  savePref('route',rId); savePref('tents',tents)
+  if(mark) { rId=mark.route; tents=mark.tents; door=mark.door || door }
+  savePref('route',rId); savePref('tents',tents); savePref('door',door)
   const list=listFor()
   try {
     station=new SoundDesk(bundle,list,{change:renderDesk,warn:playAlert})
@@ -489,8 +615,8 @@ function openDesk(mark=null, pick=null) {
     $('headRouteText').textContent=selection().title+' · '+(tents?'шатры':'без шатров')
     window.scrollTo(0,0)
     liveLoop=setInterval(liveTime,130)
-    const i=mark?.index ?? pick ?? 0
-    m.select(i,mark?.time??null,{done:!!mark?.done,cueDone:!!mark?.cueDone,pausedCue:mark?.pausedCue, full:i===0 || !!list[i].keepIntro})
+    const i=mark?.index ?? pick ?? (selection().opening ? 1 : 0)
+    m.select(i,mark?.time??null,{done:!!mark?.done,cueDone:!!mark?.cueDone,pausedCue:mark?.pausedCue, full:i===0 || list[i].id==='01' || !!list[i].keepIntro})
     if (mark) notice('Позиция восстановлена')
   } catch(e) { if(station) leave(); status(errText(e)) }
 }
@@ -499,6 +625,7 @@ function leave(finished=false) {
   closeSheet()
   checkpoint(true)
   clearInterval(liveLoop)
+  cancelScrub()
   const m=station
   station=null
   m.close()
@@ -522,14 +649,14 @@ function order(live) {
     '<p class="meta">'+(tents?'С шатрами':'Без шатров')+' · '+clean(selection().note)+' · '+clean(bundle.release)+'</p>'+
     '<div id="sceneList">'+sequence.map((f,i)=>{
       const insert=track(bundle,f.cue)
-      const extra=insert?'Реплика «'+insert.title+'»':f.auto?'Переход к '+f.auto:''
+      const extra=insert?insert.id+' · '+insert.title+' поверх музыки':f.auto?'Переход к '+f.auto:f.id===selection().opening?'Пролог · по желанию':''
       const tag=allowed?'button':'div'
       return '<'+tag+' class="row '+(live && m.index===i?'current':'')+'" data-index="'+i+'"><span class="badge">'+clean(f.id)+'</span><span>'+clean(f.title)+
         (extra?'<small>'+clean(extra)+'</small>':'')+'</span><span class="time">'+clock(Math.ceil(f.duration))+'</span></'+tag+'>'
     }).join('')+'</div>'+
     (allowed?'<p class="meta">Выберите сцену. Звук начнётся только после нажатия «Старт».</p>':'')+
-    (live?'<button id="out" class="cta secondary">'+icon('back')+' К маршрутам</button>':'')+
-    '<button class="plain" id="backToDesk">'+(live?'Вернуться к пульту':'К выбору маршрута')+'</button>')
+    (live?'<button id="out" class="cta secondary">'+icon('back')+' К настройкам</button>':'')+
+    '<button class="plain" id="backToDesk">'+(live?'Вернуться к пульту':'К настройкам')+'</button>')
   for (const button of $('sceneList').querySelectorAll('button')) button.onclick=()=>{
     const i=Number(button.dataset.index)
     if (!live) {
@@ -538,7 +665,7 @@ function order(live) {
       else act()
     } else if (m.index===i) closeSheet()
     else question('Перейти к '+sequence[i].id+'?', 'Текущий звук остановится. «'+sequence[i].title+'» откроется на паузе.',
-      'Перейти',()=>{if(station===m){m.full=false;m.select(i,null,{full:i===0})}})
+      'Перейти',()=>{if(station===m){m.full=false;m.select(i,null,{full:i===0 || sequence[i].id==='01'})}})
   }
   $('backToDesk').onclick=closeSheet
   if(live) $('out').onclick=requestExit
@@ -556,13 +683,14 @@ function adjust() {
     '<div class="split"><b>'+clean(f.id)+' · '+clean(f.title)+'</b><span class="time" id="atTime">'+clock(pos)+'</span></div>'+
     (haveCue?'<p class="meta">Пока звучит реплика, перемотка недоступна.</p>':
     '<input aria-label="Новая позиция" class="range" type="range" id="seek" min="0" max="'+(f.duration-.08)+'" step=".1" value="'+pos+'">'+
-    '<div class="choices3"><button id="again">Сначала</button><button id="minus">−5 с</button><button id="plus">+5 с</button></div>'+
+    '<div class="choices3"><button id="again">Сначала</button><button id="minus">−10 с</button><button id="plus">+10 с</button></div>'+
     '<div id="seekSet" hidden><button id="applySeek" style="margin-top:12px" class="cta primary">Перейти</button></div>')+'</div>'+
     (next && next.first>2.6 && entry(next)>0 && !next.keepIntro && !f.auto ?
       toggleRow('longIntro','Всё вступление в '+next.id,'До голоса '+next.first.toLocaleString('ru-RU')+' с вместо '+(next.first-entry(next)).toLocaleString('ru-RU')+' с. Только для следующего перехода.',m.full):'')+
     (f.auto?toggleRow('auto','Автопереход к '+f.auto,'В конце этой сцены. Полное вступление сохранится.',m.auto):'')+
     '<button id="scenes" class="cta secondary">'+icon('list')+' Выбор сцены</button>'+
-    '<button id="out" class="plain">'+icon('back')+' К маршрутам</button>')
+    '<button id="spareHere" class="plain">Запасной проигрыватель · MP3</button>'+
+    '<button id="out" class="plain">'+icon('back')+' К настройкам</button>')
   if (!haveCue) {
     const slider=$('seek')
     const changed=()=>{
@@ -572,7 +700,7 @@ function adjust() {
       show($('seekSet'),true)
     }
     slider.oninput=changed
-    for (const [id,delta] of [['minus',-5],['plus',5],['again',0]]) $(id).onclick=()=>{
+    for (const [id,delta] of [['minus',-10],['plus',10],['again',0]]) $(id).onclick=()=>{
       slider.value=delta ? (+slider.value+delta) : 0
       changed()
     }
@@ -582,6 +710,7 @@ function adjust() {
   }
   if($('longIntro')) $('longIntro').onclick=()=>{m.setFull(!m.full);pressed($('longIntro'),m.full);checkpoint(true)}
   if($('auto')) $('auto').onclick=()=>{m.auto=!m.auto; pressed($('auto'),m.auto);renderDesk(m);checkpoint(true)}
+  $('spareHere').onclick=()=>sparePlayer(f.id)
   $('scenes').onclick=()=>order(true)
   $('out').onclick=requestExit
 }
@@ -610,9 +739,9 @@ $('forward').onclick=()=>{
   }
   const go=()=>{ if(station===m && m.current===f) m.advance() }
   const early=!m.done && m.at < (f.tail??f.first)-.05
-  if (early || (!m.done && f.auto && m.auto) || f.id==='10' && !m.cueDone) {
+  if (early || (!m.done && f.auto && m.auto) || f.cue && f.id!=='09' && !m.cueDone) {
     const body=early ? 'Основной текст ещё не закончился. Если группа готова, можно перейти сейчас.' :
-      f.auto?'До Колумба ещё есть время. Можно дождаться автоматического перехода.':'Реплика «Заходим внутрь» ещё не звучала. Начать финал без неё?'
+      f.auto?'До Колумба ещё есть время. Можно дождаться автоматического перехода.':'Реплика «'+track(bundle,f.cue).title+'» ещё не прозвучала целиком. Пропустить её?'
     question('Перейти к '+next.id+'?',body,'Да, перейти',go)
   } else go()
 }
@@ -625,7 +754,7 @@ $('speak').onclick=()=>{
   if (m.cue) { m.stopCue(); return }
   const act=()=>{ if(station===m && m.current===f) m.insert() }
   if (m.cueDone || !m.done && m.at < f.tail-.05)
-    question(m.cueDone?'Повторить реплику?':'Запустить раньше?',m.cueDone?'Группа уже слышала эту запись.':'Сейчас реплика может наложиться на основной голос.','Включить реплику',act)
+    question(m.cueDone?'Повторить реплику?':'Запустить раньше?',m.cueDone?'Группа уже слышала эту запись.':m.playing?'Сейчас реплика может наложиться на основной голос.':'На паузе реплика прозвучит без фона. Для наложения сначала запустите музыку.','Включить реплику',act)
   else act()
 }
 // A short, optional check on the actual transmitter. Same two media decks
@@ -645,7 +774,7 @@ async function tryButtons() {
     finish()
     panel('Проба кнопок','<p>'+clean(text)+'</p>'+
       '<p class="meta">Позиция прогулки не изменилась. Если звук пропадал, проверьте вывод на передатчик. Держите под рукой обычные записи.</p>'+
-      '<button id="doneTrial" class="cta primary">К маршрутам</button>'+
+      '<button id="doneTrial" class="cta primary">К настройкам</button>'+
       '<button id="repeatTrial" class="cta secondary">'+icon('retry')+' Повторить пробу</button>')
     $('doneTrial').onclick=closeSheet
     $('repeatTrial').onclick=()=>{closeSheet();tryButtons()}
@@ -675,8 +804,8 @@ async function tryButtons() {
     m=tester=new SoundDesk(saved,[a,b],{warn:result,change:step})
     hold(true)
     panel('Проба кнопок',
-      '<p id="trialMessage">Сейчас играет музыка из сцены 09. Нажмите «Возвращаемся», чтобы проверить голос поверх музыки.</p>'+
-      '<button id="trialAction" class="cta cue" disabled>'+icon('cue')+'<span><small>Реплика</small>Возвращаемся</span></button>'+
+      '<p id="trialMessage">Сейчас играет музыка из сцены 09. Нажмите зелёную кнопку, чтобы услышать голос поверх музыки.</p>'+
+      '<button id="trialAction" class="cta cue" disabled>'+icon('cue')+'<span><small>Голос поверх музыки</small>Возвращение с миссии</span></button>'+
       '<button class="plain" id="trialStop">'+icon('stop')+' Остановить пробу</button>',finish)
     $('trialStop').onclick=closeSheet
     $('trialAction').onclick=()=>{
@@ -743,16 +872,17 @@ async function testAudio() {
 }
 document.addEventListener('visibilitychange',()=>{
   if (document.hidden) {
+    cancelScrub()
     if (tester) closeSheet()
     checkpoint(true)
   } else if (keeping) {
     hold(true)
-    if (station?.audible && (station.ctx.state!=='running' || station.playing && station.now.a.paused))
+    if (station?.audible && (station.ctx.state!=='running' || station.playing && station.now.paused))
       station.interrupted(station.now)
   }
 })
 window.addEventListener('pagehide',()=>{
-  if (tester) closeSheet()
+  if (tester || $('spare')) closeSheet()
   if (station) { station.pause();checkpoint(true) }
 })
 window.addEventListener('hashchange',()=>{

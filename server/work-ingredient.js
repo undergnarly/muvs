@@ -81,4 +81,36 @@ const routes = [
   { id: 'office', title: 'Через Бюро', note: 'Без письма', steps: ['05', ...common], finals: ['11', '11А'] },
   { id: 'museum', title: 'Через музей', note: 'С письмом', steps: ['М', ...common], finals: ['11М', '11МА'] },
 ];
-module.exports = { release: 'Репетиция второй части', complete: false, routes, review, guide: [] };
+// Keep the rehearsal behind the old API until previously installed phones
+// update their interface. Never feed its shorter scene list to a fresh install.
+const first = {
+  release: 'Маршрут 1 · Бюро', complete: true,
+  routes: [{
+    id: 'office', title: 'Через Бюро', note: 'Открытки в Главной конторе',
+    steps: ['00', '01', '02', '3.1', '4.1', '4.3', '4.5', '05', ...common],
+    opening: '00', entrances: ['4.1', '4.2'], finals: ['11', '11.1'],
+  }],
+  review: {
+    '4b': { ...review['4b'], title: 'От Бюро к шоколадному цеху' },
+    '6': review['6'], '7a': review['7a'],
+    '5': { ...review['5'], hint: 'После слов «За напарника держись!» идите к мосту. Колумб начнётся сам.' },
+    '7b': { ...review['7b'], id: '09.1', title: 'Возвращение с миссии' },
+    '8': { ...review['8'], cue: '10.1' },
+    '8b': { ...review['8b'], id: '10.1' },
+    '9': { ...review['9'], title: 'Финал с шоколадкой с шатрами', hint: 'В шатрах. После финала снимите наушники. Видео и музыка на колонках запускаются отдельно.' },
+    '9open': { ...review['9open'], id: '11.1', title: 'Финал с шоколадкой без шатров', hint: 'В начале 15 секунд, чтобы сесть. Видео и музыка на колонках запускаются отдельно.' },
+  },
+  guide: require('./work-ingredient-scenes.json'),
+};
+// Gains apply only to the external cue and the bed underneath it. The
+// original performances and regular scene levels remain unchanged.
+const cueMix = {
+  '3.2': { bed: .18, voice: .94 },
+  '4.4': { bed: .73, voice: .795 },
+  '09.1': { bed: .285, voice: 1 },
+  '10.1': { bed: .42, voice: 1 },
+};
+for (const f of [...first.guide, ...Object.values(first.review)]) {
+  if (f.insert && cueMix[f.id]) f.mix = cueMix[f.id];
+}
+module.exports = { release: 'Репетиция второй части', complete: false, routes, review, guide: [], first };

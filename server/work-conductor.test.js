@@ -49,7 +49,7 @@ function example(t) {
   data.tracks.push({scene:'letter',shared:true,file:digest('letter'),id:makeKey()})
   data.tracks.push({...data.tracks[0],file:digest('raw'),shared:false})
   for(const x of data.tracks) fs.writeFileSync(path.join(media,x.file),'demo-'+x.scene)
-  for(const x of plan.guide) fs.writeFileSync(path.join(media,x.media.file),'demo-extra-'+x.id)
+  for(const x of [...plan.guide,...plan.first.guide]) fs.writeFileSync(path.join(media,x.media.file),'demo-extra-'+x.id)
   const commit=()=>fs.writeFileSync(file,JSON.stringify(data))
   commit()
   return {dir,data,media,commit}
@@ -120,6 +120,48 @@ test('Revocable invitation does not grant a review session or access to drafts',
     a.ok(cues.every(id=>entries.some(([n])=>n.startsWith('Реплики/'+id+' · '))))
     a.ok(entries.every(([n,x])=>!n.includes('..') && !n.includes('PRIVATE') && !x.includes(data.share) &&
       x!=='demo-letter' && !x.includes('PRIVATE')))
+  }
+  // The same invitation and install can update from a rehearsal to route 1.
+  const full=await request('/conductor/program?v=2',cfg)
+  a.equal(full.status,200)
+  const first=await full.json(), api=await import('../public/p/program.js')
+  api.checkProgram(first)
+  a.notEqual(first.version,p.version)
+  a.equal(first.complete,true)
+  a.equal(first.routes.length,1)
+  a.equal(first.files.length,20)
+  a.ok(!JSON.stringify(first).includes('PRIVATE'))
+  const walk=first.routes[0]
+  const spot=(id,t,done=false)=>api.stageNote(api.track(first,id),t,done)
+  a.match(spot('3.1',302).text,/стеклянном/)
+  a.match(spot('3.1',302,true).text,/двери/)
+  a.equal(spot('4.3',581.25).seconds,90)
+  a.match(spot('4.3',604,true).text,/лестнице/)
+  a.equal(spot('09',127.845).seconds,20)
+  a.equal(api.track(first,'09').first,5)
+  a.equal(api.entry(api.track(first,'09')),0)
+  a.equal((await request('/conductor/audio/'+api.track(first,'01').sha,cfg)).status,404)
+  a.equal((await request('/conductor/audio/'+api.track(first,'01').sha+'?v=2',cfg)).status,200)
+  const root='/conductor/backup/'+first.version+'/office/'
+  a.equal((await request(root+'tents.zip?v=2&door=anything',cfg)).status,400)
+  for (const [j,door] of walk.entrances.entries()) for(const tents of [true,false]){
+    const list=api.route(first,walk.id,tents,door)
+    const ids=list.map(f=>f.id)
+    a.deepEqual(ids,['00','01','02','3.1',door,'4.3','4.5','05','06','07','08','09','10',tents?'11':'11.1'])
+    a.deepEqual(list.filter(f=>f.cue).map(f=>f.cue),['3.2','4.4','09.1','10.1'])
+    const mark={route:walk.id,version:first.version,tents,door,id:door,time:12.4}
+    a.equal(api.restore(first,mark).index,4)
+    a.equal(api.restore(first,{...mark,door:walk.entrances[1-j]}),null)
+    a.equal(api.restore(first,{...mark,door:'3.2'}),null)
+    const url=root+(tents?'tents':'open')+'.zip?v=2&door='+(j?'ready':'hide')
+    const zip=await request(url,cfg)
+    a.equal(zip.status,200)
+    const entries=await inspectZip(Buffer.from(await zip.arrayBuffer()))
+    const seq=new Map(entries).get('Прослушать подряд.m3u8').trim().split(/\r?\n/).slice(1)
+    a.equal(seq.length,14)
+    a.ok(seq.every((path,k)=>path.endsWith('('+ids[k]+').mp3')))
+    a.equal(entries.filter(([n])=>n.startsWith('Реплики/')).length,4)
+    a.equal(entries.length,21)
   }
   data.share=makeKey();commit()
   a.equal((await request(sid,cfg)).status,403)

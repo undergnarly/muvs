@@ -1,7 +1,7 @@
 // The complete running order and cue points are part of each saved edition.
 // Keep this module DOM-free. The same checks are run on stage and during QA.
 const safe = (ok) => { if (!ok) throw new Error('Проверьте версию программы у студии.') }
-const validId = s => typeof s === 'string' && /^[\wА-ЯЁ-]{1,24}$/.test(s)
+const validId = s => typeof s === 'string' && /^[\wА-ЯЁ-]{1,24}(?:\.[0-9]{1,3})?$/.test(s)
 export function checkProgram(p) {
   safe(p?.schema === 1 && /^[a-f0-9]{20}$/.test(p.version) && typeof p.complete === 'boolean')
   safe(Array.isArray(p.files) && p.files.length > 0 && p.files.length < 80)
@@ -14,6 +14,8 @@ export function checkProgram(p) {
       Number.isFinite(f.first) && f.first >= 0 && f.first < f.duration)
     safe(Array.isArray(f.peaks) && f.peaks.length <= 600 && f.peaks.every(v => Number.isInteger(v) && v >= 0 && v <= 255))
     if (f.tail != null) safe(f.tail >= f.first && f.tail <= f.duration)
+    if (f.mix != null) safe(f.insert && [f.mix.voice,f.mix.bed].every(g=>Number.isFinite(g) && g>0 && g<=1))
+    if (f.releaseAt != null) safe(f.insert && Number.isFinite(f.releaseAt) && f.releaseAt>=f.first && f.releaseAt<=f.duration)
     if (f.prompts != null) {
       safe(Array.isArray(f.prompts) && f.prompts.length <= 200)
       let end = 0
@@ -31,8 +33,11 @@ export function checkProgram(p) {
     safe(validId(item.id) && !seen.has(item.id) && Array.isArray(item.steps) && item.steps.length &&
       Array.isArray(item.finals) && item.finals.length === 2)
     seen.add(item.id)
-    for (const tents of [true, false]) {
-      const list = route(p, item.id, tents)
+    if (item.opening) safe(item.opening === item.steps[0] && item.steps.length > 1)
+    if (item.entrances) safe(Array.isArray(item.entrances) && item.entrances.length === 2 &&
+      item.steps.includes(item.entrances[0]) && !item.steps.includes(item.entrances[1]) && item.entrances.every(validId))
+    for (const door of item.entrances || ['']) for (const tents of [true, false]) {
+      const list = route(p, item.id, tents, door)
       safe(new Set(list).size === list.length)
       list.forEach((f, i) => {
         safe(f && !f.insert && (!f.cue || track(p, f.cue)?.insert))
@@ -47,18 +52,27 @@ export function track(p, id) { return p.files.find(f => f.id === id) }
 // never leaves a stale countdown or a reminder from another activity.
 export function stageNote(f, t, cueDone = false) {
   const task = f.prompts?.find(x => t >= x.from && t < x.until)
-  if (task) return { text: task.text, seconds: task.count ? Math.ceil(task.until - t) : null }
+  if (task && !(cueDone && t >= f.tail && f.cue)) return { text: task.text, seconds: task.count ? Math.ceil(task.until - t) : null }
   let text = f.hint || ''
-  if (t >= f.tail && f.cue && cueDone)
-    text = f.id === '09' ? 'Группа собралась? Нажмите «Дальше», чтобы запустить паровозик.' :
-      'Когда все войдут, нажмите «Дальше», чтобы начать финал.'
+  if (t >= f.tail && f.cue) {
+    if (cueDone) text = ({
+      '3.1': 'Дойдите до двери Бюро. У двери нажмите «Дальше».',
+      '4.3': 'Дождитесь, когда все оденутся. На лестнице нажмите «Дальше».',
+      '09': 'Группа собралась? Нажмите «Дальше», чтобы запустить паровозик.',
+      '10': 'Когда все войдут, нажмите «Дальше», чтобы начать финал.',
+    })[f.id] || text
+    else if (f.cue === '3.2') text = 'На стеклянном переходе нажмите «Голос поверх музыки».'
+    else if (f.cue === '4.4') text = 'Закончили писать? Нажмите «Голос поверх музыки».'
+  }
   if (f.id === '09' && t < f.first) text = 'Переход от ёлки. Соберите группу у следующей точки.'
-  if (t >= f.tail && !f.cue && f.id.startsWith('11')) text = 'Дайте финальной музыке доиграть.'
+  if (t >= f.tail && !f.cue && f.id.startsWith('11')) text = 'Дайте музыке доиграть. После финала снимите наушники. Видео запускается отдельно.'
   return { text, seconds: null }
 }
-export function route(p, id, tents = true) {
+export function route(p, id, tents = true, door = '') {
   const current = p.routes.find(x => x.id === id) || p.routes[0]
-  return current.steps.concat(current.finals[tents ? 0 : 1]).map(key => track(p, key))
+  const alt = current.entrances
+  return current.steps.concat(current.finals[tents ? 0 : 1]).map(key =>
+    track(p, alt && key === alt[0] && door === alt[1] ? alt[1] : key))
 }
 export const totalBytes = p => [...new Map(p.files.map(f => [f.sha, f.bytes])).values()].reduce((a,b) => a+b,0)
 export const mb = n => (n / 1000000).toFixed(n < 1e7 ? 1 : 0).replace('.', ',') + ' МБ'
@@ -79,7 +93,7 @@ export function jump(list, i, t, full = false) {
   const a = list[i], b = list[i+1]
   if (!b) return null
   const elapsed = Math.max(0, a.duration - t)
-  // Preserve the exact 30 s gap at the tree. When the operator skips ahead
+  // Keep the recorded gap at the tree. When the operator skips ahead
   // manually, retain up to the entire intro of the next scene.
   const auto = a.auto === b.id
   const start = entry(b, auto || full)
@@ -89,7 +103,9 @@ export function jump(list, i, t, full = false) {
 export function restore(p, mark) {
   if (!mark || mark.version !== p.version || !p.routes.some(r => r.id === mark.route) ||
       typeof mark.tents !== 'boolean' || !Number.isFinite(mark.time)) return null
-  const list = route(p, mark.route, mark.tents)
+  const choices = p.routes.find(r => r.id === mark.route).entrances
+  if (choices && !choices.includes(mark.door)) return null
+  const list = route(p, mark.route, mark.tents, mark.door)
   const index = list.findIndex(x => x.id === mark.id)
   if (index < 0) return null
   return { ...mark, index, time: located(mark.time, list[index]) }

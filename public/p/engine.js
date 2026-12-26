@@ -1,5 +1,6 @@
-import { audioData, audioUrl, withTimeout } from './storage.js?b=05'
-import { entry, fadeTime, jump, located, track } from './program.js?b=05'
+import { audioData, withTimeout } from './storage.js?b=06'
+import { BufferDeck } from './deck.js?b=06'
+import { entry, fadeTime, jump, track } from './program.js?b=06'
 
 const WARN = 'Звук остановлен. Проверьте наушники и нажмите «Продолжить».'
 const fail = e => e?.name === 'NotAllowedError' ? 'Коснитесь «Продолжить», чтобы включить звук.' :
@@ -26,94 +27,14 @@ function fadePair(ctx, incoming, outgoing, length) {
     outgoing.gain.linearRampToValueAtTime(Math.cos(Math.PI*i/48),at)
   }
 }
-const silent = () => {
-  // A very short, silent local sound lets both reusable players receive the
-  // operator's first touch. No microphone, requests or synthetic music.
-  const a = new ArrayBuffer(44+2400)
-  const view = new DataView(a)
-  const text = (s,i) => [...s].forEach((c,n) => view.setUint8(i+n,c.charCodeAt(0)))
-  text('RIFF',0); view.setUint32(4,a.byteLength-8,true); text('WAVEfmt ',8)
-  view.setUint32(16,16,true); view.setUint16(20,1,true); view.setUint16(22,1,true)
-  view.setUint32(24,24000,true); view.setUint32(28,48000,true)
-  view.setUint16(32,2,true); view.setUint16(34,16,true)
-  text('data',36); view.setUint32(40,2400,true)
-  return URL.createObjectURL(new Blob([a],{type:'audio/wav'}))
+// Keep the output graph from the sound check alive for the show. On iPhone
+// a freshly created media-element graph could advance with no sound.
+let output, idle
+function context(AudioCtx) {
+  clearTimeout(idle)
+  if (!output || output.state==='closed') output=new AudioCtx({latencyHint:'playback'})
+  return output
 }
-class Deck {
-  constructor(ctx, bus, ended, stopped) {
-    this.ctx = ctx
-    const a = this.a = new Audio()
-    a.preload = 'auto'
-    a.setAttribute('playsinline', '')
-    this.input = ctx.createMediaElementSource(a)
-    this.trim = ctx.createGain()
-    this.trim.gain.value = 0
-    this.input.connect(this.trim).connect(bus)
-    a.onended = () => { if (a.ended && this.file) ended(this) }
-    a.onpause = () => { if (a.paused && !a.ended && this.file && this.wanted) stopped(this) }
-    a.onerror = () => { if (a.error && this.file && this.wanted) stopped(this) }
-    this.seq = 0
-  }
-  prime() {
-    this.url = this.a.src = silent()
-    this.a.play()?.catch(() => {})
-  }
-  clear() {
-    this.seq++
-    this.wanted = false
-    this.ready = false
-    this.pending = null
-    this.file = null
-    this.a.pause()
-    this.a.onloadedmetadata = null
-    ramp(this.ctx, this.trim, 0, 0)
-    if (this.url) {
-      this.a.removeAttribute('src')
-      this.a.load()
-      URL.revokeObjectURL(this.url)
-      this.url = null
-    }
-  }
-  async load(f, sec) {
-    this.clear()
-    if (!f) return
-    const ticket = this.seq
-    this.file = f
-    const url = await audioUrl(f)
-    if (ticket !== this.seq) { URL.revokeObjectURL(url); return }
-    this.url = this.a.src = url
-    this.a.load()
-    this.seek(sec)
-    this.ready = true
-  }
-  seek(time) {
-    const where = located(time,this.file)
-    this.pending = where
-    const set = () => {
-      if (this.file && this.pending != null) {
-        this.a.currentTime = this.pending
-        this.pending = null
-      }
-    }
-    if (this.a.readyState) set()
-    else this.a.onloadedmetadata = set
-  }
-  get position() { return this.pending ?? this.a.currentTime ?? 0 }
-  freeze() {
-    this.wanted = false
-    this.a.pause()
-    ramp(this.ctx, this.trim, 0, 0)
-  }
-  close() {
-    this.clear()
-    this.input.disconnect()
-    this.trim.disconnect()
-    this.a.onended = this.a.onpause = this.a.onerror = null
-  }
-}
-
-// Reuse two streaming media elements. Only a short spoken insert is decoded
-// into memory. A local URL exists for the current and the next recording at most.
 export class SoundDesk {
   constructor(program, list, options = {}) {
     this.program = program
@@ -134,7 +55,7 @@ export class SoundDesk {
     if (navigator.audioSession) {
       try { navigator.audioSession.type = 'playback' } catch { /* Use the default media session. */ }
     }
-    const c = this.ctx = new AudioCtx({latencyHint:'playback'})
+    const c = this.ctx = context(AudioCtx)
     this.bed = c.createGain()
     this.master = c.createGain()
     this.master.gain.value = .91
@@ -143,13 +64,16 @@ export class SoundDesk {
     this.samples = new Float32Array(this.meter.fftSize)
     this.bed.connect(this.master)
     this.master.connect(this.meter).connect(c.destination)
-    const create = () => new Deck(c,this.bed,d=>this.ended(d),d=>this.interrupted(d))
+    const create = () => new BufferDeck(c,this.bed,d=>this.ended(d),d=>this.interrupted(d))
     this.now = create()
     this.next = create()
-    // Prime only in the guide's explicit open/test gesture.
+    // Unlock this exact graph synchronously in the user's opening gesture.
     this.wake().catch(()=>{})
-    this.now.prime()
-    this.next.prime()
+    const unlock=c.createBufferSource()
+    unlock.buffer=c.createBuffer(1,256,c.sampleRate)
+    unlock.connect(c.destination)
+    unlock.onended=()=>unlock.disconnect()
+    unlock.start()
     c.onstatechange = () => {
       if (!this.closed && ['interrupted','suspended'].includes(c.state) && this.audible && !this.starting)
         this.interrupted(this.now)
@@ -185,7 +109,7 @@ export class SoundDesk {
     this.done = done
     this.restoring = pausedCue && this.list[index].cue ? pausedCue : null
     this.cueDone = cueDone
-    this.played = !!(done || time > 0)
+    this.played = !!(done || time > 0 || pausedCue)
     this.index = index
     this.buffer = null
     this.change()
@@ -232,7 +156,7 @@ export class SoundDesk {
     this.change()
   }
   async play() {
-    if (this.busy || this.starting || this.closed || !this.ready || this.audible) return
+    if (this.busy || this.starting || this.closed || !this.ready || this.audible || this.now.seeking) return
     if (this.done && !this.cue) return
     const turn = ++this.turn
     this.starting = true
@@ -243,7 +167,7 @@ export class SoundDesk {
       if (withBed) {
         ramp(this.ctx,this.now.trim,0,0)
         this.now.wanted = true
-        start.push(securePlay(this.now.a))
+        start.push(securePlay(this.now))
       }
       this.change()
       await Promise.all([resumed,...start])
@@ -303,20 +227,22 @@ export class SoundDesk {
     src.buffer = a.buffer
     const voice = a.level = this.ctx.createGain()
     src.connect(voice).connect(this.master)
-    ramp(this.ctx,voice,1,.012,0)
+    const insert = track(this.program,this.current.cue)
+    const bed = insert?.mix?.bed ?? .285
+    ramp(this.ctx,voice,insert?.mix?.voice ?? 1,.012,0)
     src.onended = () => { if (this.cue?.node === src) this.stopCue(true) }
     a.when = this.ctx.currentTime + .055
-    // Let the background recover underneath the reverberant tail of 10Б.
+    // Let the background return underneath each cue's reverberant tail.
     // All the words and the entire tail remain intact, even after a pause.
-    const release = Math.min(track(this.program,this.current.cue)?.releaseAt ?? a.buffer.duration, a.buffer.duration)
+    const release = Math.min(insert?.releaseAt ?? a.buffer.duration, a.buffer.duration)
     const holdUntil = Math.max(0, release - a.offset)
     const recovery = Math.max(.4, Math.min(1.5, a.buffer.duration - release))
     if (release <= a.offset) {
       const spent = Math.min(1,(a.offset-release)/recovery)
-      ramp(this.ctx,this.bed,1,recovery*(1-spent),.285+.715*spent)
+      ramp(this.ctx,this.bed,1,recovery*(1-spent),bed+(1-bed)*spent)
     } else {
-      ramp(this.ctx,this.bed,.285,Math.min(a.offset ? .025 : .16,holdUntil))
-      this.bed.gain.setValueAtTime(.285,a.when + holdUntil)
+      ramp(this.ctx,this.bed,bed,Math.min(a.offset ? .025 : .16,holdUntil))
+      this.bed.gain.setValueAtTime(bed,a.when + holdUntil)
       this.bed.gain.linearRampToValueAtTime(1,a.when + holdUntil + recovery)
     }
     src.start(a.when, a.offset)
@@ -375,12 +301,12 @@ export class SoundDesk {
         if (turn !== this.turn) return
       }
       const old = this.now
-      if (Math.abs(d.position - target.start) > .06 || d.a.ended) d.seek(target.start)
+      if (Math.abs(d.position - target.start) > .06) d.seek(target.start)
       ramp(this.ctx,d.trim,0,0)
       d.wanted = true
-      await Promise.all([resumed,securePlay(d.a)])
+      await Promise.all([resumed,securePlay(d)])
       if (turn !== this.turn) { if (d !== this.now) d.freeze(); return }
-      const mix = this.playing && !this.done && !old.a.paused
+      const mix = this.playing && !this.done && !old.paused
       this.now = d
       this.next = old
       this.generation++
@@ -434,6 +360,12 @@ export class SoundDesk {
     this.now.close()
     this.next.close()
     this.ctx.onstatechange = null
-    this.ctx.close().catch(()=>{})
+    this.bed.disconnect()
+    this.master.disconnect()
+    this.meter.disconnect()
+    const c=this.ctx
+    idle=setTimeout(()=>{
+      if(c===output && !c.onstatechange && c.state==='running') c.suspend().catch(()=>{})
+    },900)
   }
 }
