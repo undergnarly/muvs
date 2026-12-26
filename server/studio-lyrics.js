@@ -20,6 +20,20 @@ const validFields = a => a && typeof a==='object' && !Array.isArray(a) &&
   (a.needsEdit==null || typeof a.needsEdit==='boolean');
 const rows = text => text.split(/\r?\n/).map((text,index)=>({text,index})).filter(row=>isLyric(row.text));
 
+// Twelve ticks per quarter keep straight and triplet subdivisions on the same integer grid.
+const rhythmLimit = 4*60*60;
+function validRhythm({bpm,origin,hits}) {
+  return Number.isFinite(bpm) && bpm>=20 && bpm<=400 &&
+    Number.isFinite(origin) && origin>=0 && origin<=rhythmLimit &&
+    Array.isArray(hits) && hits.length<=8192 && hits.every((hit,i)=>{
+      if (!Array.isArray(hit) || hit.length!==2) return false;
+      const [tick,division]=hit;
+      return Number.isSafeInteger(tick) && tick>=0 && (!i || tick>hits[i-1][0]) &&
+        Number.isInteger(division) && division>=1 && division<=4 && tick%(12/division)===0 &&
+        origin+tick*60/(12*bpm)<=rhythmLimit;
+    });
+}
+
 // Match by text. Repeats must also occupy the same lyric positions, ignoring headings and blanks.
 function links(source, target) {
   function positions(list) {
@@ -77,6 +91,37 @@ module.exports = function lyrics({root, check, atomic}) {
   function describe({id,title,text,revision,updatedAt,annotations}) {
     return {id,title,text,revision,updatedAt,annotations,rehearsal:paired(id)};
   }
+
+  // Independent of text revisions so saving a groove never invalidates an open lyric editor.
+  const rhythmFile = id => file(id,'.rhythm.json');
+  function rhythm(id) {
+    const target = rhythmFile(id);
+    const stat = fs.lstatSync(target,{throwIfNoEntry:false});
+    if (!stat) return {revision:0};
+    const invalid = 'Не удалось прочитать ритм';
+    check(stat.isFile(),invalid,500);
+    const saved = read(target,documentLimit);
+    check(saved && validRhythm(saved) && Number.isSafeInteger(saved.revision) && saved.revision>0 &&
+      typeof saved.updatedAt==='string' && Number.isFinite(Date.parse(saved.updatedAt)),invalid,500);
+    const {revision,bpm,origin,hits,updatedAt}=saved;
+    return {revision,bpm,origin,hits,updatedAt};
+  }
+  router.get('/:id/rhythm',(req,res)=>{
+    requireDocument(req.params.id);
+    res.json(rhythm(req.params.id));
+  });
+  router.put('/:id/rhythm',(req,res)=>{
+    const {id}=req.params;
+    requireDocument(id);
+    const previous=rhythm(id);
+    check(req.body?.revision===previous.revision,'Ритм изменился на другом устройстве. Обнови запись.',409);
+    check(validRhythm(req.body) && Object.keys(req.body).every(k=>['revision','bpm','origin','hits'].includes(k)),
+      'Проверь темп, начало и позиции слогов');
+    const {bpm,origin,hits}=req.body;
+    const next={revision:previous.revision+1,bpm,origin,hits,updatedAt:new Date().toISOString()};
+    atomic(rhythmFile(id),next);
+    res.json(next);
+  });
 
   const projectFile = id => file(id,'.project.json');
   function project(id) {
@@ -200,7 +245,14 @@ module.exports = function lyrics({root, check, atomic}) {
   function addVersion(previous,doc,source) {
     const created = [];
     try {
-      if (source) copyRehearsal(source,doc.id,created);
+      if (source) {
+        const saved=rhythm(source.id);
+        if (saved.revision) {
+          atomic(rhythmFile(doc.id),{...saved,revision:1,updatedAt:doc.updatedAt});
+          created.push(rhythmFile(doc.id));
+        }
+        copyRehearsal(source,doc.id,created);
+      }
       const item = persist(doc);
       created.push(file(doc.id));
       return {item,project:append(previous,doc.id)};

@@ -42,6 +42,7 @@ test('Studio protects the whole lyrics section, including sidecars and media ran
   const item = {title:'Draft', text:'Test'};
   const id = randomUUID();
   for (const [url,method] of [['','GET'],['','POST'],['/'+id,'PUT'],['/'+id+'/line','PUT'],['/'+id+'/rehearsal','GET'],
+    ['/'+id+'/rhythm','GET'],['/'+id+'/rhythm','PUT'],
     ['/projects','POST'],['/projects/'+id,'PUT'],['/projects/'+id+'/versions','PUT'],['/projects/'+id+'/duplicate','POST'],
     ['/'+id+'/audio','GET'],['/'+id+'/audio','HEAD'],['/'+id+'/audio/quiet','GET'],['/'+id+'/audio/quiet','HEAD']]) {
     const res = await call(url,method,['PUT','POST'].includes(method) ? item : undefined,{cookie:'',range:'bytes=1-4'});
@@ -77,6 +78,83 @@ test('newest first, plain text round trip, concurrent saves and previous version
   assert.equal(fs.readFileSync(path.join(data,item.id+'.json.prev'),'utf8'),saved);
   assert.deepEqual((await (await call()).json()).items,[edited,other]);
   assert.equal(fs.existsSync(path.join(root,'library.json')),false);
+});
+
+const pattern = {revision:0,bpm:85,origin:2.04,hits:[[0,1],[6,2],[8,3],[9,4],[12,2],[48,1]]};
+
+test('a text without a recording has its own rhythm revision and survives simultaneous edits',async t=>{
+  const {call,data}=await fixture(t);
+  const {item}=await (await call('','POST',{title:'Flow',text:'First'})).json();
+  const url='/'+item.id+'/rhythm';
+  const get=async()=> (await call(url)).json();
+  assert.deepEqual(await get(),{revision:0});
+  const saved=await (await call(url,'PUT',pattern)).json();
+  assert.deepEqual(saved,{...pattern,revision:1,updatedAt:new Date(saved.updatedAt).toISOString()});
+  assert.deepEqual(await get(),saved);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(data,item.id+'.rhythm.json'))),saved);
+  assert.deepEqual(await (await call()).json(),{items:[item]});
+  const results=await Promise.all([80,120].map(bpm=>call(url,'PUT',{...pattern,bpm,revision:1})));
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+  const winner=await results.find(r=>r.ok).json();
+  assert.equal(winner.revision,2);
+  assert.equal((await call('/'+item.id+'/line','PUT',{revision:1,index:0,text:'Next'})).status,200);
+  assert.deepEqual(await get(),winner);
+  const cleared=await (await call(url,'PUT',{revision:2,bpm:85.5,origin:0,hits:[]})).json();
+  assert.deepEqual(cleared,{revision:3,bpm:85.5,origin:0,hits:[],updatedAt:cleared.updatedAt});
+  assert.deepEqual(await get(),cleared);
+});
+
+test('rhythm writes enforce document scope, beat grid, timing boundaries and hit limits',async t=>{
+  const {call}=await fixture(t);
+  const {item}=await (await call('','POST',{title:'Test',text:'Test'})).json();
+  const url='/'+item.id+'/rhythm';
+  for (const id of [randomUUID(),'%2E%2E%2Fother','bad.json']) {
+    assert.equal((await call('/'+id+'/rhythm')).status,404);
+    assert.equal((await call('/'+id+'/rhythm','PUT',pattern)).status,404);
+  }
+  assert.equal((await call(url,'PUT',pattern,{'x-muvs-studio':''})).status,403);
+  assert.equal((await call(url,'PUT',pattern,{'sec-fetch-site':'cross-site'})).status,403);
+  for (const revision of [undefined,null,'0',-1,1]) {
+    assert.equal((await call(url,'PUT',{...pattern,revision})).status,409);
+  }
+  const hits=Array.from({length:8192},(_,i)=>[i*3,4]);
+  const badHits=[null,{},[null],[[]],[[0]],[[0,1,2]],[[0,'1']],[['0',1]],[[0,0]],[[0,5]],
+    [[0,1.5]],[[-6,2]],[[3.1,4]],[[3,1]],[[3,2]],[[3,3]],[[4,4]],[[12,1],[12,2]],
+    [[12,1],[3,4]],[[99999999,4]],hits.concat([[8192*3,4]])];
+  for (const invalid of [{origin:-1},{origin:14401},{origin:'0'},{origin:null},{bpm:'85'},{bpm:19.9},
+    {bpm:400.01},{origin:14400,hits:[[3,4]]},{id:item.id},{updatedAt:'today'},...badHits.map(hits=>({hits}))]) {
+    assert.equal((await call(url,'PUT',{...pattern,...invalid})).status,400);
+  }
+  assert.deepEqual(await (await call(url)).json(),{revision:0});
+  assert.equal((await call(url,'PUT',{...pattern,bpm:20,origin:14400,hits:[[0,1]]})).status,200);
+  assert.equal((await call(url,'PUT',{...pattern,bpm:400,revision:1,hits})).status,200);
+  assert.deepEqual((await (await call(url)).json()).hits,hits);
+});
+
+test('duplicated rhythms are independent and corrupt or linked sidecars are never overwritten',async t=>{
+  const {call,data}=await fixture(t);
+  const {project}=await (await call('/projects','POST',{title:'Group'})).json();
+  const {item}=await (await call('','POST',{title:'First',text:'Start',projectId:project.id})).json();
+  const url='/'+item.id+'/rhythm', file=path.join(data,item.id+'.rhythm.json');
+  await call(url,'PUT',pattern);
+  const saved=await (await call(url,'PUT',{...pattern,bpm:90,revision:1})).json();
+  const duplicate=revision=>call('/projects/'+project.id+'/duplicate','POST',{revision,title:'Next',versionId:item.id});
+  const {item:copy}=await (await duplicate(2)).json();
+  const copied='/'+copy.id+'/rhythm';
+  const initial=await (await call(copied)).json();
+  assert.deepEqual(initial,{...saved,revision:1,updatedAt:copy.updatedAt});
+  assert.equal((await call(copied,'PUT',{...pattern,hits:[],revision:1})).status,200);
+  assert.deepEqual(await (await call(url)).json(),saved);
+  fs.writeFileSync(file,JSON.stringify({...saved,hits:[[1,1]]}));
+  assert.equal((await call(url)).status,500);
+  assert.equal((await call(url,'PUT',pattern)).status,500);
+  assert.equal((await duplicate(3)).status,500);
+  fs.unlinkSync(file);
+  fs.symlinkSync(fs.mkdtempSync(path.join(data,'target-')),file,'junction');
+  assert.equal((await call(url)).status,500);
+  assert.equal((await call(url,'PUT',pattern)).status,500);
+  assert.equal((await duplicate(3)).status,500);
+  assert.equal((await (await call()).json()).items.length,2);
 });
 
 test('limits input, cannot choose an id, and avoids following unrecognized filenames',async t=>{
@@ -396,6 +474,7 @@ test('rejects links and rolls back private copies if the project cannot be commi
   assert.equal((await call(url,'POST',body)).status,409);
   fs.unlinkSync(base+'.quiet.mp3');
   fs.writeFileSync(base+'.quiet.mp3','quiet');
+  assert.equal((await call('/'+item.id+'/rhythm','PUT',pattern)).status,200);
   const before=fs.readdirSync(data).sort();
   const rename=fs.renameSync;
   t.mock.method(fs,'renameSync',(from,to)=>{
