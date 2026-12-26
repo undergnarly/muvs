@@ -49,7 +49,7 @@ function example(t) {
   data.tracks.push({scene:'letter',shared:true,file:digest('letter'),id:makeKey()})
   data.tracks.push({...data.tracks[0],file:digest('raw'),shared:false})
   for(const x of data.tracks) fs.writeFileSync(path.join(media,x.file),'demo-'+x.scene)
-  for(const x of [...plan.guide,...plan.first.guide,...plan.pair.guide.filter(m=>m.id==='5Б'||m.id.startsWith('4Б'))]) fs.writeFileSync(path.join(media,x.media.file),'demo-extra-'+x.id)
+  for(const x of [...plan.guide,...plan.first.guide,...plan.pair.guide]) fs.writeFileSync(path.join(media,x.media.file),'demo-extra-'+x.id)
   const commit=()=>fs.writeFileSync(file,JSON.stringify(data))
   commit()
   return {dir,data,media,commit}
@@ -198,6 +198,19 @@ test('Revocable invitation does not grant a review session or access to drafts',
   const rose=api.track(both,'4Б')
   a.equal(rose.cue,'4Б.1')
   a.equal(both.files.length,26)
+  const ends = [['11',757.031,658.20,546.934],['11.1',734.191,635.36,524.094],
+    ['11М',805.031,783.75,672.477],['11МА',782.191,760.91,649.637]]
+  for (const [id,length,tail,hug] of ends) {
+    const f = api.track(both,id)
+    a.equal(f.duration,length)
+    a.equal(f.tail,tail)
+    a.equal(api.stageNote(f,hug).seconds,8)
+    a.match(api.stageNote(f,hug+.5).text,/объятие/)
+    a.equal(api.stageNote(f,hug+7.99).seconds,1)
+    a.equal(api.stageNote(f,hug+8).seconds,null)
+    a.equal((await request('/conductor/audio/'+f.sha+'?v=2',cfg)).status,404)
+    a.equal((await request('/conductor/audio/'+f.sha+'?v=3',cfg)).status,200)
+  }
   a.notEqual(rose.sha,api.track(p,'М').sha)
   a.equal((await request('/conductor/audio/'+rose.sha+'?v=2',cfg)).status,404)
   a.equal((await request('/conductor/audio/'+api.track(p,'М').sha+'?v=3',cfg)).status,404)
@@ -221,7 +234,12 @@ test('Revocable invitation does not grant a review session or access to drafts',
     const ids=path.map(f=>f.id)
     const cues=path.filter(f=>f.cue).map(f=>f.cue)
     if(office){
-      a.deepEqual(path,api.route(first,'office',tents,opt))
+      const original=api.route(first,'office',tents,opt)
+      a.deepEqual(path.slice(0,-1),original.slice(0,-1))
+      a.equal(path.at(-1).id,original.at(-1).id)
+      a.notEqual(path.at(-1).sha,original.at(-1).sha)
+      a.deepEqual(path.at(-1).prompts.slice(0,-1),original.at(-1).prompts)
+      a.equal((await request('/conductor/audio/'+original.at(-1).sha+'?v=3',cfg)).status,404)
       a.deepEqual(cues,['3.2','4.4','09.1','10.1'])
     }else {
       a.deepEqual(ids,['00','01','02','3М','4Б','5Б','06','07','08','09','10',tents?'11М':'11МА'])

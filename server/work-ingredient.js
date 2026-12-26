@@ -144,5 +144,30 @@ function pairPlan({ bridge, museum }) {
       ...museum, bridge]
   };
 }
-const pair = pairPlan(require('./work-ingredient-bridge.json'));
+// These four renders replace only the endings of the current two-route show.
+// Leave the original rehearsal and first-route downloads intact on older phones.
+function withFinals(plan, endings) {
+  const scenes = ['9', '9open', '9m', '9mopen'];
+  if (!Array.isArray(endings) || endings.length !== scenes.length ||
+      new Set(endings.map(e => e.media.file)).size !== scenes.length)
+    throw new Error('Нужны четыре разные записи финала');
+  const sources = { ...plan.review };
+  const finals = scenes.map(scene => {
+    const track = sources[scene];
+    const file = endings.find(e => e.id === track.id);
+    if (!file || !Number.isFinite(file.tail) || file.tail <= track.tail ||
+        file.tail >= file.media.duration || file.media.mime !== 'audio/mpeg' ||
+        file.media.peaks.length !== 384 || !/^[a-f0-9]{64}$/.test(file.media.file))
+      throw new Error('Проверьте запись финала ' + track.id);
+    const { from, until, text, count } = file.prompt;
+    if (from < track.prompts.at(-1).until || until > file.tail ||
+        until - from !== 8 || !count || !text)
+      throw new Error('Проверьте время на объятие ' + track.id);
+    delete sources[scene];
+    return { ...track, media:file.media, tail:file.tail,
+      prompts:[...track.prompts, note(from, until, text, true)] };
+  });
+  return { ...plan, release:'Два маршрута · новый финал', review:sources, guide:[...plan.guide, ...finals] };
+}
+const pair = withFinals(pairPlan(require('./work-ingredient-bridge.json')), require('./work-ingredient-finals.json'));
 module.exports = { pair, release: 'Репетиция второй части', complete: false, routes, review, guide: [], first };
