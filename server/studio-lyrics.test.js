@@ -33,11 +33,15 @@ async function fixture(t) {
   return {call, root, data};
 }
 
+function expectedScore(score,revision=1) {
+  return {...score,revision,lines:score.lines.map(line=>({...line,index:null}))};
+}
+
 test('Studio protects the whole lyrics section, including sidecars and media ranges', async t => {
   const {call} = await fixture(t);
   const item = {title:'Draft', text:'Test'};
   const id = randomUUID();
-  for (const [url,method] of [['','GET'],['','POST'],['/'+id,'PUT'],['/'+id+'/rehearsal','GET'],
+  for (const [url,method] of [['','GET'],['','POST'],['/'+id,'PUT'],['/'+id+'/line','PUT'],['/'+id+'/rehearsal','GET'],
     ['/'+id+'/audio','GET'],['/'+id+'/audio','HEAD'],['/'+id+'/audio/quiet','GET'],['/'+id+'/audio/quiet','HEAD']]) {
     const res = await call(url,method,['PUT','POST'].includes(method) ? item : undefined,{cookie:'',range:'bytes=1-4'});
     assert.equal(res.status,401);
@@ -109,7 +113,7 @@ test('rehearsal is an immutable snapshot, available only alongside its document 
   const {item: changed} = await (await call(url,'PUT',{text:'Changed',title:'Still linked',revision:1})).json();
   assert.equal(changed.rehearsal,true);
   assert.deepEqual((await (await call()).json()).items,[changed]);
-  assert.deepEqual(await (await call(url+'/rehearsal')).json(),timing);
+  assert.deepEqual(await (await call(url+'/rehearsal')).json(),expectedScore(timing,2));
   assert.equal((await call(url+'/audio/quiet')).status,404);
   const res = await call(url+'/audio','GET',undefined,{range:'bytes=0-3'});
   assert.equal(res.status,206);
@@ -136,7 +140,7 @@ test('word cues may coexist with untimed words and must match every whitespace t
   };
   fs.writeFileSync(base+'.mp3','fixture-bytes');
   fs.writeFileSync(base+'.rehearsal.json',JSON.stringify({...score,quiet:true}));
-  assert.deepEqual(await (await call(url)).json(),score);
+  assert.deepEqual(await (await call(url)).json(),expectedScore(score));
   for (const words of [null,{},'4 5 6',[],[4,5],[4,5,6,7],[4,'5',6],[4,null,7],
     [0,1,2],[3.999,5,6],[4,5,8],[4,5,9],[4,4,6],[5,4,6]]) {
     score.lines[1].words = words;
@@ -155,7 +159,7 @@ test('quiet take requires original pair, streams its own bytes and respects rang
   fs.writeFileSync(base+'.rehearsal.json',JSON.stringify(score));
   assert.equal((await call(quiet)).status,404);
   fs.writeFileSync(base+'.mp3','original-voice');
-  assert.deepEqual(await (await call(url+'/rehearsal')).json(),{...score,quiet:true});
+  assert.deepEqual(await (await call(url+'/rehearsal')).json(),{...expectedScore(score),quiet:true});
   assert.equal(await (await call(url+'/audio')).text(),'original-voice');
   assert.equal((await call(quiet,'HEAD')).status,200);
   assert.equal((await call(quiet,'GET',undefined,{'sec-fetch-site':'cross-site'})).status,403);
@@ -170,4 +174,105 @@ test('quiet take requires original pair, streams its own bytes and respects rang
   assert.equal(outside.headers.get('content-range'),'bytes */10');
   fs.renameSync(base+'.json',base+'.json.hidden');
   assert.equal((await call(quiet)).status,404);
+});
+
+test('edits a single raw line, keeps newlines, supports revision conflicts and removable notes', async t=>{
+  const {call,data}=await fixture(t);
+  const draft={title:'Draft',text:'[Part]\r\n  One\n\nTwo\r\n'};
+  const {item}=await (await call('','POST',draft)).json();
+  const url='/'+item.id+'/line', file=path.join(data,item.id+'.json');
+  const original=fs.readFileSync(file,'utf8');
+  const body={revision:1,index:3,text:'Two more',ru:'Ещё два',note:'Проверить\nснова',needsEdit:true};
+  const result=await (await call(url,'PUT',body)).json();
+  assert.deepEqual(result,{item:{...item,revision:2,updatedAt:result.item.updatedAt,text:'[Part]\r\n  One\n\nTwo more\r\n',
+    annotations:{3:{ru:body.ru,note:body.note,needsEdit:true}}}});
+  assert.equal((await call(url,'PUT',body)).status,409);
+  assert.deepEqual((await (await call()).json()).items,[result.item]);
+  assert.equal(fs.readFileSync(file+'.prev','utf8'),original);
+  const {item:second}=await (await call(url,'PUT',{revision:2,index:3,text:body.text,needsEdit:false})).json();
+  assert.deepEqual(second.annotations,{3:{ru:body.ru,note:body.note}});
+  const {item:third}=await (await call(url,'PUT',{revision:3,index:3,text:body.text,ru:'',note:''})).json();
+  assert.equal(third.annotations,undefined);
+});
+
+test('bad line edits never change the draft or its backup',async t=>{
+  const {call,data}=await fixture(t);
+  const {item}=await (await call('','POST',{title:'Draft',text:' [Part] \nOne\n\n  \nTwo'})).json();
+  const url='/'+item.id+'/line', body={revision:1,index:1,text:'Test'};
+  for (const invalid of [{index:0},{index:-1},{index:2},{index:3},{index:'1'},{index:1.1},{index:5},
+    {text:[]},{text:''},{text:'   '},{text:'\r'},{text:'A\nB'},{text:'A\u2028B'},{text:' [Part] '},
+    {text:'T'.repeat(80000)},{ru:null},{note:99},{needsEdit:'yes'},{ru:'Ё'.repeat(2001)},
+    {note:'n'.repeat(2001)},{note:'\0'},{takeEdits:{}},{annotations:{}},{title:'no'}]) {
+    assert.equal((await call(url,'PUT',{...body,...invalid})).status,400);
+  }
+  assert.equal((await call(url,'PUT',body,{'x-muvs-studio':''})).status,403);
+  assert.equal((await call('/'+randomUUID()+'/line','PUT',body)).status,404);
+  assert.deepEqual((await (await call()).json()).items,[item]);
+  assert.equal(fs.existsSync(path.join(data,item.id+'.json.prev')),false);
+});
+
+test('rehearsal corrections preserve original word cues or interpolate inside the line and restore exactly',async t=>{
+  const {call,data}=await fixture(t);
+  const {item}=await (await call('','POST',{title:'Test',text:'[Part]\nHere\n\nOne two\nHere'})).json();
+  const base=path.join(data,item.id),url='/'+item.id;
+  const original={duration:10,bpm:80,parts:[{t:0,name:'Part',ru:'Часть',first:0}],
+    lines:[{t:1,end:2,text:'Here',c:0},{t:3,end:7,text:'One two',c:0,words:[3.25,4.25]},{t:8,end:9,text:'Here',c:0}]};
+  fs.writeFileSync(base+'.mp3','fixture');
+  fs.writeFileSync(base+'.rehearsal.json',JSON.stringify(original));
+  const getScore=async()=> (await call(url+'/rehearsal')).json();
+  const edit=async(revision,index,text)=> (await call(url+'/line','PUT',{revision,index,text,ru:'Тест'})).json();
+  assert.deepEqual((await getScore()).lines.map(line=>line.index),[1,3,4]);
+  const first=await edit(1,3,'A long new line');
+  assert.equal(first.score.revision,2);
+  assert.deepEqual(first.score.lines[1],{...original.lines[1],index:3,text:'A long new line',
+    approximate:true,words:[3.25,3.75,4.25,5.625]});
+  assert.deepEqual(await getScore(),first.score);
+  assert.equal(first.item.takeEdits,undefined);
+  const second=await edit(2,3,'Another two');
+  assert.deepEqual(second.score.lines[1],{...original.lines[1],index:3,text:'Another two'});
+  const third=await edit(3,4,'Only this repeat');
+  assert.deepEqual(third.score.lines[0],{...original.lines[0],index:1});
+  assert.deepEqual(third.score.lines[2],{...original.lines[2],index:4,text:'Only this repeat'});
+  assert.deepEqual((await (await call()).json()).items,[third.item]);
+  const changed=await (await call(url,'PUT',{revision:4,title:'Draft',text:'Intro\nHere\n\nOnly this repeat\nEnd'})).json();
+  assert.deepEqual(changed.item.annotations,{3:{ru:'Тест'}});
+  const after=await getScore();
+  assert.deepEqual(after.lines.map(line=>line.index),[1,null,3]);
+  assert.deepEqual(after.lines.map(line=>line.text),['Here','Another two','Only this repeat']);
+  assert.deepEqual(JSON.parse(fs.readFileSync(base+'.rehearsal.json','utf8')),original);
+});
+
+test('preserves repeated lines at stable lyric positions when editing an unrelated verse',async t=>{
+  const {call}=await fixture(t);
+  const {item}=await (await call('','POST',{title:'Test',text:'Here\nVerse\nHere'})).json();
+  const url='/'+item.id;
+  await call(url+'/line','PUT',{revision:1,index:2,text:'Here',note:'Only the second repeat'});
+  const result=await (await call(url,'PUT',{revision:2,title:'Test',text:'Here\n\nNew verse\nHere'})).json();
+  assert.deepEqual(result.item.annotations,{3:{note:'Only the second repeat'}});
+});
+
+test('ambiguous repeated lines remain unlinked after a structural edit',async t=>{
+  const {call,data}=await fixture(t);
+  const {item}=await (await call('','POST',{title:'Test',text:'Here\nHere'})).json();
+  const base=path.join(data,item.id),url='/'+item.id;
+  const score={duration:10,bpm:80,parts:[{t:0,name:'Part',ru:'Часть',first:0}],
+    lines:[{t:1,end:2,text:'Here',c:0},{t:8,end:9,text:'Here',c:0}]};
+  fs.writeFileSync(base+'.mp3','fixture');
+  fs.writeFileSync(base+'.rehearsal.json',JSON.stringify(score));
+  await call(url+'/line','PUT',{revision:1,index:1,text:'Here',note:'Test'});
+  const changed=await (await call(url,'PUT',{revision:2,title:'Draft',text:'Here'})).json();
+  assert.equal(changed.item.annotations,undefined);
+  const after=await (await call(url+'/rehearsal')).json();
+  assert.deepEqual(after.lines.map(line=>line.index),[null,null]);
+});
+
+test('refuses a line edit that would make the stored document too large to read',async t=>{
+  const {call,data}=await fixture(t);
+  const {item}=await (await call('','POST',{title:'Test',text:'a\n'.repeat(100)})).json();
+  const file=path.join(data,item.id+'.json'), doc=JSON.parse(fs.readFileSync(file,'utf8'));
+  doc.annotations=Object.fromEntries(Array.from({length:86},(_,i)=>[i,{note:'あ'.repeat(2000)}]));
+  fs.writeFileSync(file,JSON.stringify(doc));
+  const res=await call('/'+item.id+'/line','PUT',{revision:1,index:99,text:'a',ru:'あ'.repeat(2000),note:'あ'.repeat(2000)});
+  assert.equal(res.status,400);
+  assert.equal((await (await call()).json()).items[0].revision,1);
 });
