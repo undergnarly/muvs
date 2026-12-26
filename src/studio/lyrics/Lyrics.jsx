@@ -85,7 +85,7 @@ function ImportFiles({entries,done,cancel,lock}) {
     </Modal>;
 }
 
-function Reader({item,edit,editLine,back,play,project}) {
+function Reader({item,edit,editLine,back,play,rhythm,project}) {
     const [large,setLarge]=useState(false);
     const [translated,setTranslated]=useState(true);
     const [filter,setFilter]=useState(null);
@@ -124,6 +124,7 @@ function Reader({item,edit,editLine,back,play,project}) {
             <h2>{item.title}</h2>
             <div className="ly-tools">
                 {item.rehearsal&&<button className="s-lime" onClick={play}><AudioLines/>Репетиция</button>}
+                <button className={item.rehearsal?'s-secondary':'s-lime'} aria-label="Открыть ритм" onClick={rhythm}><AudioLines/>Ритм</button>
                 {hasRu&&<button className="s-secondary" aria-pressed={translated} onClick={()=>setTranslated(!translated)}>
                     <Languages/>Перевод</button>}
             </div>
@@ -246,9 +247,10 @@ export default function Lyrics({lock}) {
         {!items&&!error&&<p className="ly-notice">Загружаю тексты…</p>}
         {id&&items&&!item&&!group&&<div className="ly-notice">{id==='project'?'Проект не найден.':'Текст не найден.'}<button className="s-secondary" onClick={back}>Все тексты</button></div>}
         {group&&<ProjectDetail group={group} open={go} back={back} show={setModal} hasLoose={!!allLoose.length}/>}
-        {item&&<Reader key={item.id} item={item} back={back} play={play} project={project} edit={()=>setModal({base:item,project})}
+        {item&&<Reader key={item.id} item={item} back={back} play={play} rhythm={()=>go(item.id+'/rhythm')} project={project} edit={()=>setModal({base:item,project})}
             editLine={(index,number)=>setModal({line:{item,index,number}})}/>}
-        {item?.rehearsal&&mode==='play'&&<Rehearsal item={item} onClose={()=>go(item.id,true)} onSaved={updateLine} onConflict={load} lock={lock}/>}
+        {item&&(mode==='rhythm'||(item.rehearsal&&mode==='play'))&&<Rehearsal key={item.id} item={item}
+            initialRhythm={mode==='rhythm'} bpm={project?.bpm} onClose={()=>go(item.id,true)} onSaved={updateLine} onConflict={load} lock={lock}/>}
         {modal?.line&&<LineEditor {...modal.line} done={updateLine} onConflict={load} {...{cancel,lock}}/>}
         {modal?.base&&<Editor base={modal.base} project={modal.project} {...{done,cancel,lock}}/>}
         {modal?.projectAction&&<ProjectDialog {...modal.projectAction} loose={allLoose} {...{done,cancel,lock}}/>}

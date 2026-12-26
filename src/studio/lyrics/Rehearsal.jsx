@@ -1,6 +1,8 @@
 import React, {memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState} from 'react';
-import {ArrowLeft, Check, ChevronDown, Headphones, LockKeyhole, Pause, Pencil, Play, Repeat, SkipBack, SkipForward, Volume1, X} from 'lucide-react';
+import {ArrowLeft, AudioLines, Check, ChevronDown, Headphones, LockKeyhole, Pause, Pencil, Play, Repeat, SkipBack, SkipForward, Volume1, X} from 'lucide-react';
 import {clock, request} from '../studio.js';
+import RhythmPanel from './RhythmPanel.jsx';
+import {barsFor} from './rhythm.js';
 import {cursor, mediaTime, readOffset} from './rehearsal.js';
 import LineEditor from './LineEditor.jsx';
 import './rehearsal.css';
@@ -115,7 +117,11 @@ function BeatPicker({beat, score, close, choose}) {
     </dialog>;
 }
 
-function Player({score, url, item, lock, onSaved, onConflict, error, retry}) {
+function Player({score, url, item, lock, onSaved, onConflict, error, retry, rhythm, local, chooseFile}) {
+    const [grid,setGrid]=useState(()=>({
+        bpm:score.bpm>=20 && score.bpm<=400?score.bpm:85,
+        origin:score.parts[0].t
+    }));
     const audio = useRef(null);
     const pending = useRef(null);
     const [time, setTime] = useState(0);
@@ -129,11 +135,16 @@ function Player({score, url, item, lock, onSaved, onConflict, error, retry}) {
     const [beat, setBeat] = useState(null);
     const [editing, setEditing] = useState(null);
     const [showRu, setShowRu] = useState(false);
-    const {parts, lines, duration} = score;
+    const {duration} = score;
+    const {parts,lines}=useMemo(()=>{
+        if (!local) return score;
+        const parts=barsFor(grid,duration);
+        return {parts,lines:parts.map((p,c)=>({c,t:p.t,end:parts[c+1]?.t??duration}))};
+    },[local,score,grid,duration]);
     const synced = score.revision === item.revision;
     const annotations = synced ? item.annotations : null;
     const hasRu = useMemo(() => lines.some(line => annotations?.[line.index]?.ru), [lines, annotations]);
-    const {part, index, word} = cursor(score, time);
+    const {part, index, word} = cursor({parts,lines}, time);
     const offset = source==='beat' ? beat.offset : 0;
     const cue = lines[index].t - time;
     const from = parts[part].t, to = parts[part + 1]?.t ?? duration;
@@ -232,7 +243,7 @@ function Player({score, url, item, lock, onSaved, onConflict, error, retry}) {
         else play();
     };
     function keys(e) {
-        if (picker || e.target.matches('input,select') || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (picker || e.target.closest('input,select,.lr-rhythm') || e.ctrlKey || e.metaKey || e.altKey) return;
         if (e.code === 'Space' && !e.target.matches('button:focus-visible')) {
             e.preventDefault();
             if (!e.repeat) toggle();
@@ -258,18 +269,19 @@ function Player({score, url, item, lock, onSaved, onConflict, error, retry}) {
             <label><select aria-label="Фрагмент" value={part} onChange={e => seek(parts[Number(e.target.value)].t, true)}>
                 {parts.map((p, i) => <option key={i} value={i}>{clock(p.t)} · {p.ru || p.name}</option>)}
             </select><ChevronDown aria-hidden="true"/></label>
-            <span><b>{score.bpm} BPM</b>{lines[index].approximate && <span title="Примерная подсветка слов">≈ </span>}
+            <span>{!rhythm && <b>{score.bpm} BPM</b>}{lines[index].approximate && <span title="Примерная подсветка слов">≈ </span>}
                 {cue > .1 ? 'Вход через ' + (cue / rate).toFixed(1).replace('.', ',') + ' с' : (index + 1) + ' / ' + lines.length}</span>
         </div>
         <div className="lr-sources">
             {source==='beat' ? <button type="button" onClick={()=>changeSource('original')}><ArrowLeft/>К записи</button> :
                 score.quiet && <button type="button" aria-pressed={source==='quiet'}
                     onClick={()=>changeSource(source==='quiet'?'original':'quiet')}><Volume1/>Голос тише</button>}
-            <button type="button" aria-pressed={source==='beat'} onClick={()=>setPicker(true)}><Headphones/>Мой бит</button>
+            <button type="button" aria-pressed={local||source==='beat'} onClick={()=>local?chooseFile():setPicker(true)}><Headphones/>{local?'Другой бит':'Мой бит'}</button>
             {hasRu && <button type="button" aria-pressed={showRu} aria-label="Русский перевод"
                 title="Русский перевод" onClick={()=>setShowRu(v=>!v)}>RU</button>}
         </div>
-        <Script {...{score, index, word, seekCount, startLine, annotations, showRu}} editLine={synced ? editLine : null}/>
+        {local ? <div className="lr-script lr-local-text">{item.text}</div> :
+            <Script {...{score, index, word, seekCount, startLine, annotations, showRu}} editLine={synced ? editLine : null}/>}
         {picker && <BeatPicker beat={beat} score={score} close={()=>setPicker(false)} choose={chooseBeat}/>}
         <div className="lr-dock">
             {!synced && (error ? <p role="alert">{error} <button type="button" onClick={retry}>Обновить</button></p>
@@ -290,9 +302,9 @@ function Player({score, url, item, lock, onSaved, onConflict, error, retry}) {
             </div>
             <div className="lr-buttons">
                 <button type="button" aria-pressed={repeat} title="Повтор фрагмента" aria-label="Повтор фрагмента" onClick={() => setRepeat(v => !v)}><Repeat/></button>
-                <button type="button" aria-label="Предыдущая фраза" onClick={() => startLine(index - 1)}><SkipBack/></button>
+                <button type="button" aria-label={local?'Предыдущий квадрат':'Предыдущая фраза'} onClick={() => startLine(index - 1)}><SkipBack/></button>
                 <button type="button" className="lr-play" aria-label={playing ? 'Пауза' : 'Играть'} onClick={toggle}>{playing ? <Pause/> : <Play/>}</button>
-                <button type="button" aria-label="Следующая фраза" onClick={() => startLine(index + 1)}><SkipForward/></button>
+                <button type="button" aria-label={local?'Следующий квадрат':'Следующая фраза'} onClick={() => startLine(index + 1)}><SkipForward/></button>
                 <select aria-label="Скорость" value={rate} onChange={e => {
                     audio.current.preservesPitch = true;
                     audio.current.playbackRate = Number(e.target.value);
@@ -301,6 +313,8 @@ function Player({score, url, item, lock, onSaved, onConflict, error, retry}) {
                     {[.65,.75,.85,1].map(n => <option key={n} value={n}>{String(n).replace('.',',')}×</option>)}
                 </select>
             </div>
+            {rhythm && <RhythmPanel {...{item,audio,time,offset,duration,playing}} bpm={grid.bpm} origin={grid.origin}
+                end={repeat ? to : duration} onGrid={setGrid} seek={seek}/>}
         </div>
     </div>
         {editing && <LineEditor {...editing} {...{lock, onConflict}} cancel={()=>setEditing(null)}
@@ -308,7 +322,7 @@ function Player({score, url, item, lock, onSaved, onConflict, error, retry}) {
     </>;
 }
 
-function Take({url, item, onSaved, lock, onConflict}) {
+function Take({url, item, onSaved, lock, onConflict, rhythm}) {
     const [score, setScore] = useState(null);
     const [error, setError] = useState('');
     const [attempt, setAttempt] = useState(0);
@@ -334,11 +348,50 @@ function Take({url, item, onSaved, lock, onConflict}) {
         <button type="button" className="s-secondary" onClick={retry}>Повторить</button>
     </div>;
     if (!score) return <p className="lr-message" role="status">Загружаю разметку…</p>;
-    return <Player {...{score, item, lock, onConflict, error, retry}} url={'/api/studio'+url+'/audio'}
+    return <Player {...{score, item, lock, onConflict, error, retry, rhythm}} url={'/api/studio'+url+'/audio'}
         onSaved={(saved, next)=>{setScore(next);onSaved(saved);}}/>;
 }
 
-export default function Rehearsal({item, onClose, onSaved, lock, onConflict}) {
+// Untimed drafts can rehearse against a device-local instrumental too.
+function LocalTake({item,bpm}) {
+    const input=useRef(null);
+    const [file,setFile]=useState(null);
+    const [track,setTrack]=useState(null);
+    const [error,setError]=useState('');
+    useEffect(()=>{
+        if (!file) return;
+        const audio=document.createElement('audio');
+        const url=URL.createObjectURL(file);
+        audio.preload='metadata';
+        audio.onloadedmetadata=()=>{
+            if (!(audio.duration>0 && audio.duration<=14400)) setError('Выбери файл длиной до четырёх часов.');
+            else setTrack({url,score:{revision:item.revision,parts:[{t:0}],bpm,duration:audio.duration}});
+        };
+        audio.onerror=()=>setError('Не удалось открыть аудио. Попробуй MP3 или WAV.');
+        audio.src=url;
+        return ()=>{
+            audio.onloadedmetadata=audio.onerror=null;
+            audio.removeAttribute('src');audio.load();URL.revokeObjectURL(url);
+        };
+    },[file,bpm,item.revision]);
+    function chooseFile(){input.current.click();}
+    return <>
+        <input hidden type="file" ref={input} aria-label="Выбрать бит" accept="audio/*,.mp3,.wav,.m4a" onChange={e=>{
+            const selected=e.target.files[0];
+            e.target.value='';
+            if (selected) {setTrack(null);setError('');setFile(selected);}
+        }}/>
+        {track?<Player {...track} {...{chooseFile,item}} rhythm local/>:
+            <div className="lr-local-file"><h3>Подбери флоу под свой бит</h3>
+                <p>Аудио останется на устройстве. В Studio можно сохранить ритм слогов.</p>
+                {error&&<p role="alert">{error}</p>}
+                <button className="s-lime" type="button" onClick={chooseFile}><Headphones/>Мой бит</button>
+            </div>}
+    </>;
+}
+
+export default function Rehearsal({item, onClose, onSaved, lock, onConflict, initialRhythm, bpm}) {
+    const [rhythm,setRhythm]=useState(initialRhythm);
     const dialog = useRef(null);
     useLayoutEffect(() => {
         const el = dialog.current;
@@ -350,9 +403,12 @@ export default function Rehearsal({item, onClose, onSaved, lock, onConflict}) {
         <div className="lr-shell">
             <div className="lr-head">
                 <button type="button" aria-label="Назад к тексту" onClick={onClose}><ArrowLeft/></button>
-                <div><h2>{item.title}</h2><p>Репетиция · Текст под запись</p></div>
+                <div><h2>{item.title}</h2><p>{rhythm?'Ритм · Слоги под бит':'Репетиция · Текст под запись'}</p></div>
+                {item.rehearsal && <button type="button" className="lr-rh-toggle" aria-label="Ритм" aria-pressed={rhythm}
+                    onClick={()=>setRhythm(v=>!v)}><AudioLines/>Ритм</button>}
             </div>
-            <Take key={item.id} {...{item, onSaved, lock, onConflict}} url={'/lyrics/'+encodeURIComponent(item.id)}/>
+            {item.rehearsal?<Take key={item.id} {...{item, onSaved, lock, onConflict, rhythm}} url={'/lyrics/'+encodeURIComponent(item.id)}/>:
+                <LocalTake {...{item,bpm}}/>}
         </div>
     </dialog>;
 }

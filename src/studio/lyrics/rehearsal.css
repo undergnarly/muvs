@@ -20,6 +20,7 @@ html.studio-page:has(.lr-rehearsal[open]) body { overflow: hidden !important; }
 .lr-rehearsal::backdrop { background: var(--bg); }
 .lr-shell, .lr-player {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
     height: 100%;
     min-width: 0;
