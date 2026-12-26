@@ -33,6 +33,11 @@
 - [x] 11-03 · Text library, editing, search and reviewed batch import.
 - [x] 11-04 · Validate optional word cues and stream private alternate recordings.
 - [x] 11-05 · Follow words during rehearsal, change recordings and align a device-local beat.
+- [x] 11-06 · Persist single-line updates and map draft rows to timed phrases.
+- [x] 11-07 · Open the editor during rehearsal, keep the playhead and toggle Russian subtitles.
+- [x] 11-08 · Edit text, translation and a private note from the reader.
+- [x] 11-09 · Store explicit approval separately from undecided and rewrite states.
+- [x] 11-10 · Review with a tap and filter the draft by decision.
 
 ## Phase 10 — Beatmaker
 

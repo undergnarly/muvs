@@ -1,5 +1,7 @@
 # State
 
+2026-12-26 · 11-06–10. Private lyrics now support line editing, Russian annotations, notes and keep/rewrite decisions. Linked edits update rehearsal without altering recorded cues. Verified the build, 57 tests and Chromium with real playback, including phone layouts, cross-device conflicts, review filtering and reload. No private content in Git.
+
 2026-12-25 · 14-02. Private DJ replacement queue shipped with reversible slot requests and review navigation. See 14-02-SUMMARY.
 
 2026-12-25 · 14-01. Private DJ Studio now supports per-slot tempo, 15-second comparison, one-click confirmation and confirmed M3U8/ZIP. Build, nine tests and two browser sizes passed. See 14-01-SUMMARY.
