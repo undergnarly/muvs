@@ -1,6 +1,6 @@
-import { audioData, withTimeout } from './storage.js?b=10'
-import { BufferDeck } from './deck.js?b=10'
-import { cueBed, entry, fadeTime, jump, track } from './program.js?b=10'
+import { audioData, withTimeout } from './storage.js?b=11'
+import { BufferDeck } from './deck.js?b=11'
+import { cueBed, entry, fadeTime, jump, track } from './program.js?b=11'
 
 const WARN = 'Звук остановлен. Проверьте наушники и нажмите «Продолжить».'
 const fail = e => e?.name === 'NotAllowedError' ? 'Коснитесь «Продолжить», чтобы включить звук.' :

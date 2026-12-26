@@ -1,6 +1,6 @@
-import {clock, totalBytes, mb, route, track, entry, restore, stageNote, positionKey, carryPositions, archiveQuery, soundCheckClip} from './program.js?b=10'
-import {audioUrl,getPref,savePref,storedKeys,readSaved,extractKey,fetchProgram,installProgram,shell,checkShell,withTimeout,uiBuild} from './storage.js?b=10'
-import {SoundDesk} from './engine.js?b=10'
+import {clock, totalBytes, mb, route, track, entry, restore, stageNote, positionKey, carryPositions, archiveQuery, soundCheckClip} from './program.js?b=11'
+import {audioUrl,getPref,savePref,storedKeys,readSaved,extractKey,fetchProgram,installProgram,shell,checkShell,withTimeout,uiBuild} from './storage.js?b=11'
+import {SoundDesk} from './engine.js?b=11'
 
 const $ = id => document.getElementById(id)
 const icon = name => '<svg aria-hidden="true"><use href="#i-'+name+'"/></svg>'
@@ -282,7 +282,11 @@ function preview() {
     else controls.push('<span class="notice" role="status"><b>Звук сохранён.</b> '+
       (checkingOffline ? 'Проверяем запуск без сети…' : 'Можно слушать. Пока не закрывайте пульт. Запуск без сети не подтверждён.'+
         (apple && !standalone?' Для офлайна откройте пульт с экрана «Домой».':''))+'</span>')
-    if (update) controls.push('<span class="notice">Можно загрузить «'+clean(available.release)+'». На телефоне пока «'+clean(saved.release)+'».</span>'+dl)
+    if (update) {
+      const title = available.release === saved.release ? 'Доступна новая версия записей.' :
+        'Можно загрузить «'+clean(available.release)+'». На телефоне пока «'+clean(saved.release)+'».'
+      controls.push('<span class="notice">'+title+'</span>'+dl)
+    }
     if (mark) {
       const sc=track(bundle,mark.id)
       const oldRoute=bundle.routes.find(r=>r.id===mark.route)
@@ -305,7 +309,19 @@ function preview() {
     if (!station && !job && !tester && !ok)
       notice(apple && !standalone ? 'Откройте пульт с экрана «Домой»' : 'Подключитесь к Wi-Fi и повторите проверку')
   }
-  if ($('download')) $('download').onclick=()=>download(count)
+  if ($('download')) $('download').onclick=()=>{
+    if (update) {
+      const marks = carryPositions(saved,saved,marksFor(saved))
+      const kept = carryPositions(saved,count,marks)
+      const lost = Object.entries(marks).filter(([key])=>!kept[key]).map(([,m])=>m.id+' · '+clock(m.time))
+      if (lost.length) {
+        const message = (lost.length===1 ? 'После загрузки сбросится позиция ' : 'После загрузки сбросятся позиции ') +
+          [...new Set(lost)].join(', ') + '. Если прогулка идёт, обновите записи после неё.'
+        return question('Обновить записи?', message, 'Обновить сейчас', ()=>download(count))
+      }
+    }
+    download(count)
+  }
   if ($('checkAudio')) $('checkAudio').onclick=testAudio
   if ($('launch')) $('launch').onclick=()=> mark ?
     question('Начать сначала?', 'Позиция изменится только в этом варианте прогулки, когда начнётся звук.', 'Открыть первую сцену',()=>openDesk()) :

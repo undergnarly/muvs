@@ -41,7 +41,7 @@ function edition(project, assets, good, plan = score) {
   data.version = createHash('sha256').update(JSON.stringify(data)).digest('hex').slice(0, 20);
   // Independent of the programme version. A UI update never invalidates a
   // playback checkpoint and never requires the audio to be downloaded again.
-  data.uiBuild = '10';
+  data.uiBuild = '11';
   return data;
 }
 

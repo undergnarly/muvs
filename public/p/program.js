@@ -145,8 +145,8 @@ export function restore(p, mark) {
 }
 
 // A guide can rehearse a different route, door or ending without losing
-// the position of their current walk. Reuse a checkpoint across programme
-// updates only when that exact running order and all its audio still match.
+// the position of their current walk. Keep the full route identity. A new
+// recording of the same finale is harmless until the guide reaches it.
 export function positionKey(p, routeId, tents, door) {
   const path = p?.routes?.find(x => x.id === routeId)
   if (!path || typeof tents !== 'boolean' || (path.entrances && !path.entrances.includes(door))) return ''
@@ -165,9 +165,10 @@ export function carryPositions(before, after, marks) {
       const old = path(before), next = path(after)
       if (old.length !== next.length || old.some((f,i) => {
         const g = next[i]
-        return f.id !== g.id || f.sha !== g.sha || f.duration !== g.duration ||
-          f.auto !== g.auto || f.cue !== g.cue ||
-          (f.cue && track(before,f.cue)?.sha !== track(after,g.cue)?.sha)
+        if (f.id !== g.id || f.auto !== g.auto || f.cue !== g.cue ||
+            (f.cue && track(before,f.cue)?.sha !== track(after,g.cue)?.sha)) return true
+        const laterFinal = i === old.length - 1 && i > mark.index && !f.cue
+        return !laterFinal && (f.sha !== g.sha || f.duration !== g.duration)
       })) continue
     }
     const copy = { ...saved, version: after.version }

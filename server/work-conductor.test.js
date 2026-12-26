@@ -282,6 +282,26 @@ test('Revocable invitation does not grant a review session or access to drafts',
   a.equal(api.positionKey(both,'museum',false,'4.1'),api.positionKey(both,'museum',false,'4.2'))
   a.equal(api.positionKey(both,'office',false,'3.2'),'')
   a.deepEqual(api.carryPositions(both,both,positions),positions)
+  // All four new endings can be installed between rehearsals. A saved
+  // cue in 09 survives, a timestamp inside the replaced recording cannot.
+  const endings=structuredClone(both)
+  endings.version='b'.repeat(20)
+  const inFinal={}
+  for(const [key,m] of Object.entries(positions)) {
+    const final=api.route(both,m.route,m.tents,m.door).at(-1)
+    const revised=api.track(endings,final.id)
+    revised.sha=digest('revised-'+final.id)
+    revised.duration=final.duration+68.5
+    inFinal[key]={...m,id:final.id,time:66.4,pausedCue:null}
+  }
+  a.deepEqual(api.carryPositions(both,endings,positions),Object.fromEntries(
+    Object.entries(positions).map(([key,m])=>[key,{...m,version:endings.version}])))
+  a.deepEqual(api.carryPositions(both,endings,inFinal),{})
+  const reroute=structuredClone(endings)
+  for (const r of reroute.routes) r.finals.reverse()
+  a.deepEqual(api.carryPositions(both,reroute,positions),{})
+  api.track(endings,'10').sha=digest('changed-penultimate')
+  a.deepEqual(api.carryPositions(both,endings,positions),{})
   const changed=structuredClone(both)
   changed.version='f'.repeat(20)
   api.track(changed,'4.2').sha=digest('different-door')
