@@ -110,3 +110,35 @@ export function restore(p, mark) {
   if (index < 0) return null
   return { ...mark, index, time: located(mark.time, list[index]) }
 }
+
+// A guide can rehearse a different route, door or ending without losing
+// the position of their current walk. Reuse a checkpoint across programme
+// updates only when that exact running order and all its audio still match.
+export function positionKey(p, routeId, tents, door) {
+  const path = p?.routes?.find(x => x.id === routeId)
+  if (!path || typeof tents !== 'boolean' || (path.entrances && !path.entrances.includes(door))) return ''
+  return [path.id, path.entrances ? door : '', tents ? 'tents' : 'open'].join('/')
+}
+export function carryPositions(before, after, marks) {
+  const found = {}
+  if (!before || !after || !marks || typeof marks !== 'object') return found
+  for (const saved of Object.values(marks)) {
+    const mark = restore(before, saved)
+    if (!mark) continue
+    const key = positionKey(after, mark.route, mark.tents, mark.door)
+    if (!key) continue
+    if (before.version !== after.version) {
+      const path = p => route(p, mark.route, mark.tents, mark.door)
+      const old = path(before), next = path(after)
+      if (old.length !== next.length || old.some((f,i) => {
+        const g = next[i]
+        return f.id !== g.id || f.sha !== g.sha || f.duration !== g.duration ||
+          f.auto !== g.auto || f.cue !== g.cue ||
+          (f.cue && track(before,f.cue)?.sha !== track(after,g.cue)?.sha)
+      })) continue
+    }
+    const copy = { ...saved, version: after.version }
+    if (restore(after,copy)) found[key] = copy
+  }
+  return found
+}

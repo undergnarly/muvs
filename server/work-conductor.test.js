@@ -163,6 +163,31 @@ test('Revocable invitation does not grant a review session or access to drafts',
     a.equal(entries.filter(([n])=>n.startsWith('Реплики/')).length,4)
     a.equal(entries.length,21)
   }
+  // Even when the current scene is common to every variant, resuming it must
+  // never replace the selected door or ending with a different saved choice.
+  const slots = {}
+  for (const door of walk.entrances) for(const tents of [true,false]){
+    const mark={version:first.version,route:walk.id,tents,door,id:'09',time:218+Object.keys(slots).length,pausedCue:{at:3.05,bed:true}}
+    const key=api.positionKey(first,mark.route,tents,door)
+    a.ok(key&&!slots[key])
+    slots[key]=mark
+    a.deepEqual(api.carryPositions(first,first,[mark]),{[key]:mark})
+  }
+  a.equal(Object.keys(slots).length,4)
+  a.deepEqual(api.carryPositions(first,first,slots),slots)
+  const changedDoor=structuredClone(first)
+  changedDoor.version='00000000000000000001'
+  api.track(changedDoor,walk.entrances[1]).sha='0'.repeat(64)
+  const matches=api.carryPositions(first,changedDoor,slots)
+  a.equal(Object.keys(matches).length,2)
+  for (const m of Object.values(matches)){
+    a.equal(m.door,walk.entrances[0])
+    a.equal(m.version,changedDoor.version)
+    a.deepEqual(m.pausedCue,{at:3.05,bed:true})
+  }
+  api.track(changedDoor,'09.1').sha='0'.repeat(64)
+  a.deepEqual(api.carryPositions(first,changedDoor,slots),{})
+  a.deepEqual(api.carryPositions(null,first,slots),{})
   data.share=makeKey();commit()
   a.equal((await request(sid,cfg)).status,403)
   a.equal((await request(url,cfg)).status,403)

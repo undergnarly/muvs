@@ -1,6 +1,6 @@
-import {clock, totalBytes, mb, route, track, entry, restore, stageNote} from './program.js?b=07'
-import {audioUrl,getPref,savePref,readSaved,extractKey,fetchProgram,installProgram,shell,checkShell,withTimeout,uiBuild} from './storage.js?b=07'
-import {SoundDesk} from './engine.js?b=07'
+import {clock, totalBytes, mb, route, track, entry, restore, stageNote, positionKey, carryPositions} from './program.js?b=08'
+import {audioUrl,getPref,savePref,readSaved,extractKey,fetchProgram,installProgram,shell,checkShell,withTimeout,uiBuild} from './storage.js?b=08'
+import {SoundDesk} from './engine.js?b=08'
 
 const $ = id => document.getElementById(id)
 const icon = name => '<svg aria-hidden="true"><use href="#i-'+name+'"/></svg>'
@@ -153,7 +153,8 @@ function help() {
     '<h3>1. Сначала ярлык</h3><p>На iPhone откройте ссылку в Safari. Нажмите «Поделиться», затем «На экран „Домой“». Если есть переключатель «Открывать как веб-приложение», включите его. Откройте «Проводник» с экрана телефона.</p>'+
     '<p class="meta">Если появится запрос доступа, скопируйте ссылку из чата и вставьте её в пульт. При работе без ярлыка возвращайтесь в тот же браузер.</p>'+
     '<h3>2. До выхода</h3><p>По Wi-Fi загрузите звук. Дождитесь отметки «Готово без сети». Выключите Wi-Fi и мобильные данные, оставив Bluetooth. Откройте пульт заново и подключите передатчик. Наденьте наушники группы. Нажмите «Проверить звук», затем «Проверить реплику и переход». Эта проба не сдвинет место прогулки.</p>'+
-    '<p>Укажите, спрятана ли шкатулка, и выберите финал. Откройте список сцен и сверьте порядок. Отключите лишние уведомления. Держите пульт открытым, экран включённым, а обычные файлы под рукой.</p>'+
+    '<p>Укажите, спрятана ли шкатулка, и выберите финал. Рыжая кнопка с галочкой показывает ваш выбор. У каждого варианта своя сохранённая позиция.</p>'+
+    '<p>Сверьте порядок сцен. Отключите лишние уведомления. Держите пульт открытым, экран включённым, а обычные файлы под рукой.</p>'+
     '<h3>3. В пути</h3><p>«Старт» запускает сцену. На следующей точке нажмите «Дальше». Музыка сменится плавно. Чтобы сохранить весь проигрыш, откройте «Управление» до перехода. В остальных случаях голос вступит вскоре после нажатия.</p>'+
     '<p>Во время заданий под звуковой волной видно, когда снова зазвучит голос. У ёлки дайте записи доиграть. Колумб по умолчанию начнётся сам. В других сценах по окончании музыки пульт ждёт вас.</p>'+
     '<p><b>Голос поверх музыки.</b> Не ставьте музыку на паузу. Нажмите зелёную кнопку, когда придёт время для реплики. Фон станет тише и вернётся сам. На паузе и после конца музыки голос звучит отдельно.</p>'+
@@ -180,7 +181,25 @@ let rId = getPref('route',''), tents = getPref('tents',true) !== false
 let door = getPref('door','4.1')
 const selection = () => bundle?.routes.find(r=>r.id === rId) ?? bundle?.routes[0]
 const listFor = () => route(bundle,selection().id,tents,door)
-const markFor = () => restore(bundle,getPref('position'))
+const marksFor = p => {
+  const all = getPref('positions')
+  if (all && typeof all === 'object') return all
+  return carryPositions(p,p,[getPref('position')])
+}
+const slot = () => positionKey(bundle, rId, tents, door)
+const markFor = () => {
+  const key=slot()
+  const mark=restore(bundle,marksFor(bundle)[key])
+  return mark && positionKey(bundle,mark.route,mark.tents,mark.door)===key ? mark : null
+}
+function savePosition(mark) {
+  const key = slot()
+  if (!key) return
+  const all = marksFor(bundle)
+  if (mark) all[key] = mark
+  else delete all[key]
+  savePref('positions',all)
+}
 function status(text = '', live = false) {
   const el = $(live ? 'liveStatus':'setupStatus')
   el.textContent = text
@@ -269,7 +288,7 @@ function preview() {
   if ($('download')) $('download').onclick=()=>download(count)
   if ($('checkAudio')) $('checkAudio').onclick=testAudio
   if ($('launch')) $('launch').onclick=()=> mark ?
-    question('Начать сначала?', 'Новая прогулка заменит сохранённую позицию после запуска звука.', 'Открыть первую сцену',()=>openDesk()) :
+    question('Начать сначала?', 'При запуске звука изменится позиция только в выбранном варианте прогулки.', 'Открыть первую сцену',()=>openDesk()) :
     openDesk()
   if ($('prologue')) $('prologue').onclick=()=>mark?
     question('Открыть пролог?', 'Запуск пролога заменит сохранённую позицию.', 'Открыть пролог',()=>openDesk(null,0)) : openDesk(null,0)
@@ -345,7 +364,8 @@ async function sync(key='', manual=false) {
     launchKey=''
     show($('access'),false)
     if (!saved) bundle=available
-    if (manual && saved?.version===available.version) notice('Записи уже обновлены')
+    if (manual && saved?.version===available.version && !hasUpdate && Number(build)<=Number(uiBuild))
+      notice('Записи уже обновлены')
   } catch(e) {
     needsKey=!!e.denied
     if (!saved && !bundle || manual && e.denied) askKey()
@@ -403,7 +423,9 @@ async function download(p) {
       if(!await prepareShell() && !await prepareShell(true)) throw new Error('Проверьте подключение к сети и повторите проверку пульта.')
       await checkShell()
     })
+    const retained=carryPositions(saved,fresh,marksFor(saved))
     saved=bundle=fresh
+    savePref('positions',retained)
     readyOffline=true
     notice('Записи проверены и сохранены')
   } catch(e) {
@@ -429,8 +451,8 @@ function checkpoint(force = false) {
   const now=Date.now()
   if (!force && (!m.audible || now - lastSaved < 2600)) return
   lastSaved=now
-  if (m.done && !m.list[m.index+1] && !m.cue) savePref('position',null)
-  else savePref('position',{version:bundle.version,route:rId,tents,door,id:m.current.id,time:m.at,done:m.done,
+  if (m.done && !m.list[m.index+1] && !m.cue) savePosition(null)
+  else savePosition({version:bundle.version,route:rId,tents,door,id:m.current.id,time:m.at,done:m.done,
     cueDone:m.cueDone, full:m.full, auto:m.auto,
     pausedCue:m.cue?{at:m.cueAt,bed:m.cue.withBed}:null})
 }
@@ -630,7 +652,7 @@ function leave(finished=false) {
   station=null
   m.close()
   hold(false)
-  if (finished) savePref('position',null)
+  if (finished) savePosition(null)
   show($('live'),false);show($('openRoute'),false);show($('setup'),true);show($('brand'),true)
   window.scrollTo(0,0)
   preview()
@@ -651,7 +673,7 @@ function order(live) {
       const insert=track(bundle,f.cue)
       const extra=insert?insert.id+' · '+insert.title+' поверх музыки':f.auto?'Переход к '+f.auto:f.id===selection().opening?'Пролог · по желанию':''
       const tag=allowed?'button':'div'
-      return '<'+tag+' class="row '+(live && m.index===i?'current':'')+'" data-index="'+i+'"><span class="badge">'+clean(f.id)+'</span><span>'+clean(f.title)+
+      return '<'+tag+' class="row '+(live && m.index===i?'current':'')+'"'+(live && m.index===i?' aria-current="step"':'')+' data-index="'+i+'"><span class="badge">'+clean(f.id)+'</span><span>'+clean(f.title)+
         (extra?'<small>'+clean(extra)+'</small>':'')+'</span><span class="time">'+clock(Math.ceil(f.duration))+'</span></'+tag+'>'
     }).join('')+'</div>'+
     (allowed?'<p class="meta">Выберите сцену. Звук начнётся только после нажатия «Старт».</p>':'')+
@@ -661,7 +683,7 @@ function order(live) {
     const i=Number(button.dataset.index)
     if (!live) {
       const act=()=>{closeSheet();openDesk(null,i)}
-      if (markFor()) question('Открыть сцену '+sequence[i].id+'?', 'При запуске звука будет сохранена новая позиция.', 'Открыть',act)
+      if (markFor()) question('Открыть сцену '+sequence[i].id+'?', 'При запуске звука изменится позиция только в выбранном варианте прогулки.', 'Открыть',act)
       else act()
     } else if (m.index===i) closeSheet()
     else question('Перейти к '+sequence[i].id+'?', 'Текущий звук остановится. «'+sequence[i].title+'» откроется на паузе.',
