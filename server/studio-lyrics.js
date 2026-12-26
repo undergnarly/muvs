@@ -14,7 +14,7 @@ const shortNote = s => typeof s==='string' && s.length<=2000 && !s.includes('\0'
 const lineKeys = ['revision','index','text','ru','note','needsEdit'];
 const validFields = a => a && typeof a==='object' && !Array.isArray(a) &&
   (a.ru===undefined || shortNote(a.ru)) && (a.note===undefined || shortNote(a.note)) &&
-  (a.needsEdit===undefined || typeof a.needsEdit==='boolean');
+  (a.needsEdit==null || typeof a.needsEdit==='boolean');
 const rows = text => text.split(/\r?\n/).map((text,index)=>({text,index})).filter(row=>isLyric(row.text));
 
 // Match by text. Repeats must also occupy the same lyric positions, ignoring headings and blanks.
@@ -127,11 +127,12 @@ module.exports = function lyrics({root, check, atomic}) {
     const doc = {...previous,text:chunks.join(''),revision:previous.revision+1,updatedAt:new Date().toISOString()};
     check(validText(doc.text),'Не больше 80 000 знаков в тексте');
     const annotations = {...previous.annotations};
-    const {ru='',note='',needsEdit=false} = {...annotations[index],...req.body};
+    const {ru='',note='',needsEdit} = {...annotations[index],...req.body};
     const fields = {};
     if (ru.trim()) fields.ru = ru;
     if (note.trim()) fields.note = note;
-    if (needsEdit) fields.needsEdit = true;
+    // False is an explicit approval. Null clears the decision.
+    if (needsEdit!=null) fields.needsEdit = needsEdit;
     if (Object.keys(fields).length) annotations[index] = fields;
     else delete annotations[index];
     doc.annotations = Object.keys(annotations).length ? annotations : undefined;

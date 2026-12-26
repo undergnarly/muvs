@@ -190,9 +190,13 @@ test('edits a single raw line, keeps newlines, supports revision conflicts and r
   assert.deepEqual((await (await call()).json()).items,[result.item]);
   assert.equal(fs.readFileSync(file+'.prev','utf8'),original);
   const {item:second}=await (await call(url,'PUT',{revision:2,index:3,text:body.text,needsEdit:false})).json();
-  assert.deepEqual(second.annotations,{3:{ru:body.ru,note:body.note}});
+  assert.deepEqual(second.annotations,{3:{ru:body.ru,note:body.note,needsEdit:false}});
   const {item:third}=await (await call(url,'PUT',{revision:3,index:3,text:body.text,ru:'',note:''})).json();
-  assert.equal(third.annotations,undefined);
+  assert.deepEqual(third.annotations,{3:{needsEdit:false}});
+  assert.deepEqual((await (await call()).json()).items,[third]);
+  const {item:fourth}=await (await call(url,'PUT',{revision:4,index:3,text:body.text,needsEdit:null})).json();
+  assert.equal(fourth.annotations,undefined);
+  assert.deepEqual((await (await call()).json()).items,[fourth]);
 });
 
 test('bad line edits never change the draft or its backup',async t=>{
@@ -201,7 +205,7 @@ test('bad line edits never change the draft or its backup',async t=>{
   const url='/'+item.id+'/line', body={revision:1,index:1,text:'Test'};
   for (const invalid of [{index:0},{index:-1},{index:2},{index:3},{index:'1'},{index:1.1},{index:5},
     {text:[]},{text:''},{text:'   '},{text:'\r'},{text:'A\nB'},{text:'A\u2028B'},{text:' [Part] '},
-    {text:'T'.repeat(80000)},{ru:null},{note:99},{needsEdit:'yes'},{ru:'Ё'.repeat(2001)},
+    {text:'T'.repeat(80000)},{ru:null},{note:99},{needsEdit:'yes'},{needsEdit:0},{ru:'Ё'.repeat(2001)},
     {note:'n'.repeat(2001)},{note:'\0'},{takeEdits:{}},{annotations:{}},{title:'no'}]) {
     assert.equal((await call(url,'PUT',{...body,...invalid})).status,400);
   }
