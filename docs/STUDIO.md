@@ -29,6 +29,14 @@ For word highlighting, add an optional `words` array to a rehearsal line. Use on
 
 Place a time-aligned `<id>.quiet.mp3` beside the original to enable **Голос тише**. Both recordings use the same protected streaming route and support seeking. **Мой бит** opens a local file for this rehearsal only. Enter the time in the recording when the local file starts, or zero for matching starts. The file must cover the take at the same tempo. It stays on the device and closing the player releases it.
 
+### Rhythm pads
+
+Open **Ритм** from a lyric or its player. The direct link ends in `#<version-id>/rhythm`. For a text without a prepared take, choose an instrumental from the device each time. Its file stays local. The tempo starts at the rehearsal BPM or project tempo, with 85 as the fallback. The first section defines beat one for a prepared take. Tap the BPM to change the downbeat in seconds, the grid tempo or the pad volume. When using Мой бит on a prepared take, the existing recording offset still applies.
+
+Tap a pad for a syllable or hold for evenly spaced repeats. The four pads play one, two, three or four syllables per quarter note. Paused playback auditions the sound. During playback the first tap sounds immediately and is recorded on its nearest subdivision. Repeats follow the media clock. A tap at an occupied position replaces the existing syllable. **Слушать** starts at the first bar containing notes. Undo removes the previous gesture. The eraser clears the current bar. Copy exports timed bars for writing, including silent positions and triplet divisions. If clipboard access fails, Studio offers the same text as a file.
+
+Drafts on this device contain timing data only. **Сохранить** writes a private `<id>.rhythm.json` alongside that lyric, separately from the text and rehearsal. A copy of a version gets its own rhythm. The administrator-only `GET /api/studio/lyrics/:id/rhythm` returns revision zero when empty. PUT checks the rhythm revision and accepts bpm, origin in recording seconds, and sorted unique [tick, division] entries. There are 12 ticks per quarter and 48 per bar. A division of 3 advances 4 ticks. Note time in seconds is `origin + tick * 60 / (12 * bpm)`. No recording, rendered sound or lyrics are part of this payload. A stale write returns 409 and keeps the draft available to copy before reloading.
+
 ## DJ mixes
 
 [DJ mixes](/admin/studio/dj) opens the private editor. Each position holds a working track and alternatives. Listening never changes the pick. Confirmation protects that recording until a separate unlock. Drag the handle, use the arrow keys on it, or use the arrow buttons in the inspector. Dropping a library result on a position adds an alternative. Dropping on the end zone appends a position.

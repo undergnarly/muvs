@@ -1,5 +1,7 @@
 # State
 
+2026-12-26 · 11-13–16. Rhythm pads share the prepared lyric player or use a device-local beat for untimed text. Saved patterns are independent of word cues. Copy gives a timed syllable map. Checked 63 Studio and lyric tests, lint, build and Chrome touch playback, reload, draft recovery, copy, conflict, duplicate, loop and navigation at 320, 390, 844 and 1280 px. Fixed duplicate reader keys on return and unlocked playback on first gesture. See docs/STUDIO.md.
+
 2026-12-26 · 11-11–12. A private lyrics project groups documents without changing their IDs. New versions, attaching a loose document, duplication, metadata and search use the existing admin session. Verified 65 tests, lint, build, layout at three widths, real playback and section repeat, independent copy edits and legacy links. Prepared square-based readings can use the first measured downbeat as the first section start.
 
 2026-12-26 · 11-06–10. Private lyrics now support line editing, Russian annotations, notes and keep/rewrite decisions. Linked edits update rehearsal without altering recorded cues. Verified the build, 57 tests and Chromium with real playback, including phone layouts, cross-device conflicts, review filtering and reload. No private content in Git.

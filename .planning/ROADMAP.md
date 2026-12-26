@@ -40,6 +40,10 @@
 - [x] 11-10 · Review with a tap and filter the draft by decision.
 - [x] 11-11 · Store groups of lyric versions, beat notes and tempo. Duplicate a prepared version with independent edits.
 - [x] 11-12 · Browse one card per song, open its versions and add drafts or ungrouped texts.
+- [x] 11-13 · Save private per-version rhythm patterns with revision checks.
+- [x] 11-14 · Synthesize short accented syllables in the browser.
+- [x] 11-15 · Align straight and triplet hits to the media clock and export timed bars.
+- [x] 11-16 · Tap or hold four pads under the player, including drafts with a local instrumental.
 
 ## Phase 10 — Beatmaker
 
