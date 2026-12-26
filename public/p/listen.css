@@ -1,0 +1,52 @@
+#listen {max-width:560px;padding-bottom:max(28px,env(safe-area-inset-bottom))}
+#listen .topline {min-height:58px}
+#listen .over {color:var(--strong)}
+#palette {padding:0 8px;font-size:13px;color:var(--muted);margin-right:-8px}
+#state {font-size:14px;line-height:1.45;color:var(--muted);margin:8px 0 18px}
+#listen .segments + .segments {margin-top:8px}
+#listen .segments button {font-size:clamp(14px,3.8vw,16px)}
+#listen .listen-deck {padding:18px;border:1px solid var(--line);border-radius:22px;background:var(--surface);margin:18px 0}
+#track-name {margin:4px 0 12px}
+#to-final {min-height:40px;margin-block:-10px;color:var(--strong);font-size:14px}
+.scrub {height:54px;position:relative;isolation:isolate}
+.scrub svg {width:100%;height:100%;stroke:var(--muted);stroke-width:1.42;stroke-linecap:round}
+.scrub #shape {vector-effect:non-scaling-stroke}
+.scrub use {stroke:var(--strong)}
+#needle {position:absolute;top:0;bottom:0;display:block;width:3px;border-radius:4px;background:var(--selected);transform:translateX(-50%)}
+#at {position:absolute;inset:0;width:100%;height:100%;margin:0;cursor:pointer;opacity:0;touch-action:pan-y}
+.scrub:focus-within {outline:2px solid var(--go);outline-offset:3px}
+.counters {margin:7px 0 13px;color:var(--muted);font:13px/1.4 var(--nums)}
+#now {color:var(--ink);font-weight:700}
+#listen .controls {display:grid;grid-template-columns:1fr 2.8fr 1fr;gap:9px}
+.controls button {background:var(--soft);border-radius:15px;min-height:56px}
+#toggle {color:var(--pick-ink);background:var(--selected);font-size:18px;gap:6px}
+#toggle svg {fill:currentColor;stroke-width:1;width:19px;height:19px}
+#toggle:not(.playing) #stop-icon,#toggle.playing #run-icon {display:none}
+#notice:not(:empty) {font-size:14px;margin-top:12px;color:var(--muted)}
+#points h2 {font-size:18px;margin-bottom:10px}
+#marks {display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#marks button,#rows button {display:flex;flex-direction:column;align-items:start;text-align:left;background:var(--surface);border:1px solid var(--line);gap:4px;padding:12px 14px;font-size:15px}
+#listen [aria-current=true] {background:var(--warm);border-color:var(--pick-line);box-shadow:inset 4px 0 var(--selected)}
+#listen time {font:13px/1.3 var(--nums);color:var(--muted)}
+#marks [aria-current=true] time {color:var(--strong)}
+#listen .links {margin:10px 0 14px}
+#listen .links>* {font-size:14px;font-weight:700;color:var(--strong);text-underline-offset:4px;padding-block:12px}
+#listen details {border-block:1px solid var(--line)}
+#listen summary {padding:17px 0;font-weight:700;cursor:pointer}
+#door-field p {font-size:14px;color:var(--muted);margin-bottom:6px}
+#rows {margin-top:12px;display:grid;gap:6px}
+#rows button {align-items:center;justify-content:space-between;flex-direction:row;line-height:1.3}
+#archive,#retry,#access button {width:100%;margin:12px 0;padding:12px 0}
+.return {font-size:14px;margin-top:16px;color:var(--muted)}
+.return a {font-weight:700;color:var(--ink);text-underline-offset:3px}
+@media(max-width:375px) {
+ #listen {padding-inline:14px}
+ #listen .listen-deck {padding:14px;margin-block:14px}
+ #marks button {padding:10px;font-size:14px}
+ #toggle {font-size:16px}
+ #listen .links>* {font-size:13px}
+ .controls button {font-size:14px}
+}
+@media(min-width:800px){
+ #listen .topline {padding-top:24px;margin-bottom:18px}
+}

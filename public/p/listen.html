@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#f6f3eb">
+  <title>Прослушивание · Секретный ингредиент</title>
+  <link rel="icon" href="./emblem.svg">
+  <link rel="stylesheet" href="./ui.css?b=11">
+  <link rel="stylesheet" href="./listen.css?b=1">
+  <script type="module" src="./listen.js?b=1"></script>
+</head>
+<body>
+<main class="wrap" id="listen">
+  <div class="split topline">
+    <span class="over">Секретный ингредиент</span>
+    <button type="button" id="palette" aria-label="Сменить тему">Тема</button>
+  </div>
+  <h1>Прослушивание</h1>
+  <p id="state" role="status">Проверяем доступ…</p>
+  <form id="access" hidden>
+    <label for="invite">Вставьте ссылку на пульт</label>
+    <input id="invite" type="password" required autocomplete="off" spellcheck="false">
+    <button class="primary" type="submit">Открыть записи</button>
+  </form>
+  <button id="retry" class="primary" hidden>Повторить</button>
+  <div id="show" hidden>
+    <div class="segments" id="path" role="group" aria-label="Маршрут"></div>
+    <div class="segments" id="tent" role="group" aria-label="Финал"></div>
+    <section class="listen-deck" aria-label="Проигрыватель">
+      <div class="split">
+        <div class="over" id="track-id"></div>
+        <button id="to-final" hidden>К финалу</button>
+      </div>
+      <h2 id="track-name"></h2>
+      <audio id="take" playsinline preload="none"></audio>
+      <div class="scrub">
+        <svg aria-hidden="true" viewBox="0 0 384 48" preserveAspectRatio="none">
+          <defs><clipPath id="played"><rect width="0" height="48" id="reach"/></clipPath></defs>
+          <path id="shape"/>
+          <use href="#shape" clip-path="url(#played)"/>
+        </svg>
+        <span id="needle"></span>
+        <input aria-label="Позиция в записи" id="at" type="range" min="0" step="0.05" value="0">
+      </div>
+      <div class="split counters"><output id="now"></output><span id="full"></span></div>
+      <div class="controls">
+        <button id="back5" aria-label="На 5 секунд назад">−5 c</button>
+        <button id="toggle">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path id="run-icon" d="M6 4L20 12 6 20Z"/>
+            <path id="stop-icon" d="M6 4h4v16H6ZM14 4h4v16h-4Z"/>
+          </svg>
+          <span id="command">Слушать</span>
+        </button>
+        <button id="next5" aria-label="На 5 секунд вперёд">+5 c</button>
+      </div>
+      <div id="notice" role="status"></div>
+    </section>
+    <section id="points">
+      <h2>Новая запись</h2>
+      <div id="marks"></div>
+    </section>
+    <div class="split links">
+      <button id="stamp">Скопировать время</button>
+      <a id="save" download>Скачать MP3</a>
+    </div>
+    <input id="manual" aria-label="Текст для копирования" readonly hidden>
+    <details id="list">
+      <summary>Все сцены маршрута</summary>
+      <div id="door-field" hidden>
+        <p>Вход в Бюро</p>
+        <div class="segments" id="entrance" role="group" aria-label="Вход в Бюро"></div>
+      </div>
+      <div id="rows"></div>
+      <a class="action" id="archive" download>Скачать маршрут в ZIP</a>
+    </details>
+  </div>
+  <p class="return">Для прогулки используйте <a href="./go.html">пульт проводника</a>. Здесь можно послушать записи по одной через интернет. Позиция в пульте сохранится.</p>
+</main>
+</body>
+</html>
