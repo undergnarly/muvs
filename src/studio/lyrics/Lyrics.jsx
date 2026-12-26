@@ -86,11 +86,12 @@ function ImportFiles({entries,done,cancel,lock}) {
 function Reader({item,edit,editLine,back,play}) {
     const [large,setLarge]=useState(false);
     const [translated,setTranslated]=useState(true);
-    const [flagged,setFlagged]=useState(false);
+    const [filter,setFilter]=useState(null);
     const annotations=Object.values(item.annotations || {});
     const hasRu=annotations.some(row=>row.ru);
-    const pending=annotations.filter(row=>row.needsEdit).length;
-    const filtered=flagged && pending>0;
+    const pending=annotations.filter(row=>row.needsEdit===true).length;
+    const kept=annotations.filter(row=>row.needsEdit===false).length;
+    const filtered=filter!==null && (filter ? pending : kept)>0;
     let number=0;
     const [copy,setCopy]=useState('');
     const timer=useRef(null);
@@ -123,20 +124,25 @@ function Reader({item,edit,editLine,back,play}) {
                 {item.rehearsal&&<button className="s-lime" onClick={play}><AudioLines/>Репетиция</button>}
                 {hasRu&&<button className="s-secondary" aria-pressed={translated} onClick={()=>setTranslated(!translated)}>
                     <Languages/>Перевод</button>}
-                {pending>0&&<button className="s-secondary ly-pending" aria-pressed={filtered} onClick={()=>setFlagged(!filtered)}>
-                    <Flag/>К правке · {pending}</button>}
             </div>
         </div>
+        {(kept+pending)>0&&<div className="ly-tools ly-review" aria-label="Показать отмеченные строки">
+            {kept>0&&<button className="s-secondary ly-keep" aria-pressed={filter===false} onClick={()=>setFilter(filter===false?null:false)}>
+                <Check/>Оставить · {kept}</button>}
+            {pending>0&&<button className="s-secondary ly-pending" aria-pressed={filter===true} onClick={()=>setFilter(filter===true?null:true)}>
+                <Flag/>Переписать · {pending}</button>}
+        </div>}
         <div className={'ly-lines'+(large?' ly-big':'')}>{item.text.split(/\r?\n/).map((line,i)=>{
             if (!line.trim()) return filtered ? null : <div key={i} className="ly-space"/>;
             if (/^\[.{1,100}\]$/.test(line.trim())) return filtered ? null : <b key={i}>{line.trim().slice(1,-1)}</b>;
             const n=++number, mark=item.annotations?.[i];
-            if (filtered && !mark?.needsEdit) return null;
+            if (filtered && mark?.needsEdit!==filter) return null;
             return <button key={i} type="button" className="ly-verse" onClick={()=>editLine(i,n)}
                 aria-haspopup="dialog" title={'Править строку '+n}>
                 <span><span>{line}</span>
                     {translated&&mark?.ru&&<span className="ly-ru" lang="ru">{mark.ru}</span>}
-                    {mark?.needsEdit&&<span className="ly-flag"><Flag/>Нужна правка</span>}
+                    {mark?.needsEdit===true&&<span className="ly-flag"><Flag/>Переписать</span>}
+                    {mark?.needsEdit===false&&<span className="ly-flag ly-kept"><Check/>Оставить</span>}
                 </span>
                 {mark?.note?<MessageSquare className="ly-has-note" aria-label="Есть заметка"/>:<Pencil aria-hidden="true"/>}
             </button>;
