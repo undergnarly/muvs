@@ -249,7 +249,7 @@ export default function Lyrics({lock}) {
         {group&&<ProjectDetail group={group} open={go} back={back} show={setModal} hasLoose={!!allLoose.length}/>}
         {item&&<Reader key={item.id} item={item} back={back} play={play} rhythm={()=>go(item.id+'/rhythm')} project={project} edit={()=>setModal({base:item,project})}
             editLine={(index,number)=>setModal({line:{item,index,number}})}/>}
-        {item&&(mode==='rhythm'||(item.rehearsal&&mode==='play'))&&<Rehearsal key={item.id} item={item}
+        {item&&(mode==='rhythm'||(item.rehearsal&&mode==='play'))&&<Rehearsal key={'rehearsal-'+item.id} item={item}
             initialRhythm={mode==='rhythm'} bpm={project?.bpm} onClose={()=>go(item.id,true)} onSaved={updateLine} onConflict={load} lock={lock}/>}
         {modal?.line&&<LineEditor {...modal.line} done={updateLine} onConflict={load} {...{cancel,lock}}/>}
         {modal?.base&&<Editor base={modal.base} project={modal.project} {...{done,cancel,lock}}/>}
