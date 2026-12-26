@@ -1,6 +1,7 @@
-import {clock, totalBytes, mb, route, track, entry, restore, stageNote, positionKey, carryPositions, archiveQuery, soundCheckClip} from './program.js?b=11'
-import {audioUrl,getPref,savePref,storedKeys,readSaved,extractKey,fetchProgram,installProgram,shell,checkShell,withTimeout,uiBuild} from './storage.js?b=11'
-import {SoundDesk} from './engine.js?b=11'
+import {ScreenGuard,ScreenTrial} from './screen.js?b=12'
+import {clock, totalBytes, mb, route, track, entry, restore, stageNote, comingUp, positionKey, carryPositions, archiveQuery, soundCheckClip} from './program.js?b=12'
+import {audioUrl,checkRecording,getPref,savePref,storedKeys,readSaved,extractKey,fetchProgram,installProgram,shell,checkShell,withTimeout,uiBuild} from './storage.js?b=12'
+import {SoundDesk} from './engine.js?b=12'
 
 const $ = id => document.getElementById(id)
 const icon = name => '<svg aria-hidden="true"><use href="#i-'+name+'"/></svg>'
@@ -14,7 +15,7 @@ const apple = /iPhone|iPod|iPad/.test(navigator.userAgent) || (navigator.platfor
 const dark = matchMedia('(prefers-color-scheme: dark)')
 const navOnline = () => navigator.onLine !== false
 const themeName = () => getPref('theme','auto')
-let toastTimer, wakeLock, keeping, keepPending, dialogCleanup
+let toastTimer, dialogCleanup
 function notice(text) {
   clearTimeout(toastTimer)
   $('toast').textContent = text
@@ -40,23 +41,48 @@ $('theme').onclick = () => {
   setTheme(next)
   notice(labels[next]+' тема · «Как на телефоне» в помощи')
 }
-async function hold(value) {
-  keeping = value
-  if (!value) {
-    const lock = wakeLock
-    wakeLock = null
-    if (lock) await lock.release().catch(()=>{})
-    return
+const screenLabels = { idle:'Экран', hidden:'Пульт свёрнут', pending:'Проверяем экран', held:'Экран не гаснет', denied:'Проверьте блокировку', unsupported:'Не гасите экран' }
+const screenGuard = new ScreenGuard(state=>{
+  for (const el of [$('screenState'),$('testHold')]) {
+    if (!el) continue
+    el.dataset.screen=state
+    el.textContent=screenLabels[state]
+    if (el.id==='screenState') el.setAttribute('aria-label',screenLabels[state]+'. Настройки и помощь')
   }
-  if (wakeLock || keepPending || !navigator.wakeLock || document.visibilityState !== 'visible') return
-  keepPending = true
+  if (station && ['denied','unsupported'].includes(state) && !warnedScreen) {
+    warnedScreen=true
+    notice('Автоблокировка возможна. Проверьте настройку экрана.')
+  }
+})
+let warnedScreen=false, screenTrial=null
+const hold = value => screenGuard.hold(value)
+function screenHelp() {
+  const locked=screenGuard.state==='held'
+  panel('Экран во время прогулки',
+    '<p>'+(locked?'Телефон разрешил пульту удерживать экран включённым.':'Телефон пока не разрешил удерживать экран включённым. Увеличьте время до автоблокировки в настройках экрана.')+'</p>'+
+    '<p>Держите пульт открытым. Экономия заряда, звонок или блокировка кнопкой могут прервать звук.</p>'+
+    '<p>Если звук остановится, вернитесь в пульт и нажмите «Продолжить». После перезапуска используйте «Вернуться» в выбранном маршруте.</p>'+
+    '<button id="backScreen" class="cta primary">'+(locked?'К пульту':'Проверить ещё раз')+'</button>')
+  $('backScreen').onclick=()=>{closeSheet();screenGuard.refresh()}
+}
+$('screenState').onclick=screenHelp
+// System pause/play only controls the current desk. Do not skip scenes
+// or reset a finished scene on an accidental Bluetooth button press.
+function mediaState(m) {
+  const session=navigator.mediaSession
+  if (!session) return
   try {
-    const lock = await navigator.wakeLock.request('screen')
-    if (!keeping) { lock.release().catch(()=>{}); return }
-    wakeLock = lock
-    lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null })
-  } catch { /* A denied wake lock only requires keeping the screen on by hand. */ }
-  finally { keepPending = false }
+    session.playbackState=!m?'none':m.audible?'playing':'paused'
+    if (m && window.MediaMetadata && session.metadata?.title!==m.current.title)
+      session.metadata=new MediaMetadata({title:m.current.title,album:'Секретный ингредиент'})
+    if (!m) session.metadata=null
+    session.setActionHandler('pause',m?()=>{if (!sheet.open || !$('spare')) m.pause()}:null)
+    session.setActionHandler('play',m?()=>{
+      if (station!==m || $('spare') || !m.ready || m.busy || m.starting || m.audible || m.done && !m.cue) return
+      screenGuard.refresh()
+      m.play()
+    }:null)
+  } catch { /* The visible transport remains available. */ }
 }
 const sheet = $('sheet')
 function cleanup() { const fn = dialogCleanup; dialogCleanup = null; fn?.() }
@@ -155,7 +181,7 @@ function help() {
     '<h3>2. До выхода</h3><p>По Wi-Fi загрузите звук. Дождитесь отметки «Готово без сети». Выключите Wi-Fi и мобильные данные, оставив Bluetooth. Откройте пульт заново и подключите передатчик. Наденьте наушники группы. Нажмите «Проверить звук», затем «Проверить реплику и переход». Эта проба не сдвинет место прогулки.</p>'+
     '<p class="meta"><b>Видите «Звук сохранён»?</b> Сцены уже можно слушать в этом окне. С интернетом нажмите «Проверить офлайн». Если вы в Telegram, добавьте ярлык через Safari. В отдельном ярлыке записи может потребоваться загрузить один раз.</p>'+
     '<p>Выберите маршрут и финал. На пути через Бюро укажите, спрятана ли шкатулка. Рыжая кнопка с галочкой показывает ваш выбор. У каждого варианта своя сохранённая позиция.</p>'+
-    '<p>Сверьте порядок сцен. Отключите лишние уведомления. Держите пульт открытым, экран включённым, а обычные файлы под рукой.</p>'+
+    '<p>Сверьте порядок сцен. Отключите лишние уведомления. Нажмите «Проверить экран». Во время прогулки держите пульт открытым. Если защита от сна недоступна, увеличьте время до автоблокировки. После звонка проверьте наушники и нажмите «Продолжить».</p>'+
     '<h3>3. В пути</h3><p>«Старт» запускает сцену. На следующей точке нажмите «Дальше». Музыка сменится плавно. Чтобы сохранить весь проигрыш, откройте «Управление» до перехода. В остальных случаях голос вступит вскоре после нажатия.</p>'+
     '<p>Во время заданий под звуковой волной видно, когда снова зазвучит голос. У ёлки дайте записи доиграть. Колумб по умолчанию начнётся сам. В других сценах по окончании музыки пульт ждёт вас.</p>'+
     '<p><b>Голос поверх музыки.</b> Не ставьте музыку на паузу. Нажмите зелёную кнопку, когда придёт время для реплики. Фон станет тише и вернётся сам. На паузе и после конца музыки голос звучит отдельно.</p>'+
@@ -198,10 +224,17 @@ const markFor = () => {
 function savePosition(mark) {
   const key = slot()
   if (!key) return
+  // A paused older tab must not overwrite a newer view on pagehide.
+  const signature = mark && JSON.stringify(mark)
+  if (signature && priorCheckpoint === signature) return
   const all = marksFor(bundle)
   if (mark) all[key] = mark
   else delete all[key]
-  savePref('positions',all)
+  if (savePref('positions',all)) priorCheckpoint=signature
+  else if (!warnedSave) {
+    warnedSave=true
+    notice('Телефон не сохранил позицию. Запомните сцену и время.')
+  }
 }
 function status(text = '', live = false) {
   const el = $(live ? 'liveStatus':'setupStatus')
@@ -217,7 +250,7 @@ function errText(e) {
 }
 function fromKey() {
   const key = extractKey(location.hash.slice(1))
-  try { if (location.hash) history.replaceState(null,'',location.pathname) } catch { /* Embedded browser. */ }
+  try { if (location.hash || phoneLink) history.replaceState(null,'',location.pathname) } catch { /* Embedded browser. */ }
   return key
 }
 function askKey() {
@@ -300,7 +333,10 @@ function preview() {
     controls.push(dl + '<p class="meta">'+(partial?'Сохранённые записи проверим. Скачаем только недостающие.':'Все варианты сохранятся на телефоне.')+
       ' Держите пульт открытым до конца загрузки.</p>')
   }
+  if (track(available || saved || bundle,'05'))
+    controls.push('<button class="plain" id="screenCheck">Проверить экран</button>')
   $('controls').innerHTML=controls.join('')
+  if ($('screenCheck')) $('screenCheck').onclick=checkPhone
   $('tools').innerHTML=(ready && !readyOffline && !checkingOffline ?
     '<button class="plain" id="repair">'+icon('retry')+' Проверить офлайн</button>':'')+'<button class="plain" id="sync" '+(checking?'disabled':'')+'>'+icon('retry')+(checking?'Сверяем…':'Проверить обновления')+'</button>'+
     (ready?'<button class="plain" id="preflight">'+icon('check')+' Сверить файлы</button>':'')
@@ -379,7 +415,7 @@ function prepareShell(again = false, build = uiBuild) {
   return offlineTask
 }
 function activateUpdate() {
-  if (station || job || !hasUpdate) return
+  if (station || tester || job || !hasUpdate) return
   let started = false
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
     if (!station && !started) { started=true; location.reload() }
@@ -428,6 +464,7 @@ async function sync(key='', manual=false) {
     if (bundle && !job && !station) preview()
   }
 }
+let phoneLink = new URLSearchParams(location.search).get('screen') === '1'
 async function boot() {
   launchKey=fromKey()
   prepareShell()
@@ -438,7 +475,11 @@ async function boot() {
       preview()
     }
   } catch(e) { status(errText(e)) }
-  sync(launchKey)
+  await sync(launchKey)
+  if (phoneLink && (saved || available)) {
+    phoneLink=false
+    checkPhone()
+  }
 }
 async function download(p,localOnly=false) {
   if (job || station || !p) return
@@ -487,12 +528,12 @@ async function download(p,localOnly=false) {
 
 // The operator sees only actionable controls. Scene selection, seeking and
 // changing route are separate, explicit operations.
-let lastSaved = 0, lastName = '', liveLoop, lastTime = 0, guardTime = 0, lastButton = 0
+let priorCheckpoint='', warnedSave=false, lastSaved = 0, lastName = '', liveLoop, lastTime = 0, guardTime = 0, lastButton = 0
 function checkpoint(force = false) {
   const m=station
   if (!m || !m.ready || m.busy || (!m.played && !m.done && !m.cueDone)) return
   const now=Date.now()
-  if (!force && (!m.audible || now - lastSaved < 2600)) return
+  if (!force && (!m.audible || now - lastSaved < 1000)) return
   lastSaved=now
   if (m.done && !m.list[m.index+1] && !m.cue) savePosition(null)
   else savePosition({version:bundle.version,route:rId,tents,door,id:m.current.id,time:m.at,done:m.done,
@@ -563,19 +604,32 @@ function liveTime() {
   let sentence, ending=f.tail && t>=f.tail
   const note=stageNote(f,t,m.cueDone)
   const cueNote=m.cue?.node && f.cue ? stageNote(track(saved,f.cue),m.cueAt) : null
-  const advice=$('explain')
+  const advice=$('nowAction')
+  const planned=m.cue && f.cue ? track(bundle,f.cue) : f
+  const plannedTime=m.cue?m.cueAt:t
+  const future=m.done && !m.cue && !scrub ? null : comingUp(planned,plannedTime,!m.cue && m.cueDone)
   let message=note.text
   if (cueNote?.text) message=cueNote.text
   else if (m.cue) message=!m.cue.node?'Продолжите с того же слова.':m.cue.withBed?'Голос звучит поверх музыки. Фон вернётся сам.':'Идёт реплика без фона.'
-  else if (f.cue && !m.cueDone && ending && !m.playing && !m.starting)
+  else if (f.cue && !m.cueDone && ending && !m.playing && !m.starting && !scrub && !note.seconds)
     message=m.done?'Музыка закончилась. Реплику можно включить отдельно.':'Для голоса поверх музыки сначала включите воспроизведение. На паузе прозвучит только голос.'
   if (f.auto && !m.auto) message=message.replace('Колумб начнётся сам.', 'У моста нажмите «Дальше».')
-  setText(advice,message)
-  if(advice.hidden === !!message) show(advice,!!message)
+  setText($('promptLabel'),scrub?'На '+clock(t):m.cue?'Реплика '+f.cue:m.done?'Дальше':'Сейчас')
+  setText(advice,message || 'Следуйте за голосом.')
+  // A single upcoming task is enough while walking. No animated text,
+  // no moving buttons and no wall-clock timer while playback is paused.
+  const visible=future && future.text!==message && !m.busy
+  show($('nextAction'),!!visible)
+  if (visible) {
+    setText($('nextTime'),'Через '+clock(future.seconds))
+    setText($('nextText'),future.text)
+  }
   if (scrub) sentence='Перейти к '+clock(t)
   else if (cueNote?.seconds) sentence='До голоса '+clock(cueNote.seconds)
   else if (m.cue) sentence=m.cue.node?'Звучит реплика':'Реплика на паузе'
   else if (m.done) sentence=m.list[m.index+1]?'Ждём перехода':'Прогулка завершена'
+  else if (note.seconds && f.id==='09' && t>=338.142 && f.duration>690)
+    sentence=(t<518.142?'До резерва ':'Осталось на задание ')+clock(note.seconds)
   else if (note.seconds && ending && f.id==='4Б') sentence='На поиск '+clock(note.seconds)
   else if (note.seconds) sentence=(f.id==='4.3' && ending?'На открытку ':'До голоса ')+clock(note.seconds)
   else if (t<f.first-.2) sentence='До голоса '+clock(Math.ceil(f.first-t))
@@ -589,7 +643,7 @@ function liveTime() {
   if (m.playing && m.auto && f.auto && f.duration - actual <= 8) {
     setText($('after'), 'Автопереход через '+clock(Math.ceil(f.duration - actual)))
   }
-  if (m.playing && !m.starting && !m.busy) {
+  if (m.playing && !m.starting && !m.busy && !document.hidden) {
     // Only count silence where the measured envelope predicts a signal.
     // No monitoring of the microphone or of the Bluetooth output is involved.
     const bin=Math.min(f.peaks.length-1,Math.floor(actual/f.duration*f.peaks.length))
@@ -660,7 +714,8 @@ function renderDesk(m) {
     const delay=next.first-intro
     info.textContent='Вручную · '+(delay<.7?'следующий голос сразу':intro===0?'вступление целиком':'голос через '+delay.toLocaleString('ru-RU',{maximumFractionDigits:1})+' с')
   } else info.textContent=m.done?'Спасибо за прогулку!':'Последняя сцена · дайте музыке доиграть'
-  if (!running) checkpoint(true)
+  mediaState(m)
+  if (!running || m.playing && !m.starting && (!lastSaved || m.at<.25)) checkpoint(true)
   liveTime()
 }
 function openDesk(mark=null, pick=null) {
@@ -672,12 +727,14 @@ function openDesk(mark=null, pick=null) {
   savePref('route',rId); savePref('tents',tents); savePref('door',door)
   const list=listFor()
   try {
+    warnedScreen=false
     station=new SoundDesk(bundle,list,{change:renderDesk,warn:playAlert})
     const m=station
     if (mark) { m.full=!!mark.full; m.auto=mark.auto!==false }
     hold(true)
     lastName=''
     lastSaved=0
+    priorCheckpoint=mark?JSON.stringify({...mark,index:undefined}):''
     guardTime=Date.now()
     show($('setup'),false); show($('brand'),false)
     show($('live'),true); show($('openRoute'),true)
@@ -697,6 +754,7 @@ function leave(finished=false) {
   cancelScrub()
   const m=station
   station=null
+  mediaState(null)
   m.close()
   hold(false)
   if (finished) savePosition(null)
@@ -898,6 +956,126 @@ async function tryButtons() {
     },80)
   } catch(e) { result(errText(e)) }
 }
+// One approved short recording, same Web Audio output and screen ownership
+// as the live walk. The test never touches the operator's route checkpoints.
+function checkPhone() {
+  if (station || job || tester) return
+  const program=available || saved
+  if (!program) return
+  const clip=track(program,'05') || soundCheckClip(route(program,program.routes[0].id,true,door))
+  if (!clip) return
+  const stale=getPref('screenRun')
+  const intro=stale?.active?'Предыдущая проба прервалась на '+clock(stale.at)+'. Повторите её с открытым экраном.':
+    'Подключите те же наушники или передатчик, что на прогулке.'
+  panel('Проверка экрана','<p>'+clean(intro)+'</p>'+
+    '<p><b>1. Без касаний.</b> Оставьте пульт открытым на '+clock(Math.floor(clip.duration))+'. Проверьте, не погас ли экран и не пропал ли звук.</p>'+
+    '<p><b>2. Блокировка кнопкой.</b> Во второй пробе заблокируйте телефон на 10 секунд и вернитесь. Проверьте, с какого места продолжился звук.</p>'+
+    '<p class="meta">Только одна запись · '+mb(clip.bytes)+'. Место в прогулке не изменится. Результат остаётся на телефоне.</p>'+
+    '<button id="idleTrial" class="cta primary">'+icon('play')+' 1 · Проверить без касаний</button>'+
+    '<button id="lockTrial" class="cta secondary">2 · Проверить блокировку</button>')
+  $('idleTrial').onclick=()=>startPhone(program,clip,false)
+  $('lockTrial').onclick=()=>startPhone(program,clip,true)
+}
+async function startPhone(program,clip,manual) {
+  if (station || job || tester) return
+  const report=new ScreenTrial(), ctl=new AbortController()
+  let m, timer, interrupted=false, last=0, closed=false, guard=Date.now(), before=0
+  const end=manual?Math.min(30,clip.duration):clip.duration
+  const stop=()=>{
+    if (closed) return
+    closed=true
+    ctl.abort()
+    clearInterval(timer)
+    screenTrial=null
+    if (m && m===tester) {m.close();tester=null;hold(false)}
+    savePref('screenRun',null)
+  }
+  const showResult=error=>{
+    if (closed) return
+    const at=Math.min(end,m?.at||0)
+    const note=error || (interrupted?'Звук прерывался. Проверьте, с того ли места он продолжился.':
+      manual && !report.trips?'Пульт оставался на экране. Для этой пробы заблокируйте телефон кнопкой и вернитесь.':report.summary())
+    const facts=['Запись '+clock(at)+' из '+clock(Math.floor(end)),
+      'Защита экрана '+(!report.wasHeld?'не включилась':report.lost?'снималась':'включалась'),
+      'Уходов с экрана — '+report.trips,
+      report.gap>1.5?'Перерыв около '+Math.round(report.gap)+' с':''].filter(Boolean).join('\n')
+    stop()
+    panel('Проверка экрана','<p>'+clean(note)+'</p><p id="testFacts">'+clean(facts)+'</p>'+
+      '<p class="meta">Пульт видит сигнал внутри приложения. Звук в наушниках проверяет слушатель.</p>'+
+      (!manual && !error?'<button class="cta primary" id="secondCheck">2 · Проверить блокировку</button>':'')+
+      '<button id="repeatCheck" class="cta secondary">Повторить проверку</button>'+
+      '<button id="leaveCheck" class="plain">К настройкам</button>')
+    if ($('secondCheck')) $('secondCheck').onclick=()=>startPhone(program,clip,true)
+    $('repeatCheck').onclick=checkPhone
+    $('leaveCheck').onclick=closeSheet
+  }
+  const interruptedNow=()=>{
+    if (closed || !m) return
+    if (!m.ready) { showResult('Не удалось открыть запись. Проверьте доступ к файлам.'); return }
+    interrupted=true
+    setText($('testHelp'),'Звук прервался на '+clock(m.at)+'. Нажмите «Продолжить» и послушайте, сохранилось ли место.')
+    show($('resumeTrial'),true)
+  }
+  const step=()=>{
+    if (closed || !m) return
+    report.observe(screenGuard.state,m.signal)
+    if (document.hidden) return
+    const pos=Math.min(end,m.at)
+    setText($('testClock'),clock(pos))
+    $('testBar').value=pos
+    if (m.done || pos>=end) { showResult(); return }
+    if (m.playing && !m.starting) {
+      if (pos!==before) {before=pos;guard=Date.now()}
+      else if (Date.now()-guard>5000) {m.pause();interruptedNow()}
+    }
+    if (pos-last>=1) {last=pos;savePref('screenRun',{active:true,at:pos})}
+  }
+  try {
+    closeSheet()
+    m=tester=new SoundDesk(program,[clip],{warn:interruptedNow})
+    panel(manual?'2 · Блокировка кнопкой':'1 · Без касаний',
+      '<div class="split"><b id="testClock">00:00</b><span id="testHold"></span></div>'+
+      '<progress id="testBar" aria-label="Ход проверки" max="'+end+'" value="0"></progress>'+
+      '<p role="status" id="testHelp">Открываем запись…</p>'+
+      '<button id="resumeTrial" class="cta primary" hidden>Продолжить</button>'+
+      '<button id="stopPhone" class="plain">Остановить проверку</button>',stop)
+    $('stopPhone').onclick=closeSheet
+    $('resumeTrial').onclick=()=>{
+      guard=Date.now()
+      show($('resumeTrial'),false)
+      setText($('testHelp'),'Проверьте, слышно ли продолжение записи.')
+      m.play()
+    }
+    screenTrial={
+      hidden(){
+        if (!m.playing) return
+        report.hide(m.at)
+        m.now.background(true)
+        savePref('screenRun',{active:true,at:m.at})
+      },
+      visible(){
+        if (closed || !m) return
+        report.show(m.at)
+        guard=Date.now()
+        m.now.background(false)
+        settlePlayer(m)
+        if (m.ready) step()
+      },
+    }
+    hold(true)
+    await checkRecording(clip,ctl.signal)
+    if (closed) return
+    await m.select(0,0)
+    if (closed || !m.ready) return
+    savePref('screenRun',{active:true,at:0})
+    setText($('testHelp'),manual?'Когда услышите звук, заблокируйте телефон кнопкой на 10 секунд. Затем вернитесь в пульт.':
+      'Оставьте пульт на экране до конца записи. Не касайтесь телефона.')
+    await m.play()
+    if (closed) return
+    guard=Date.now()
+    timer=setInterval(step,250)
+  } catch(e) { if (!closed) showResult(errText(e)) }
+}
 async function testAudio() {
   if (!saved || job || tester || station) return
   let m, timer, interval, seen=false
@@ -939,20 +1117,40 @@ async function testAudio() {
     },5500)
   } catch(e) {result(errText(e))}
 }
-document.addEventListener('visibilitychange',()=>{
-  if (document.hidden) {
-    cancelScrub()
-    if (tester) closeSheet()
-    checkpoint(true)
-  } else if (keeping) {
-    hold(true)
-    if (station?.audible && (station.ctx.state!=='running' || station.playing && station.now.paused))
-      station.interrupted(station.now)
+function settlePlayer(m) {
+  if (m?.audible && !m.starting && (m.ctx.state!=='running' || m.playing && m.now.paused))
+    m.interrupted(m.now)
+}
+function recoverDesk() {
+  if (document.hidden) return
+  quietSince=0
+  guardTime=Date.now()
+  screenGuard.refresh()
+  if (station) {
+    station.now.background(false)
+    settlePlayer(station)
+    liveTime()
   }
-})
+  screenTrial?.visible()
+}
+function hideDesk() {
+  cancelScrub()
+  if (screenTrial) screenTrial.hidden()
+  else if (tester) closeSheet()
+  checkpoint(true)
+  if (station?.playing) station.now.background(true)
+  screenGuard.refresh()
+}
+document.addEventListener('visibilitychange',()=>document.hidden?hideDesk():recoverDesk())
+document.addEventListener('freeze',()=>{checkpoint(true);screenTrial?.hidden()})
+document.addEventListener('resume',recoverDesk)
+window.addEventListener('focus',recoverDesk)
+window.addEventListener('pageshow',recoverDesk)
+document.addEventListener('pointerdown',()=>screenGuard.refresh(),{passive:true})
 window.addEventListener('pagehide',()=>{
   if (tester || $('spare')) closeSheet()
   if (station) { station.pause();checkpoint(true) }
+  screenGuard.drop()
 })
 window.addEventListener('hashchange',()=>{
   const key=fromKey()

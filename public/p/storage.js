@@ -1,4 +1,4 @@
-import {checkProgram, totalBytes, mb} from './program.js?b=11'
+import {checkProgram, totalBytes, mb} from './program.js?b=12'
 
 const base = '/api/work/conductor/'
 // The CDN may retain an unversioned worker for an hour. Register the exact
@@ -127,6 +127,16 @@ async function download(f, progress, signal) {
     return data.buffer
   } finally { signal?.removeEventListener('abort', cancel); clearTimeout(timer) }
 }
+// The short phone check reuses one verified recording without switching the installed show.
+export async function checkRecording(f, signal) {
+  const local = await run(FILES,'get',f.sha)
+  if (await verified(local,f)) return
+  if (signal.aborted) return
+  const data = await download(f,()=>{},signal)
+  if (signal.aborted) return
+  if (!await verified(data,f)) throw new Error('Запись для проверки повреждена. Повторите загрузку.')
+  await run(FILES,'put',f.sha,data)
+}
 const stopped = () => new Error('Загрузка на паузе. Уже сохранённые записи останутся на телефоне.')
 export async function installProgram(program, progress, signal, { localOnly = false } = {}) {
   const p = checkProgram(program)
@@ -192,7 +202,7 @@ export async function checkShell() {
   // Check the active build's cache directly before asking the worker to repair it.
   const local = async () => {
     const cache = await caches.open('ingredient-ui-'+uiBuild)
-    const files = ['go.html', ...['ui.css','app.js','program.js','storage.js','engine.js','packets.js','deck.js'].map(f=>f+'?b='+uiBuild)]
+    const files = ['go.html', ...['ui.css','app.js','program.js','storage.js','engine.js','packets.js','deck.js','screen.js'].map(f=>f+'?b='+uiBuild)]
     const matches = await Promise.all(files.map(name=>cache.match(new URL(name,scope).href,{ignoreVary:true})))
     if (matches.some(r=>!r?.ok)) return false
     return (await matches[0].text()).includes('src="./app.js?b='+uiBuild+'"')

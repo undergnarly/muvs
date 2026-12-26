@@ -62,22 +62,49 @@ export function track(p, id) { return p.files.find(f => f.id === id) }
 // never leaves a stale countdown or a reminder from another activity.
 export function stageNote(f, t, cueDone = false) {
   const task = f.prompts?.find(x => t >= x.from && t < x.until)
-  if (task && !(cueDone && t >= f.tail && f.cue)) return { text: task.text, seconds: task.count ? Math.ceil(task.until - t) : null }
+  if (task && !(cueDone && t >= f.tail && f.cue)) return { text: task.text, seconds: task.count ? Math.max(1,Math.ceil(task.until - t - 1e-8)) : null }
   let text = f.hint || ''
   if (t >= f.tail && f.cue) {
     if (cueDone) text = ({
-      '3.1': 'Дойдите до двери Бюро. У двери нажмите «Дальше».',
-      '4.3': 'Дождитесь, когда все оденутся. На лестнице нажмите «Дальше».',
+      '3.1': 'Подготовьте бахилы. У двери Бюро нажмите «Дальше».',
+      '4.3': 'Пройдите вперёд с камерой. На лестнице нажмите «Дальше».',
       '4Б': 'Выходите во двор. Когда все соберутся, нажмите «Дальше» для проходки 5Б.',
       '09': 'Группа собралась? Нажмите «Дальше», чтобы запустить паровозик.',
       '10': 'Когда все войдут, нажмите «Дальше», чтобы начать финал.',
     })[f.id] || text
-    else if (f.cue === '3.2') text = 'На стеклянном переходе нажмите «Голос поверх музыки».'
+    else if (f.cue === '3.2') text = 'На стеклянном переходе включите 3.2. У двери приготовьте бахилы.'
     else if (f.cue === '4.4') text = 'Закончили писать? Нажмите «Голос поверх музыки».'
   }
   if (f.id === '09' && t < f.first) text = 'Переход от ёлки. Соберите группу у следующей точки.'
   if (t >= f.tail && !f.cue && f.id.startsWith('11')) text = 'Дайте музыке доиграть. После финала снимите наушники. Видео запускается отдельно.'
   return { text, seconds: null }
+}
+
+// Countdown follows the actual deck (or insert), including after seeking.
+// Never prompt another call after it has been played.
+export function comingUp(f, t, cueDone = false) {
+  if (!f || cueDone && f.cue && t >= f.tail) return null
+  const next = f.prompts?.find(p => p.from > t && !(cueDone && f.cue && p.from >= f.tail))
+  if (!next) return null
+  const seconds = Math.max(1,Math.ceil(next.from - t - 1e-8))
+  return { seconds, text:next.text, from:next.from }
+}
+
+// Exact cut pairs only. Unknown changes must never put a guide into the
+// wrong part of a scene. A backwards change to an older edition is unsafe.
+const revised = {
+  '05': ['0e6c7fde4c555cc08489', 'e1ff2ef9778d07df39da'],
+  '09': ['e86b01728ec8026ae1d8', 'a2212911f117cd6be2fd'],
+}
+function matchingCut(f, g) {
+  const pair = revised[f.id]
+  return pair && f.sha.slice(0,20) === pair[0] && g.sha.slice(0,20) === pair[1] &&
+    (f.id === '05' ? f.duration === 40 && g.duration === 80 :
+      f.duration === 533.142 && g.duration === 698.142)
+}
+export function mappedTime(id, time) {
+  if (id !== '09' || time <= 195.67) return time
+  return time < 215.67 ? 195.67 + (time - 195.67) / 4 : time - 15
 }
 
 // Follow the recording clock during a long pause inside an insert. Each
@@ -160,6 +187,7 @@ export function carryPositions(before, after, marks) {
     if (!mark) continue
     const key = positionKey(after, mark.route, mark.tents, mark.door)
     if (!key) continue
+    let moved = false
     if (before.version !== after.version) {
       const path = p => route(p, mark.route, mark.tents, mark.door)
       const old = path(before), next = path(after)
@@ -167,11 +195,23 @@ export function carryPositions(before, after, marks) {
         const g = next[i]
         if (f.id !== g.id || f.auto !== g.auto || f.cue !== g.cue ||
             (f.cue && track(before,f.cue)?.sha !== track(after,g.cue)?.sha)) return true
+        if (matchingCut(f,g)) {
+          if (i === mark.index) moved = true
+          return false
+        }
         const laterFinal = i === old.length - 1 && i > mark.index && !f.cue
         return !laterFinal && (f.sha !== g.sha || f.duration !== g.duration)
       })) continue
     }
     const copy = { ...saved, version: after.version }
+    if (moved) {
+      copy.time = mappedTime(mark.id,mark.time)
+      if (mark.done) {
+        copy.done = false
+        // A finished standalone cue should not unexpectedly start the new bed.
+        if (copy.pausedCue) copy.pausedCue = { ...copy.pausedCue, bed:false }
+      }
+    }
     if (restore(after,copy)) found[key] = copy
   }
   return found

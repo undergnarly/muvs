@@ -13,9 +13,9 @@
   <link rel="icon" href="./emblem.svg">
   <link rel="apple-touch-icon" href="./touch.png">
   <link rel="manifest" href="./conductor.json">
-  <link rel="stylesheet" href="./ui.css?b=11">
+  <link rel="stylesheet" href="./ui.css?b=12">
   <script>try{document.documentElement.dataset.theme=JSON.parse(localStorage.getItem("guide.theme"))||"auto"}catch{}</script>
-  <script type="module" src="./app.js?b=11"></script>
+  <script type="module" src="./app.js?b=12"></script>
 </head>
 <body>
 <svg width="0" height="0" class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -140,7 +140,11 @@
         </div>
         <div class="split timeline"><span id="timelineText"></span><button class="plain" id="adjust"><svg><use href="#i-mix"/></svg> Управление</button></div>
       </div>
-      <div id="explain"></div>
+      <div id="explain">
+        <div class="guideLine"><b id="promptLabel">Сейчас</b><button id="screenState" type="button" aria-label="Состояние экрана и автоблокировка"></button></div>
+        <div id="nowAction" aria-live="polite"></div>
+        <div id="nextAction" hidden><b id="nextTime"></b> <span id="nextText"></span></div>
+      </div>
       <div id="operating">
         <p id="liveStatus" role="alert" hidden></p>
         <button id="fallback" hidden class="plain">Запасной проигрыватель</button>

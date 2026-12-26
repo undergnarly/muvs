@@ -44,7 +44,7 @@ function example(t) {
   const data={
     slug:'ingredient-sound', share:makeKey(), rev:10, state:{}, comments:[{text:'PRIVATE'}],
     tracks:Object.entries(plan.review).map(([scene,f])=>({scene,id:makeKey(),title:'PRIVATE',
-      duration:Math.max(30,(f.tail || f.first)+5),peaks:[13,80,23],shared:true,file:digest(scene),mime:'audio/mpeg'}))
+      duration:({'4b':40,'7a':171.288,'8':398.318})[scene]??Math.max(30,(f.tail || f.first)+5),peaks:[13,80,23],shared:true,file:digest(scene),mime:'audio/mpeg'}))
   }
   data.tracks.push({scene:'letter',shared:true,file:digest('letter'),id:makeKey()})
   data.tracks.push({...data.tracks[0],file:digest('raw'),shared:false})
@@ -198,6 +198,29 @@ test('Revocable invitation does not grant a review session or access to drafts',
   const rose=api.track(both,'4Б')
   a.equal(rose.cue,'4Б.1')
   a.equal(both.files.length,26)
+  const walk05=api.track(both,'05'), mission=api.track(both,'09')
+  a.equal(walk05.duration,80)
+  a.equal(mission.duration,698.142)
+  a.equal(mission.tail,338.15)
+  a.equal(api.stageNote(mission,195.67).seconds,5)
+  a.equal(api.stageNote(mission,200.67).seconds,null)
+  a.equal(api.stageNote(mission,231.402).seconds,8)
+  a.equal(api.stageNote(mission,338.142).seconds,180)
+  a.equal(api.stageNote(mission,518.142).seconds,180)
+  a.match(api.stageNote(mission,519).text,/Запасные/)
+  a.match(api.stageNote(mission,520,true).text,/паровозик/)
+  a.equal(api.comingUp(mission,416,true),null)
+  a.equal(api.comingUp(mission,517.45).seconds,1)
+  a.match(api.comingUp(api.track(both,'4.1'),17).text,/вперёд/)
+  a.match(api.stageNote(api.track(both,'4.2'),7).text,/бахилы/)
+  a.equal(api.stageNote(api.track(both,'02'),341).seconds,10)
+  a.match(api.stageNote(api.track(both,'4.4'),15).text,/камеру/)
+  a.match(api.stageNote(api.track(both,'4.5'),47).text,/Снимите/)
+  a.ok(both.files.every(f=>f.prompts?.length>0))
+  for (const f of [walk05,mission]) {
+    a.equal((await request('/conductor/audio/'+f.sha+'?v=2',cfg)).status,404)
+    a.equal((await request('/conductor/audio/'+f.sha+'?v=3',cfg)).status,200)
+  }
   const ends = [['11',757.031,660.814,546.934],['11.1',734.191,637.974,524.094],
     ['11М',805.031,786.364,672.477],['11МА',782.191,763.524,649.637]]
   for (const [id,length,tail,hug] of ends) {
@@ -235,7 +258,14 @@ test('Revocable invitation does not grant a review session or access to drafts',
     const cues=path.filter(f=>f.cue).map(f=>f.cue)
     if(office){
       const original=api.route(first,'office',tents,opt)
-      a.deepEqual(path.slice(0,-1),original.slice(0,-1))
+      const comparable=({prompts,...rest})=>rest
+      a.deepEqual(path.slice(0,-1).map(f=>f.id),original.slice(0,-1).map(f=>f.id))
+      for (const [i,f] of path.slice(0,-1).entries()) {
+        if (['05','09'].includes(f.id)) {
+          a.notEqual(f.sha,original[i].sha)
+          a.equal((await request('/conductor/audio/'+original[i].sha+'?v=3',cfg)).status,404)
+        } else a.deepEqual(comparable(f),comparable(original[i]))
+      }
       a.equal(path.at(-1).id,original.at(-1).id)
       a.notEqual(path.at(-1).sha,original.at(-1).sha)
       a.deepEqual(path.at(-1).prompts.slice(0,-1),original.at(-1).prompts)
@@ -290,7 +320,18 @@ test('Revocable invitation does not grant a review session or access to drafts',
     positions[slot]=mark
     if(office) {
       const prior={...mark,version:first.version}
-      a.deepEqual(api.carryPositions(first,both,[prior]),{[slot]:mark})
+      // The Work fixture uses a dummy digest for 05. Only an exact pair
+      // of source hashes qualifies for automatic retiming.
+      const deployed=structuredClone(first)
+      Object.assign(api.track(deployed,'05'),{sha:'0e6c7fde4c555cc08489a771ff5aba2afecc649d226492853b7fc82c82caffc4',duration:40})
+      Object.assign(api.track(deployed,'09'),{sha:'e86b01728ec8026ae1d8d995e50b4e8d7c0e88bd1837ff8547bfa588b6c87fa5',duration:533.142})
+      a.deepEqual(api.carryPositions(deployed,both,[prior]),{[slot]:{...mark,time:mark.time-15}})
+      for (const [id,t,expected] of [['05',16,16],['09',161,161],['09',205.67,198.17],['09',429,414],['4.3',90,90]]) {
+        const out=api.carryPositions(deployed,both,[{...prior,id,time:t}])
+        a.equal(out[slot].time,expected)
+      }
+      api.track(deployed,'05').sha=digest('unknown change')
+      a.deepEqual(api.carryPositions(deployed,both,[prior]),{})
     }
     a.equal(api.restore(both,mark).index,ids.indexOf('09'))
     filesCount++
@@ -330,8 +371,7 @@ test('Revocable invitation does not grant a review session or access to drafts',
   a.deepEqual(api.carryPositions(both,changed,positions),{})
   a.deepEqual(api.carryPositions(first,both,[null,{},false]),{})
   a.deepEqual(api.carryPositions(null,both,[]),{})
-  a.deepEqual(api.carryPositions(both,first,positions),Object.fromEntries(
-    Object.entries(positions).filter(([,m])=>m.route==='office').map(([k,m])=>[k,{...m,version:first.version}])))
+  a.deepEqual(api.carryPositions(both,first,positions),{})
   // Adding a route must not invalidate the v2 fallback or its archive.
   a.deepEqual(await (await request('/conductor/program?v=2',cfg)).json(),first)
   a.equal((await request(root+'open.zip?v=2&door=ready',{...cfg,method:'HEAD'})).status,200)
@@ -399,7 +439,7 @@ test('Four walks, correct letters, no double insert, checkpoint and timed entry 
   a.match(p.uiBuild,/^[0-9]{2,6}$/)
   a.ok(read('sw.js').includes("const BUILD = '"+p.uiBuild+"'"))
   a.ok(read('go.html').includes('src="./app.js?b='+p.uiBuild+'"'))
-  for (const name of ['go.html','app.js','engine.js','storage.js']) {
+  for (const name of ['go.html','app.js','engine.js','storage.js','deck.js']) {
     const refs=Array.from(read(name).matchAll(/\?b=([0-9]+)/g), m=>m[1])
     a.ok(refs.length>0 && refs.every(n=>n===p.uiBuild), name)
   }

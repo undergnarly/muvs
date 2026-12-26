@@ -1,7 +1,7 @@
 // Read-only listening companion. Stream the selected file only. Do not install,
 // update or write playback checkpoints for the conductor's performance.
-import {extractKey,fetchProgram} from './storage.js?b=11'
-import {route,track,clock,located,archiveQuery,mb} from './program.js?b=11'
+import {extractKey,fetchProgram} from './storage.js?b=12'
+import {route,track,clock,located,archiveQuery,mb} from './program.js?b=12'
 
 const by = id => document.getElementById(id)
 const audio = by('take')
@@ -37,6 +37,14 @@ function button(name,act,at='') {
 
 // Pickup times come from the four delivered edits. Never point into a replacement file.
 function markers(f) {
+  if (f.id==='09' && f.sha.slice(0,16)==='a2212911f117cd6b') return [
+    {title:'Пауза у моста',at:191.55}, {title:'Общее фото',at:226},
+    {title:'Начало миссии',at:331.6}, {title:'Ещё 3 минуты',at:511.4}
+  ]
+  if (f.id==='05' && f.sha.slice(0,16)==='e1ff2ef9778d07df') return [
+    {title:'Начало проходки',at:0}, {title:'Вторые 40 секунд',at:37},
+    {title:'Подход к цеху',at:70}
+  ]
   const start={
     'db731a743457479f':505.144, '73bcb5871112a413':482.304,
     '10199c0735365f23':630.687, '1cbddf87a865c2af':607.847
@@ -161,6 +169,14 @@ function select(f){
     return 'M'+(1.5+3*i)+' '+(24-h)+'v'+(2*h)
   }).join(''))
   const marks=markers(f)
+  const changed=f.id==='09'||f.id==='05'
+  by('markTitle').textContent=changed?'К месту правки':'К нужной фразе'
+  const other=changed && sequence.find(t=>t.id===(f.id==='09'?'05':'09'))
+  by('otherCut').hidden=!other
+  if (other) {
+    by('otherCut').textContent=other.id==='05'?'05 · Проходка к цеху':'09 · Колумб и миссия'
+    by('otherCut').onclick=()=>{select(other);start(other.id==='05'?0:markers(other)[0]?.at||0)}
+  }
   by('points').hidden=!marks.length
   by('marks').replaceChildren(...marks.map(({title,at},i)=>{
     const b=button(title,()=>start(at),clock(at))
@@ -201,7 +217,7 @@ function showRows(){
 }
 function choose(i=0,t=true,entry=0){
   // Compare the two versions at the same line even when the letter or intro differs.
-  const before=file && markers(file)[0]
+  const before=file===sequence?.at(-1) && file && markers(file)[0]
   const offset=before && cueAt>=before.at && cueAt<=before.at+126 ? cueAt-before.at : null
   const previous=file?.sha
   walk=programme.routes[i]
@@ -224,8 +240,9 @@ function choose(i=0,t=true,entry=0){
 by('to-final').onclick=()=>select(sequence.at(-1))
 
 const reviewQuote=new URLSearchParams(location.search).get('from')==='quote'
+const reviewWalk=new URLSearchParams(location.search).get('from')==='walk'
 let key=extractKey(location.hash)
-if(location.hash)history.replaceState(null,'',location.pathname+(reviewQuote?'?from=quote':''))
+if(location.hash)history.replaceState(null,'',location.pathname+(reviewQuote?'?from=quote':reviewWalk?'?from=walk':''))
 async function connect(){
   by('state').textContent='Проверяем доступ…'
   by('access').hidden=by('retry').hidden=true
@@ -234,9 +251,12 @@ async function connect(){
     if(!programme.complete||programme.edition!==3)throw Error('programme')
     key=''
     choose()
-    const requested=reviewQuote&&markers(file).find(mark=>mark.title==='Я слышу тебя')
+    if(reviewWalk)select(track(programme,'09'))
+    const requested=reviewWalk?markers(file)[0]:reviewQuote&&markers(file).find(mark=>mark.title==='Я слышу тебя')
     if(requested)seek(requested.at)
-    by('state').textContent=requested
+    by('state').textContent=reviewWalk && requested
+      ? 'Нажмите «Слушать» для паузы у моста. Ниже можно перейти к запасным трём минутам и проходке 05.'
+      : reviewWalk ? 'Выберите запись или откройте все сцены маршрута.' : requested
       ? 'Нажмите «Слушать». Запись начнётся перед фразой «Я слышу тебя».'
       : 'Выберите финал или сразу включите нужную фразу.'
     by('show').hidden=false

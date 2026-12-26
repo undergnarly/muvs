@@ -1,6 +1,6 @@
-import { Recording } from './packets.js?b=11'
-import { audioData, withTimeout } from './storage.js?b=11'
-import { located } from './program.js?b=11'
+import { Recording } from './packets.js?b=12'
+import { audioData, withTimeout } from './storage.js?b=12'
+import { located } from './program.js?b=12'
 
 // The playback clock and the audio output both run inside the same context.
 // In particular, neither the second scene nor a test creates a new iOS media
@@ -18,6 +18,7 @@ export class BufferDeck {
     this.nodes=new Map()
     this.packets=new Map()
     this.offset=0
+    this.depth=3
     this.ready=false
     this.running=false
     this.wanted=false
@@ -30,6 +31,7 @@ export class BufferDeck {
   get seeking() {return this.waiting}
   discard() {
     this.ticket++
+    this.loading=null
     this.waiting=false
     this.running=false
     clearTimeout(this.timer)
@@ -51,6 +53,7 @@ export class BufferDeck {
     this.freeze()
     this.loadId++
     this.offset=0
+    this.depth=3
     this.file=this.audio=null
     this.ready=false
     this.packets.clear()
@@ -146,20 +149,33 @@ export class BufferDeck {
         this.offset=(index+1)*this.audio.step
         this.discard()
         this.stopped(this)
-      } else this.lookAhead(index+3,ticket)
+      } else this.fillAhead(ticket)
     }
     node.start(when+slip,start)
   }
+  // Mobile systems can suspend JavaScript timers before pausing the
+  // rendering thread. Top up only the active deck, with bounded memory.
+  background(value) {
+    this.depth=value?7:3
+    if (this.running) this.fillAhead(this.ticket)
+  }
+  fillAhead(ticket) {
+    if (ticket!==this.ticket || !this.running || !this.nodes.size || this.nodes.size>=this.depth) return
+    this.lookAhead(Math.max(...this.nodes.keys())+1,ticket)
+  }
   async lookAhead(i,ticket) {
-    if(ticket!==this.ticket || i>=this.audio.length)return
+    if(ticket!==this.ticket || i>=this.audio.length || this.loading===i)return
+    this.loading=i
     try {
       // Schedule two complete packets in advance. The JS clock is never
       // responsible for the exact instant at which the boundary is played.
       const next=await this.packet(i)
       if(ticket!==this.ticket)return
+      this.loading=null
       this.place(i,next,ticket)
-      if(this.nodes.size<3)this.lookAhead(i+1,ticket)
+      this.fillAhead(ticket)
     } catch {
+      if(ticket===this.ticket) this.loading=null
       if(ticket===this.ticket && this.wanted)this.stopped(this)
     }
   }

@@ -1,11 +1,11 @@
 // No interception outside /p/. In particular, keys, APIs and audio responses
 // never enter this cache. Media is verified and committed in IndexedDB.
-const BUILD = '11'
+const BUILD = '12'
 const PREFIX = 'ingredient-ui-'
 const CACHE = PREFIX + BUILD
 const path = name => new URL(name, self.registration.scope).href
 const page = path('go.html')
-const core = [page, ...['ui.css','app.js','program.js','storage.js','engine.js','packets.js','deck.js']
+const core = [page, ...['ui.css','app.js','program.js','storage.js','engine.js','packets.js','deck.js','screen.js']
   .map(name => path(name+'?b='+BUILD))]
 const extra = ['conductor.json','emblem.svg','touch.png','app-192.png','app-512.png',
   '../fonts/Manrope500-ru.woff','../fonts/Manrope700-ru.woff'].map(path)
