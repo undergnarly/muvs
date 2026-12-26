@@ -5,8 +5,11 @@ const path = require('node:path');
 const {randomUUID} = require('node:crypto');
 
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
+const validId = value => typeof value==='string' && uuid.test(value);
 const regular = file => fs.lstatSync(file, {throwIfNoEntry:false})?.isFile() === true;
 const validTitle = s => typeof s === 'string' && s.length <= 180 && s.trim() && !/[\r\n\0]/.test(s);
+const validBpm = bpm => bpm===null || (Number.isFinite(bpm) && bpm>=1 && bpm<=999);
+const validBeat = beat => typeof beat==='string' && beat.length<=1000 && !beat.includes('\0');
 const validText = s => typeof s === 'string' && s.length <= 80000 && s.trim() && !s.includes('\0');
 const documentLimit = 512*1024;
 const isLyric = s => validText(s) && !/[\r\n\u2028\u2029]/.test(s) && !/^\[.{1,100}\]$/.test(s.trim());
@@ -52,7 +55,7 @@ module.exports = function lyrics({root, check, atomic}) {
   const file = (id,ext='.json') => path.join(dir,id+ext);
   const paired = id => regular(file(id,'.rehearsal.json')) && regular(file(id,'.mp3'));
   function requireDocument(id) {
-    check(uuid.test(id) && regular(file(id)), 'Текст не найден', 404);
+    check(validId(id) && regular(file(id)), 'Текст не найден', 404);
   }
   function read(fileName, limit) {
     check(fs.statSync(fileName).size <= limit,'Повреждён файл',500);
@@ -75,12 +78,68 @@ module.exports = function lyrics({root, check, atomic}) {
     return {id,title,text,revision,updatedAt,annotations,rehearsal:paired(id)};
   }
 
+  const projectFile = id => file(id,'.project.json');
+  function project(id) {
+    check(validId(id) && regular(projectFile(id)),'Проект не найден',404);
+    const saved = read(projectFile(id),documentLimit);
+    const {title,bpm,beat,versionIds,revision,updatedAt} = saved;
+    check(saved.id===id && validTitle(title) && validBpm(bpm) && validBeat(beat) &&
+      Array.isArray(versionIds) && versionIds.every(validId) && new Set(versionIds).size===versionIds.length &&
+      Number.isSafeInteger(revision) && revision>0 && typeof updatedAt==='string' &&
+      Number.isFinite(Date.parse(updatedAt)),'Не удалось прочитать проект',500);
+    return {id,title,bpm,beat,revision,updatedAt,versionIds};
+  }
+  function ids(entries,ext) {
+    return entries.filter(entry=>entry.isFile() && entry.name.endsWith(ext))
+      .map(entry=>entry.name.slice(0,-ext.length)).filter(validId);
+  }
+  const newest = (a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt) || a.id.localeCompare(b.id);
   router.get('/',(_req,res)=>{
-    const items = fs.readdirSync(dir,{withFileTypes:true})
-      .filter(entry=>entry.isFile() && entry.name.endsWith('.json') && uuid.test(entry.name.slice(0,-5)))
-      .map(entry=>describe(document(entry.name.slice(0,-5))));
-    items.sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt) || a.id.localeCompare(b.id));
-    res.json({items});
+    const entries = fs.readdirSync(dir,{withFileTypes:true});
+    const items = ids(entries,'.json').map(id=>describe(document(id))).sort(newest);
+    const projects = ids(entries,'.project.json').map(project).sort(newest);
+    res.json({items,...(projects.length && {projects})});
+  });
+
+  function writeProject(previous,changes) {
+    const next = {...(previous??{id:randomUUID(),versionIds:[]}),...changes,
+      revision:(previous?.revision??0)+1,updatedAt:new Date().toISOString()};
+    check(Buffer.byteLength(JSON.stringify(next))<=documentLimit,'Слишком много версий в проекте');
+    atomic(projectFile(next.id),next);
+    return next;
+  }
+  function metadata(body,previous) {
+    const {title,bpm=previous?.bpm??null,beat=previous?.beat??''}=body||{};
+    check(validTitle(title),'Укажи название проекта до 180 знаков');
+    check(validBpm(bpm),'Укажи темп от 1 до 999 BPM или оставь поле пустым');
+    check(validBeat(beat),'Описание бита до 1 000 знаков');
+    check(Object.keys(body).every(k=>['title','bpm','beat'].includes(k) || (previous && k==='revision')));
+    return {title:title.trim(),bpm,beat:beat.trim()};
+  }
+  function currentProject(req) {
+    const previous = project(req.params.id);
+    check(req.body?.revision===previous.revision,'Проект изменился. Обнови библиотеку и повтори.',409);
+    return previous;
+  }
+  function append(previous,id) {
+    return writeProject(previous,{versionIds:[...previous.versionIds,id]});
+  }
+  router.post('/projects',(req,res)=>{
+    res.json({project:writeProject(null,metadata(req.body))});
+  });
+  router.put('/projects/:id',(req,res)=>{
+    const previous = currentProject(req);
+    res.json({project:writeProject(previous,metadata(req.body,previous))});
+  });
+  router.put('/projects/:id/versions',(req,res)=>{
+    const previous = currentProject(req);
+    const {versionId} = req.body;
+    check(Object.keys(req.body).every(k=>k==='revision'||k==='versionId'));
+    requireDocument(versionId);
+    const entries = fs.readdirSync(dir,{withFileTypes:true});
+    check(!ids(entries,'.project.json').some(id=>project(id).versionIds.includes(versionId)),
+      'Версия уже в проекте',409);
+    res.json({project:append(previous,versionId)});
   });
 
   // Read, compare and replace synchronously under the existing single Studio writer.
@@ -96,7 +155,7 @@ module.exports = function lyrics({root, check, atomic}) {
     check(req.body?.revision === previous.revision,'Текст изменился на другом устройстве. Обнови библиотеку или сохрани копию.',409);
     return previous;
   }
-  function save(body, previous) {
+  function draft(body, previous) {
     const {title,text} = body || {};
     check(validTitle(title),'Укажи название до 180 знаков');
     check(validText(text),'Добавь текст до 80 000 знаков');
@@ -112,10 +171,64 @@ module.exports = function lyrics({root, check, atomic}) {
       if (Object.keys(annotations).length) doc.annotations = annotations;
     }
     if (previous?.takeEdits) doc.takeEdits = previous.takeEdits;
-    return persist(doc,previous);
+    return doc;
   }
-  router.post('/',(req,res)=>res.json({item:save(req.body)}));
-  router.put('/:id',(req,res)=>res.json({item:save(req.body,current(req))}));
+  function copyRehearsal(source,id,created) {
+    const assets = ['.rehearsal.json','.mp3','.quiet.mp3'].filter(ext=>{
+      const stat = fs.lstatSync(file(source.id,ext),{throwIfNoEntry:false});
+      check(!stat || stat.isFile(),'Проверь файлы репетиции',409);
+      return !!stat;
+    });
+    if (!assets.length) return;
+    check(paired(source.id),'Не хватает файлов репетиции',409);
+    playback(source,original(source.id));
+    for (const ext of assets) {
+      const from = file(source.id,ext), to = file(id,ext);
+      // Audio is immutable. Copy the small timing snapshot independently.
+      if (ext==='.rehearsal.json') fs.copyFileSync(from,to,fs.constants.COPYFILE_EXCL);
+      else {
+        try { fs.linkSync(from,to); }
+        catch (err) {
+          if (!['EMLINK','EXDEV','ENOTSUP','EPERM'].includes(err.code)) throw err;
+          fs.copyFileSync(from,to,fs.constants.COPYFILE_EXCL);
+        }
+      }
+      created.push(to);
+    }
+  }
+  // Publish the project reference last. Roll back only files created for this new version.
+  function addVersion(previous,doc,source) {
+    const created = [];
+    try {
+      if (source) copyRehearsal(source,doc.id,created);
+      const item = persist(doc);
+      created.push(file(doc.id));
+      return {item,project:append(previous,doc.id)};
+    } catch (err) {
+      for (const name of created.reverse()) fs.unlinkSync(name);
+      throw err;
+    }
+  }
+  router.post('/projects/:id/duplicate',(req,res)=>{
+    const previous=currentProject(req);
+    const {versionId,title}=req.body;
+    check(Object.keys(req.body).every(k=>['versionId','revision','title'].includes(k)));
+    check(validTitle(title),'Укажи название версии до 180 знаков');
+    requireDocument(versionId);
+    check(previous.versionIds.includes(versionId),'Эта версия не входит в проект',409);
+    const source = document(versionId);
+    const copy = {...source,id:randomUUID(),title:title.trim(),revision:1,updatedAt:new Date().toISOString()};
+    res.json(addVersion(previous,copy,source));
+  });
+  router.post('/',(req,res)=>{
+    if (req.body?.projectId===undefined) return res.json({item:persist(draft(req.body))});
+    const {projectId,...body} = req.body;
+    res.json(addVersion(project(projectId),draft(body)));
+  });
+  router.put('/:id',(req,res)=>{
+    const previous=current(req);
+    res.json({item:persist(draft(req.body,previous),previous)});
+  });
   router.put('/:id/line',(req,res)=>{
     const previous = current(req);
     const {index,text} = req.body;

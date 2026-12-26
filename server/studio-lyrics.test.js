@@ -42,6 +42,7 @@ test('Studio protects the whole lyrics section, including sidecars and media ran
   const item = {title:'Draft', text:'Test'};
   const id = randomUUID();
   for (const [url,method] of [['','GET'],['','POST'],['/'+id,'PUT'],['/'+id+'/line','PUT'],['/'+id+'/rehearsal','GET'],
+    ['/projects','POST'],['/projects/'+id,'PUT'],['/projects/'+id+'/versions','PUT'],['/projects/'+id+'/duplicate','POST'],
     ['/'+id+'/audio','GET'],['/'+id+'/audio','HEAD'],['/'+id+'/audio/quiet','GET'],['/'+id+'/audio/quiet','HEAD']]) {
     const res = await call(url,method,['PUT','POST'].includes(method) ? item : undefined,{cookie:'',range:'bytes=1-4'});
     assert.equal(res.status,401);
@@ -279,4 +280,131 @@ test('refuses a line edit that would make the stored document too large to read'
   const res=await call('/'+item.id+'/line','PUT',{revision:1,index:99,text:'a',ru:'あ'.repeat(2000),note:'あ'.repeat(2000)});
   assert.equal(res.status,400);
   assert.equal((await (await call()).json()).items[0].revision,1);
+});
+
+test('projects persist metadata, append drafts in order and never change existing document responses',async t=>{
+  const {call,data}=await fixture(t);
+  const meta={title:'  Group  ',bpm:92.5,beat:'  Use a loop  '};
+  const {project}=await (await call('/projects','POST',meta)).json();
+  const url='/projects/'+project.id;
+  assert.deepEqual(project,{...meta,title:'Group',beat:'Use a loop',id:project.id,updatedAt:project.updatedAt,versionIds:[],revision:1});
+  assert.deepEqual(await (await call()).json(),{items:[],projects:[project]});
+  const first=await (await call('','POST',{title:'First',text:'Start',projectId:project.id})).json();
+  const second=await (await call('','POST',{title:'Next',text:'Again',projectId:project.id})).json();
+  assert.deepEqual(first.project.versionIds,[first.item.id]);
+  assert.deepEqual(second.project.versionIds,[first.item.id,second.item.id]);
+  assert.equal(second.project.revision,3);
+  assert.equal((await call(url,'PUT',{...meta,revision:1})).status,409);
+  const {project:changed}=await (await call(url,'PUT',{title:'Renamed',beat:'',bpm:null,revision:3})).json();
+  assert.deepEqual(changed,{...second.project,title:'Renamed',bpm:null,beat:'',revision:4,updatedAt:changed.updatedAt});
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(data,project.id+'.project.json'))),changed);
+  const list=await (await call()).json();
+  assert.deepEqual(list.projects,[changed]);
+  assert.deepEqual(list.items.find(x=>x.id===first.item.id),first.item);
+  assert.deepEqual(list.items.find(x=>x.id===second.item.id),second.item);
+  assert.equal(list.items.length,2);
+});
+
+test('rejects invalid projects, missing versions, unauthorized associations and stale concurrent changes',async t=>{
+  const {call}=await fixture(t);
+  const meta={title:'Project',bpm:null,beat:''};
+  for (const invalid of [{title:'\n'},{title:'x'.repeat(181)},{bpm:'80'},{bpm:0},{bpm:1000},{beat:3},
+    {beat:'x'.repeat(1001)},{beat:'\0'},{versionIds:[]},{revision:1},{id:randomUUID()}]) {
+    assert.equal((await call('/projects','POST',{...meta,...invalid})).status,400);
+  }
+  const {project}=await (await call('/projects','POST',meta)).json();
+  const {project:other}=await (await call('/projects','POST',meta)).json();
+  const url='/projects/'+project.id;
+  for (const projectId of [null,'../x',randomUUID(),[project.id]]) {
+    assert.equal((await call('','POST',{title:'New',text:'Text',projectId})).status,404);
+  }
+  assert.equal((await call(url,'PUT',{...meta,revision:1,versionIds:[]})).status,400);
+  assert.equal((await call(url+'/versions','PUT',{revision:1,versionId:randomUUID()})).status,404);
+  const {item}=await (await call('','POST',{title:'Existing',text:'First'})).json();
+  const body={revision:1,versionId:item.id};
+  assert.equal((await call(url+'/duplicate','POST',{...body,title:'Copy'})).status,409);
+  const results=await Promise.all([call(url+'/versions','PUT',body),call(url+'/versions','PUT',body)]);
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+  const {project:attached}=await results.find(r=>r.ok).json();
+  assert.deepEqual(attached.versionIds,[item.id]);
+  assert.equal((await call(url+'/versions','PUT',{...body,revision:2})).status,409);
+  assert.equal((await call('/projects/'+other.id+'/versions','PUT',body)).status,409);
+  assert.equal((await call(url+'/duplicate','POST',{...body,title:'Copy'})).status,409);
+  assert.equal((await call(url+'/duplicate','POST',{...body,revision:2,title:''})).status,400);
+  assert.deepEqual((await (await call()).json()).items,[item]);
+  const result=await (await call(url+'/duplicate','POST',{...body,revision:2,title:'Copy'})).json();
+  assert.equal(result.item.rehearsal,false);
+  assert.deepEqual(result.project.versionIds,[item.id,result.item.id]);
+});
+
+test('duplicating a version preserves private recordings, corrections and notes without linking future edits',async t=>{
+  const {call,data}=await fixture(t);
+  const {project}=await (await call('/projects','POST',{title:'Group',bpm:85,beat:'Mix'})).json();
+  const {item}=await (await call('','POST',{title:'Version',text:'Start',projectId:project.id})).json();
+  const base=path.join(data,item.id),url='/projects/'+project.id+'/duplicate';
+  const timing={duration:5,bpm:85,parts:[{t:0,first:0,ru:'Часть',name:'Part'}],
+    lines:[{t:1,end:4,c:0,text:'Start',words:[1.1]}]};
+  fs.writeFileSync(base+'.mp3','fixture');
+  fs.writeFileSync(base+'.quiet.mp3','soft-voice');
+  fs.writeFileSync(base+'.rehearsal.json',JSON.stringify(timing));
+  const change={revision:1,index:0,text:'New start',ru:'Начало',note:'Test',needsEdit:false};
+  const edited=await (await call('/'+item.id+'/line','PUT',change)).json();
+  const {item:copy,project:updated}=await (await call(url,'POST',{versionId:item.id,title:'Another',revision:2})).json();
+  assert.notEqual(copy.id,item.id);
+  assert.deepEqual(copy,{...edited.item,id:copy.id,title:'Another',revision:1,updatedAt:copy.updatedAt});
+  assert.deepEqual(updated.versionIds,[item.id,copy.id]);
+  assert.equal(updated.revision,3);
+  assert.deepEqual(await (await call('/'+copy.id+'/rehearsal')).json(),{...edited.score,revision:1});
+  assert.equal(await (await call('/'+copy.id+'/audio')).text(),'fixture');
+  assert.equal(await (await call('/'+copy.id+'/audio/quiet')).text(),'soft-voice');
+  const next=await (await call('/'+copy.id+'/line','PUT',{...change,text:'New',needsEdit:true})).json();
+  assert.equal(next.score.lines[0].text,'New');
+  assert.deepEqual(await (await call('/'+item.id+'/rehearsal')).json(),edited.score);
+  assert.deepEqual((await (await call()).json()).items.find(i=>i.id===item.id),edited.item);
+});
+
+test('failed duplicates leave the version list and data folder intact',async t=>{
+  const {call,data}=await fixture(t);
+  const {project}=await (await call('/projects','POST',{title:'Group',bpm:null,beat:''})).json();
+  const {item,project:current}=await (await call('','POST',{title:'Test',text:'Test',projectId:project.id})).json();
+  const base=path.join(data,item.id),url='/projects/'+project.id+'/duplicate';
+  const body={versionId:item.id,title:'Another',revision:2};
+  fs.writeFileSync(base+'.mp3','fixture');
+  const before=fs.readdirSync(data).sort();
+  assert.equal((await call(url,'POST',body)).status,409);
+  assert.deepEqual(fs.readdirSync(data).sort(),before);
+  fs.writeFileSync(base+'.rehearsal.json','{}');
+  assert.equal((await call(url,'POST',body)).status,500);
+  assert.deepEqual((await (await call()).json()).projects,[current]);
+  assert.equal((await (await call()).json()).items.length,1);
+});
+
+test('rejects links and rolls back private copies if the project cannot be committed',async t=>{
+  const {call,data}=await fixture(t);
+  const {project}=await (await call('/projects','POST',{title:'Group',bpm:85,beat:''})).json();
+  const {item,project:current}=await (await call('','POST',{title:'Test',text:'Test',projectId:project.id})).json();
+  const url='/projects/'+project.id+'/duplicate', body={versionId:item.id,title:'Copy',revision:2};
+  const base=path.join(data,item.id), projectFile=path.join(data,project.id+'.project.json');
+  const timing={duration:2,bpm:85,parts:[{t:0,first:0,ru:'Часть',name:'Part'}],lines:[{t:0,end:2,text:'Test',c:0}]};
+  fs.writeFileSync(base+'.mp3','fixture');
+  fs.writeFileSync(base+'.rehearsal.json',JSON.stringify(timing));
+  const linked=path.join(data,randomUUID()+'.project.json');
+  const empty=fs.mkdtempSync(path.join(data,'link-target-'));
+  fs.symlinkSync(empty,linked,'junction');
+  fs.symlinkSync(empty,base+'.quiet.mp3','junction');
+  assert.deepEqual((await (await call()).json()).projects,[current]);
+  assert.equal((await call(url,'POST',body)).status,409);
+  fs.unlinkSync(base+'.quiet.mp3');
+  fs.writeFileSync(base+'.quiet.mp3','quiet');
+  const before=fs.readdirSync(data).sort();
+  const rename=fs.renameSync;
+  t.mock.method(fs,'renameSync',(from,to)=>{
+    if (to===projectFile) throw Error('write failed');
+    return rename(from,to);
+  });
+  assert.equal((await call(url,'POST',body)).status,500);
+  assert.equal((await call('','POST',{title:'New',text:'New',projectId:project.id})).status,500);
+  assert.deepEqual(fs.readdirSync(data).sort(),before);
+  assert.deepEqual((await (await call()).json()).projects,[current]);
+  assert.equal(await (await call('/'+item.id+'/audio/quiet')).text(),'quiet');
 });
