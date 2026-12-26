@@ -1,31 +1,11 @@
-import React, {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
-import {ArrowLeft, AudioLines, Check, ChevronRight, Copy, Download, FileUp, Pencil, Plus, Search, Type, X} from 'lucide-react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
+import {ArrowLeft, AudioLines, Check, ChevronRight, Copy, Download, FileUp, Flag, Languages, MessageSquare, Pencil, Plus, Search, Type} from 'lucide-react';
 import {request, date} from '../studio';
 import {excerpt, fold, inspectFiles, MAX_TEXT, MAX_TITLE} from './library';
 import Rehearsal from './Rehearsal.jsx';
+import Modal from './Modal.jsx';
+import LineEditor from './LineEditor.jsx';
 import './lyrics.css';
-
-function Modal({title, children, close, lock, dirty}) {
-    const dialog = useRef(null);
-    useLayoutEffect(() => {
-        const el = dialog.current;
-        el.showModal();
-        lock(true);
-        return () => { el.close(); lock(false); };
-    }, [lock]);
-    useEffect(() => {
-        if (!dirty) return;
-        const warn = e => { e.preventDefault(); e.returnValue = true; };
-        window.addEventListener('beforeunload', warn);
-        return () => window.removeEventListener('beforeunload', warn);
-    }, [dirty]);
-    return <dialog className="ly-modal" aria-label={title} ref={dialog}
-        onCancel={e => {e.preventDefault(); close();}}>
-        <div className="ly-bar"><h2>{title}</h2>
-            <button className="ly-icon" aria-label="Закрыть" onClick={close}><X/></button>
-        </div>{children}
-    </dialog>;
-}
 
 function Editor({base, done, cancel, lock}) {
     const [title,setTitle] = useState(base.title || '');
@@ -54,7 +34,7 @@ function Editor({base, done, cancel, lock}) {
                 disabled={saving} value={title} onChange={e=>setTitle(e.target.value)}/>
             <textarea name="text" aria-label="Текст песни" placeholder="Напиши или вставь текст…" required
                 disabled={saving} value={text} onChange={e=>setText(e.target.value)}/>
-            {base.rehearsal && <small>В репетиции останутся слова и таймкоды исходного дубля.</small>}
+            {base.rehearsal && <small>Эти изменения останутся в тексте. Чтобы исправить и репетицию, нажми на отдельную строку в режиме чтения.</small>}
             {error && <p role="alert">{error.message}</p>}
             <div className="ly-bar">
                 {error?.status===409 ?
@@ -103,8 +83,15 @@ function ImportFiles({entries,done,cancel,lock}) {
     </Modal>;
 }
 
-function Reader({item,edit,back,play}) {
+function Reader({item,edit,editLine,back,play}) {
     const [large,setLarge]=useState(false);
+    const [translated,setTranslated]=useState(true);
+    const [flagged,setFlagged]=useState(false);
+    const annotations=Object.values(item.annotations || {});
+    const hasRu=annotations.some(row=>row.ru);
+    const pending=annotations.filter(row=>row.needsEdit).length;
+    const filtered=flagged && pending>0;
+    let number=0;
     const [copy,setCopy]=useState('');
     const timer=useRef(null);
     useEffect(()=>()=>clearTimeout(timer.current),[]);
@@ -132,11 +119,28 @@ function Reader({item,edit,back,play}) {
         {copy&&<div className="ly-feedback" role="status">{copy}</div>}
         <div className="ly-title">
             <h2>{item.title}</h2>
-            {item.rehearsal&&<button className="s-lime" onClick={play}><AudioLines/>Репетиция</button>}
+            <div className="ly-tools">
+                {item.rehearsal&&<button className="s-lime" onClick={play}><AudioLines/>Репетиция</button>}
+                {hasRu&&<button className="s-secondary" aria-pressed={translated} onClick={()=>setTranslated(!translated)}>
+                    <Languages/>Перевод</button>}
+                {pending>0&&<button className="s-secondary ly-pending" aria-pressed={filtered} onClick={()=>setFlagged(!filtered)}>
+                    <Flag/>К правке · {pending}</button>}
+            </div>
         </div>
-        <div className={'ly-lines'+(large?' ly-big':'')}>{item.text.split(/\r?\n/).map((line,i)=>
-            /^\[.{1,100}\]$/.test(line.trim()) ? <b key={i}>{line.trim().slice(1,-1)}</b> : <div key={i}>{line||'\u00a0'}</div>
-        )}</div>
+        <div className={'ly-lines'+(large?' ly-big':'')}>{item.text.split(/\r?\n/).map((line,i)=>{
+            if (!line.trim()) return filtered ? null : <div key={i} className="ly-space"/>;
+            if (/^\[.{1,100}\]$/.test(line.trim())) return filtered ? null : <b key={i}>{line.trim().slice(1,-1)}</b>;
+            const n=++number, mark=item.annotations?.[i];
+            if (filtered && !mark?.needsEdit) return null;
+            return <button key={i} type="button" className="ly-verse" onClick={()=>editLine(i,n)}
+                aria-haspopup="dialog" title={'Править строку '+n}>
+                <span><span>{line}</span>
+                    {translated&&mark?.ru&&<span className="ly-ru" lang="ru">{mark.ru}</span>}
+                    {mark?.needsEdit&&<span className="ly-flag"><Flag/>Нужна правка</span>}
+                </span>
+                {mark?.note?<MessageSquare className="ly-has-note" aria-label="Есть заметка"/>:<Pencil aria-hidden="true"/>}
+            </button>;
+        })}</div>
     </article>;
 }
 
@@ -180,6 +184,12 @@ export default function Lyrics({lock}) {
         setNotice(imported?'Добавлено текстов — '+saved.length:'');
         go(imported?'':saved[0].id, saved[0].id===route);
     }
+    function updateLine(saved) {
+        generation.current++;
+        setItems(old=>old.map(t=>t.id===saved.id ? saved : t));
+        setError('');
+        setModal(null);
+    }
     async function pick(e){
         const files=Array.from(e.target.files);
         e.target.value='';
@@ -216,8 +226,10 @@ export default function Lyrics({lock}) {
         {error&&<div className="ly-alert" role="alert">{error}<button className="s-secondary" onClick={load}>Обновить</button></div>}
         {!items&&!error&&<p className="ly-notice">Загружаю тексты…</p>}
         {id&&items&&!item&&<div className="ly-notice">Текст не найден.<button className="s-secondary" onClick={back}>Все тексты</button></div>}
-        {item&&<Reader key={item.id} item={item} back={back} play={play} edit={()=>setModal({base:item})}/>}
-        {item?.rehearsal&&mode==='play'&&<Rehearsal item={item} onClose={()=>go(item.id,true)}/>}
+        {item&&<Reader key={item.id} item={item} back={back} play={play} edit={()=>setModal({base:item})}
+            editLine={(index,number)=>setModal({line:{item,index,number}})}/>}
+        {item?.rehearsal&&mode==='play'&&<Rehearsal item={item} onClose={()=>go(item.id,true)} onSaved={updateLine} onConflict={load} lock={lock}/>}
+        {modal?.line&&<LineEditor {...modal.line} done={updateLine} onConflict={load} {...{cancel,lock}}/>}
         {modal?.base&&<Editor base={modal.base} done={t=>add([t])} {...{cancel,lock}}/>}
         {modal?.entries&&<ImportFiles entries={modal.entries} done={list=>add(list,true)} {...{cancel,lock}}/>}
     </main>;
