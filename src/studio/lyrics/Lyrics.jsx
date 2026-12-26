@@ -1,13 +1,15 @@
-import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {ArrowLeft, AudioLines, Check, ChevronRight, Copy, Download, FileUp, Flag, Languages, MessageSquare, Pencil, Plus, Search, Type} from 'lucide-react';
-import {request, date} from '../studio';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {ArrowLeft, AudioLines, Check, Copy, Download, FileUp, Flag, FolderPlus, Languages, MessageSquare, Pencil, Plus, Search, Type} from 'lucide-react';
+import {request} from '../studio.js';
 import {excerpt, fold, inspectFiles, MAX_TEXT, MAX_TITLE} from './library';
 import Rehearsal from './Rehearsal.jsx';
 import Modal from './Modal.jsx';
 import LineEditor from './LineEditor.jsx';
+import {collection} from './projects.js';
+import {ProjectCards, ProjectDetail, ProjectDialog, VersionRow} from './ProjectViews.jsx';
 import './lyrics.css';
 
-function Editor({base, done, cancel, lock}) {
+function Editor({base, project, done, cancel, lock}) {
     const [title,setTitle] = useState(base.title || '');
     const [text,setText] = useState(base.text || '');
     const [saving,setSaving] = useState(false);
@@ -22,15 +24,15 @@ function Editor({base, done, cancel, lock}) {
         setSaving(true);
         const updating = base.id && !copy;
         try {
-            const {item} = updating ?
+            const result = updating ?
                 await request('/lyrics/'+base.id,'PUT',{title,text,revision:base.revision}) :
-                await request('/lyrics','POST',{title:copy?title.slice(0,170)+' · копия':title,text});
-            done(item);
+                await request('/lyrics','POST',{title:copy?title.slice(0,170)+' · копия':title,text,projectId:project?.id});
+            done(result);
         } catch (err) { setError(err); setSaving(false); }
     }
-    return <Modal title={base.id?'Править текст':'Новый текст'} {...{close,lock}} dirty={dirty || saving}>
+    return <Modal title={base.id?'Править текст':project?'Новая версия':'Новый текст'} {...{close,lock}} dirty={dirty || saving}>
         <form onSubmit={e=>{e.preventDefault();save();}}>
-            <input name="title" aria-label="Название" placeholder="Название" required maxLength={MAX_TITLE}
+            <input name="title" aria-label="Название" placeholder={project?'Название версии':'Название'} required maxLength={MAX_TITLE}
                 disabled={saving} value={title} onChange={e=>setTitle(e.target.value)}/>
             <textarea name="text" aria-label="Текст песни" placeholder="Напиши или вставь текст…" required
                 disabled={saving} value={text} onChange={e=>setText(e.target.value)}/>
@@ -83,7 +85,7 @@ function ImportFiles({entries,done,cancel,lock}) {
     </Modal>;
 }
 
-function Reader({item,edit,editLine,back,play}) {
+function Reader({item,edit,editLine,back,play,project}) {
     const [large,setLarge]=useState(false);
     const [translated,setTranslated]=useState(true);
     const [filter,setFilter]=useState(null);
@@ -111,7 +113,7 @@ function Reader({item,edit,editLine,back,play}) {
     }
     return <article className="ly-reader">
         <div className="ly-bar ly-actions">
-            <button className="ly-back" onClick={back}><ArrowLeft/>Тексты</button>
+            <button className="ly-back" onClick={back}><ArrowLeft/>{project?'Версии':'Тексты'}</button>
             <button className="ly-icon" title="Крупный шрифт" aria-pressed={large} onClick={()=>setLarge(!large)}><Type/></button>
             <button className="ly-icon" title="Копировать" onClick={copyText}>{copy==='Скопировано'?<Check/>:<Copy/>}</button>
             <button className="ly-icon" title="Скачать TXT" onClick={download}><Download/></button>
@@ -152,6 +154,7 @@ function Reader({item,edit,editLine,back,play}) {
 
 export default function Lyrics({lock}) {
     const [items,setItems]=useState(null);
+    const [projects,setProjects]=useState([]);
     const [route,setRoute]=useState(()=>location.hash.slice(1));
     const [query,setQuery]=useState('');
     const [notice,setNotice]=useState('');
@@ -163,7 +166,7 @@ export default function Lyrics({lock}) {
         const index=++generation.current;
         try {
             const result=await request('/lyrics');
-            if(index===generation.current){setItems(result.items);setError('');}
+            if(index===generation.current){setItems(result.items);setProjects(result.projects||[]);setError('');}
         } catch(err){ if(index===generation.current)setError(err.message); }
     },[]);
     useEffect(()=>{
@@ -181,14 +184,22 @@ export default function Lyrics({lock}) {
         setRoute(path);
         window.scrollTo(0,0);
     }
-    function add(saved,imported=false){
+    function imported(saved){
         setModal(null);
         if(!saved.length) return;
         generation.current++;
         setItems(old=>[...saved.slice().reverse(), ...old.filter(item=>!saved.some(x=>x.id===item.id))]);
         setQuery('');setError('');
-        setNotice(imported?'Добавлено текстов — '+saved.length:'');
-        go(imported?'':saved[0].id, saved[0].id===route);
+        setNotice('Добавлено текстов — '+saved.length);
+        go('',true);
+    }
+    function done({project,item}) {
+        generation.current++;
+        setModal(null);setError('');setNotice('');setQuery('');
+        if(project) setProjects(old=>[project,...old.filter(p=>p.id!==project.id)]);
+        if(item) setItems(old=>[item,...old.filter(t=>t.id!==item.id)]);
+        const next=item?item.id:'project/'+project.id;
+        go(next,next===route);
     }
     function updateLine(saved) {
         generation.current++;
@@ -205,38 +216,42 @@ export default function Lyrics({lock}) {
         finally {setReading(false);}
     }
     const [id,mode]=route.split('/');
-    const term=fold(query);
-    const visible=(items||[]).filter(t=>!term||fold(t.title+' '+t.text).includes(term));
-    const item=id?items?.find(x=>x.id===id):visible[0];
+    const {groups,loose,allGroups,allLoose}=useMemo(()=>collection(items||[],projects,query),[items,projects,query]);
+    const group=id==='project'?allGroups.find(g=>g.project.id===mode):null;
+    const item=id?items?.find(x=>x.id===id):null;
+    const project=item?projects.find(p=>p.versionIds.includes(id)):null;
     const play=()=>go(item.id+'/play');
-    const back=()=>go('',true);
+    const back=()=>go(project?'project/'+project.id:'',true);
     const cancel=()=>setModal(null);
     return <main className={'ly-main'+(id?' ly-open':'')}>
-        <section className="ly-library" aria-label="Библиотека текстов">
-            <div className="ly-bar"><h1>Тексты {items&&<span>{items.length}</span>}</h1>
-                <button className="s-lime" disabled={!items||reading} onClick={()=>setModal({base:{}})}><Plus/>Новый текст</button></div>
+        {!id && <section className="ly-library" aria-label="Библиотека текстов">
+            <div className="ly-bar"><h1>Тексты</h1>
+                <button className="s-lime" disabled={!items||reading} onClick={()=>setModal({projectAction:{kind:'new'}})}>
+                    <FolderPlus/>Новый проект</button></div>
+            <div className="ly-library-tools">
             <label className="ly-search"><Search/><input type="search" aria-label="Поиск по названию или строке" value={query}
-                onChange={e=>setQuery(e.target.value)} placeholder="По названию или строке"/></label>
+                onChange={e=>setQuery(e.target.value)} placeholder="По треку, версии или строке"/></label>
             <input ref={input} type="file" accept=".txt,.md,.srt,.lrc,text/plain,text/markdown,application/x-subrip" multiple hidden onChange={pick}/>
-            <button className="ly-upload" disabled={!items||reading} onClick={()=>input.current.click()}><FileUp/>{reading?'Читаю файлы…':'Загрузить файлы'}<small>TXT, MD, LRC, SRT</small></button>
+            <button className="s-secondary" disabled={!items||reading} onClick={()=>setModal({base:{}})}><Plus/>Новый текст</button>
+            <button className="s-secondary" disabled={!items||reading} title="TXT, MD, LRC, SRT" onClick={()=>input.current.click()}><FileUp/>{reading?'Читаю файлы…':'Загрузить файлы'}</button>
+            </div>
             {notice && <p role="status">{notice}</p>}
-            {items&&!visible.length&&<p>{term?'Совпадений нет. Попробуй другую строку.':'Вставь первый текст или выбери несколько файлов сразу.'}</p>}
-            {visible.map(t=><div className={'ly-item'+(item===t?' active':'')} key={t.id}>
-                <button className="ly-row" onClick={()=>go(t.id,!!id)}>
-                    <span><strong>{t.title}</strong><span>{excerpt(t.text,term)}</span><small>{date(t.updatedAt)}</small></span>
-                    {!t.rehearsal&&<ChevronRight/>}
-                </button>
-                {t.rehearsal&&<button className="ly-listen" title={'Репетиция · '+t.title} onClick={()=>go(t.id+'/play')}><AudioLines/></button>}
-            </div>)}
-        </section>
+            {items&&!groups.length&&!loose.length&&<p>{fold(query)?'Совпадений нет. Попробуй другую строку.':'Создай проект для версий трека или загрузи тексты из файлов.'}</p>}
+            {groups.length>0&&<><h3>Проекты <span>{groups.length}</span></h3>
+                <ProjectCards groups={groups} open={go} term={fold(query)}/></>}
+            {loose.length>0&&<><h3>Без проекта <span>{loose.length}</span></h3>
+                {loose.map(t=><VersionRow item={t} key={t.id} open={go} term={fold(query)}/>)}</>}
+        </section>}
         {error&&<div className="ly-alert" role="alert">{error}<button className="s-secondary" onClick={load}>Обновить</button></div>}
         {!items&&!error&&<p className="ly-notice">Загружаю тексты…</p>}
-        {id&&items&&!item&&<div className="ly-notice">Текст не найден.<button className="s-secondary" onClick={back}>Все тексты</button></div>}
-        {item&&<Reader key={item.id} item={item} back={back} play={play} edit={()=>setModal({base:item})}
+        {id&&items&&!item&&!group&&<div className="ly-notice">{id==='project'?'Проект не найден.':'Текст не найден.'}<button className="s-secondary" onClick={back}>Все тексты</button></div>}
+        {group&&<ProjectDetail group={group} open={go} back={back} show={setModal} hasLoose={!!allLoose.length}/>}
+        {item&&<Reader key={item.id} item={item} back={back} play={play} project={project} edit={()=>setModal({base:item,project})}
             editLine={(index,number)=>setModal({line:{item,index,number}})}/>}
         {item?.rehearsal&&mode==='play'&&<Rehearsal item={item} onClose={()=>go(item.id,true)} onSaved={updateLine} onConflict={load} lock={lock}/>}
         {modal?.line&&<LineEditor {...modal.line} done={updateLine} onConflict={load} {...{cancel,lock}}/>}
-        {modal?.base&&<Editor base={modal.base} done={t=>add([t])} {...{cancel,lock}}/>}
-        {modal?.entries&&<ImportFiles entries={modal.entries} done={list=>add(list,true)} {...{cancel,lock}}/>}
+        {modal?.base&&<Editor base={modal.base} project={modal.project} {...{done,cancel,lock}}/>}
+        {modal?.projectAction&&<ProjectDialog {...modal.projectAction} loose={allLoose} {...{done,cancel,lock}}/>}
+        {modal?.entries&&<ImportFiles entries={modal.entries} done={imported} {...{cancel,lock}}/>}
     </main>;
 }
