@@ -1,6 +1,6 @@
-import { Recording } from './packets.js?b=06'
-import { audioData, withTimeout } from './storage.js?b=06'
-import { located } from './program.js?b=06'
+import { Recording } from './packets.js?b=07'
+import { audioData, withTimeout } from './storage.js?b=07'
+import { located } from './program.js?b=07'
 
 // The playback clock and the audio output both run inside the same context.
 // In particular, neither the second scene nor a test creates a new iOS media

@@ -1,6 +1,6 @@
-import {clock, totalBytes, mb, route, track, entry, restore, stageNote} from './program.js?b=06'
-import {audioUrl,getPref,savePref,readSaved,extractKey,fetchProgram,installProgram,shell,checkShell,withTimeout,uiBuild} from './storage.js?b=06'
-import {SoundDesk} from './engine.js?b=06'
+import {clock, totalBytes, mb, route, track, entry, restore, stageNote} from './program.js?b=07'
+import {audioUrl,getPref,savePref,readSaved,extractKey,fetchProgram,installProgram,shell,checkShell,withTimeout,uiBuild} from './storage.js?b=07'
+import {SoundDesk} from './engine.js?b=07'
 
 const $ = id => document.getElementById(id)
 const icon = name => '<svg aria-hidden="true"><use href="#i-'+name+'"/></svg>'
