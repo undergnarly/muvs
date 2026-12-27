@@ -1,6 +1,6 @@
-import { audioData, withTimeout } from './storage.js?b=12'
-import { BufferDeck } from './deck.js?b=12'
-import { cueBed, entry, fadeTime, jump, track } from './program.js?b=12'
+import { audioData, withTimeout } from './storage.js?b=13'
+import { BufferDeck } from './deck.js?b=13'
+import { cueBed, entry, fadeTime, jump, track } from './program.js?b=13'
 
 const WARN = 'Звук остановлен. Проверьте наушники и нажмите «Продолжить».'
 const fail = e => e?.name === 'NotAllowedError' ? 'Коснитесь «Продолжить», чтобы включить звук.' :
@@ -201,6 +201,9 @@ export class SoundDesk {
   seek(time) {
     if (this.fading || this.busy || !this.ready || this.starting || this.cue) return false
     this.done = false
+    // A deliberate seek is a checkpoint, even before the first play gesture.
+    // A crash while waiting for the group's entrance must not lose it.
+    this.played = true
     this.now.seek(time)
     this.change()
     return true

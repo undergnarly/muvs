@@ -126,3 +126,28 @@ test('Background scheduling is bounded, resumes at the audio clock and never dup
   d.close()
   a.equal(d.nodes.size,0)
 })
+test('A seek before the first play saves the chosen offset and stays silent',async()=>{
+  const {SoundDesk}=await import('../public/p/engine.js')
+  const {seek}=SoundDesk.prototype
+  const marks=[]
+  const desk={
+    ready:true,playing:false,played:false,done:false,
+    now:{position:0,seek(t){this.position=t}},
+    change(){marks.push([this.played,this.now.position,this.playing,this.done])}
+  }
+  for (const guard of ['busy','starting','fading','cue']) {
+    desk[guard]=true
+    a.equal(seek.call(desk,90),false)
+    desk[guard]=false
+  }
+  desk.ready=false
+  a.equal(seek.call(desk,90),false)
+  a.deepEqual(marks,[])
+  a.equal(desk.played,false)
+  desk.ready=true
+  a.equal(seek.call(desk,812.8),true)
+  a.deepEqual(marks,[[true,812.8,false,false]])
+  desk.done=true
+  a.equal(seek.call(desk,0),true)
+  a.deepEqual(marks.at(-1),[true,0,false,false])
+})

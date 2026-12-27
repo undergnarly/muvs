@@ -217,6 +217,68 @@ test('Revocable invitation does not grant a review session or access to drafts',
   a.match(api.stageNote(api.track(both,'4.4'),15).text,/камеру/)
   a.match(api.stageNote(api.track(both,'4.5'),47).text,/Снимите/)
   a.ok(both.files.every(f=>f.prompts?.length>0))
+  // Word comments follow the spoken phrases. Each route has its own inserts.
+  // Rehearsal releases keep their earlier prompt lists.
+  const reminders = [
+    ['01', 188.96, 'чан с конфетами'],
+    ['01', 465.12, 'гардероб'],
+    ['02', 39.36, 'другую сторону'],
+    ['02', 107.88, 'Христа Спасителя'],
+    ['02', 144.32, 'второму балкончику'],
+    ['02', 241.64, 'балкончик'],
+    ['02', 263.08, 'свеч'],
+    ['02', 299.4, 'концу здания'],
+    ['02', 307.36, 'аромат'],
+    ['02', 407.76, 'турникет'],
+    ['02', 540.56, 'Роза Эйнема'],
+    ['3.1 3М', 10.52, 'плакат'],
+    ['3.1 3М', 49.04, 'Маяковского'],
+    ['3.1 3М', 65, 'палец к губам'],
+    ['3.1 3М', 79.16, 'облизнитесь'],
+    ['3.1 3М', 124.6, 'витринам'],
+    ['3.1 3М', 151.52, 'Лены'],
+    ['3.1 3М', 211.76, 'любимую конфету'],
+    ['3.2', 3.88, 'окну'],
+    ['3.2', 26.12, 'Архбюро'],
+    ['4Б', 21.08, 'плаката'],
+    ['4Б', 53.76, 'розу'],
+    ['4Б', 65.12, 'фигура'],
+    ['4Б', 86.92, 'портреты'],
+    ['4Б', 120.48, 'железной дорогой'],
+    ['4Б', 174.72, 'справа от граммофона'],
+    ['4Б', 186.04, 'Раздайте гостям'],
+    ['4Б', 267.24, 'на макете'],
+    ['4Б.1', 0, 'откройте'],
+    ['5Б', 16.64, 'окна'],
+    ['5Б', 85.12, 'железные кресты'],
+    ['5Б', 105.68, 'шоколадного цеха'],
+    ['5Б', 110.7, 'Наводнение'],
+  ]
+  for (const [ids, at, phrase] of reminders) {
+    for (const id of ids.split(' ')) {
+      const f=api.track(both,id)
+      const message=api.stageNote(f,at).text
+      a.ok(message.includes(phrase),id+' / '+at+' / '+message)
+      if (at>0) {
+        const next=api.comingUp(f,at-.08)
+        a.equal(next?.seconds,1)
+        a.equal(next.text,message)
+        a.equal(next.from,at)
+      }
+    }
+  }
+  for (const f of both.files) {
+    let prior
+    for (const task of f.prompts) {
+      // Don't flash the default advice for a fraction of a second.
+      if (prior) a.ok(task.from===prior.until || task.from-prior.until>=1.5,f.id)
+      if (task.count) a.equal(api.stageNote(f,task.until-.05).seconds,1)
+      prior=task
+    }
+  }
+  a.match(api.stageNote(api.track(both,'3.1'),278).text,/стеклянному/)
+  a.match(api.stageNote(api.track(both,'3М'),278).text,/музей/)
+  a.ok(!api.stageNote(api.track(first,'01'),190).text.includes('чан с конфетами'))
   for (const f of [walk05,mission]) {
     a.equal((await request('/conductor/audio/'+f.sha+'?v=2',cfg)).status,404)
     a.equal((await request('/conductor/audio/'+f.sha+'?v=3',cfg)).status,200)

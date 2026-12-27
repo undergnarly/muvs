@@ -1,7 +1,7 @@
-import {ScreenGuard,ScreenTrial} from './screen.js?b=12'
-import {clock, totalBytes, mb, route, track, entry, restore, stageNote, comingUp, positionKey, carryPositions, archiveQuery, soundCheckClip} from './program.js?b=12'
-import {audioUrl,checkRecording,getPref,savePref,storedKeys,readSaved,extractKey,fetchProgram,installProgram,shell,checkShell,withTimeout,uiBuild} from './storage.js?b=12'
-import {SoundDesk} from './engine.js?b=12'
+import {ScreenGuard,ScreenTrial} from './screen.js?b=13'
+import {clock, totalBytes, mb, route, track, entry, restore, stageNote, comingUp, positionKey, carryPositions, archiveQuery, soundCheckClip} from './program.js?b=13'
+import {audioUrl,checkRecording,getPref,savePref,storedKeys,readSaved,extractKey,fetchProgram,installProgram,shell,checkShell,withTimeout,uiBuild} from './storage.js?b=13'
+import {SoundDesk} from './engine.js?b=13'
 
 const $ = id => document.getElementById(id)
 const icon = name => '<svg aria-hidden="true"><use href="#i-'+name+'"/></svg>'
@@ -61,7 +61,7 @@ function screenHelp() {
   panel('Экран во время прогулки',
     '<p>'+(locked?'Телефон разрешил пульту удерживать экран включённым.':'Телефон пока не разрешил удерживать экран включённым. Увеличьте время до автоблокировки в настройках экрана.')+'</p>'+
     '<p>Держите пульт открытым. Экономия заряда, звонок или блокировка кнопкой могут прервать звук.</p>'+
-    '<p>Если звук остановится, вернитесь в пульт и нажмите «Продолжить». После перезапуска используйте «Вернуться» в выбранном маршруте.</p>'+
+    '<p>Если звук остановился, нажмите «Продолжить». Если пульт открылся заново, нажмите «Вернуться» под обложкой, затем «Продолжить».</p>'+
     '<button id="backScreen" class="cta primary">'+(locked?'К пульту':'Проверить ещё раз')+'</button>')
   $('backScreen').onclick=()=>{closeSheet();screenGuard.refresh()}
 }
@@ -185,10 +185,12 @@ function help() {
     '<h3>3. В пути</h3><p>«Старт» запускает сцену. На следующей точке нажмите «Дальше». Музыка сменится плавно. Чтобы сохранить весь проигрыш, откройте «Управление» до перехода. В остальных случаях голос вступит вскоре после нажатия.</p>'+
     '<p>Во время заданий под звуковой волной видно, когда снова зазвучит голос. У ёлки дайте записи доиграть. Колумб по умолчанию начнётся сам. В других сценах по окончании музыки пульт ждёт вас.</p>'+
     '<p><b>Голос поверх музыки.</b> Не ставьте музыку на паузу. Нажмите зелёную кнопку, когда придёт время для реплики. Фон станет тише и вернётся сам. На паузе и после конца музыки голос звучит отдельно.</p>'+
-    (selection()?.id==='museum'&&track(bundle,'4Б')?.cue?'<p>В музее откройте шкатулку по знаку группы. На фоне музыки включите «Нашли?!». Реплика содержит паузу для записок и приглашение выйти во двор.</p>':'')+
+    (selection()?.id==='museum'&&track(bundle,'4Б')?.cue?'<p>В музее по знаку группы нажмите «Нашли?!» на фоне музыки. Сами достаньте шкатулку и откройте её. Реплика содержит паузу для записок и приглашение выйти во двор.</p>':'')+
     (selection()?.entrances?'<p>В коридорах нажмите 3.2 на стеклянном переходе. В Главной конторе нажмите 4.4, когда все закончат писать. Пролог для сбора гостей можно пропустить.</p>':selection()?.opening?'<p>Ведите группу из коридоров в музей. Письмо уже есть в финале. На него отведено 90 секунд.</p>':'')+
     '<p>После миссии в 09 включите «Возвращение», если группа раздавала конфеты. В 10 у двери нажмите «Заходим внутрь».</p>'+
-    '<h3>Если звук прервался</h3><p>Поставьте на паузу, проверьте вывод звука и нажмите «Продолжить». Передвиньте пальцем указатель на волне и отпустите. В «Управлении» можно шагнуть на 10 секунд и открыть запасной проигрыватель. Коснитесь названия маршрута вверху, чтобы выбрать другую сцену.</p>'+
+    '<h3>Если звук прервался</h3><p>Проверьте наушники и нажмите «Продолжить». После перезапуска выберите прежний маршрут, вход и финал. Под обложкой нажмите «Вернуться» с номером сцены и временем. Сначала откроется пауза.</p>'+
+    '<p>Для перемотки ведите пальцем по волне и отпустите. В «Управлении» есть шаг 10 секунд и запасной проигрыватель. Сменить сцену можно через название маршрута вверху.</p>'+
+    (saved ? '<p class="meta">На телефоне · '+clean(saved.release)+' · пульт '+clean(uiBuild)+'</p>' : '')+
     '<p class="meta">Звук хранится на этом устройстве. Перед каждым выходом проверяйте, что все записи на месте. После очистки данных браузера их нужно загрузить заново.</p>'+
     (bundle && navOnline() && !station && !needsKey ? '<a href="/api/work/conductor/guide.pdf" target="_blank" rel="noopener noreferrer">Памятка для печати · PDF</a>':'')+
     (saved && !job?'<button class="cta secondary" id="spareHelp">Запасной проигрыватель · MP3</button>':'')+
@@ -293,6 +295,18 @@ function preview() {
   const update = !!(saved && available && saved.version !== available.version)
   const mark = ready && markFor()
   const advice=[]
+  const resume=$('resume')
+  show(resume,!!mark)
+  resume.onclick=mark ? ()=>openDesk(mark) : null
+  if (mark) {
+    const sc=track(bundle,mark.id)
+    const cue=mark.pausedCue && sc.cue ? track(bundle,sc.cue) : null
+    const position=mark.done ? 'конец сцены' : clock(mark.time)
+    setText($('resumeTitle'),'Вернуться к '+sc.id+' · '+position)
+    setText($('resumeScene'),cue
+      ? 'Реплика '+cue.id+' с '+clock(mark.pausedCue.at)+' · '+cue.title
+      : walk.title+' · '+(mark.tents?'с шатрами':'без шатров')+' · '+sc.title)
+  }
   if (!bundle.complete) advice.push('<p><b>'+clean(bundle.release)+'.</b> Первая сцена в этом комплекте — «'+clean(list[0].title)+'».</p>')
   if (!standalone && apple && (!saved || !readyOffline && !checkingOffline))
     advice.push('<button id="installHow">'+(saved?'Как добавить пульт на экран «Домой»':'Сначала добавьте пульт на экран «Домой» в Safari')+' '+icon('open')+'</button>')
@@ -316,15 +330,11 @@ function preview() {
       (checkingOffline ? 'Проверяем запуск без сети…' : 'Можно слушать. Пока не закрывайте пульт. Запуск без сети не подтверждён.'+
         (apple && !standalone?' Для офлайна откройте пульт с экрана «Домой».':''))+'</span>')
     if (update) {
-      const title = available.release === saved.release ? 'Доступна новая версия записей.' :
-        'Можно загрузить «'+clean(available.release)+'». На телефоне пока «'+clean(saved.release)+'».'
+      const title = !bytes && available.release !== saved.release
+        ? 'Доступно обновление «'+clean(available.release)+'». Проверим записи на телефоне и загрузим только недостающее.'
+        : available.release === saved.release ? 'Доступна новая версия программы.'
+        : 'Можно загрузить «'+clean(available.release)+'». На телефоне пока «'+clean(saved.release)+'».'
       controls.push('<span class="notice">'+title+'</span>'+dl)
-    }
-    if (mark) {
-      const sc=track(bundle,mark.id)
-      const oldRoute=bundle.routes.find(r=>r.id===mark.route)
-      controls.push('<button class="cta primary" id="resume">'+icon('play')+' Вернуться к '+clean(sc.id)+' на '+clock(mark.time)+'</button>'+
-        '<span class="minor">'+clean(oldRoute.title)+' · '+(mark.tents?'с шатрами':'без шатров')+' · '+clean(sc.title)+'</span>')
     }
     controls.push('<button class="cta '+(mark?'secondary':'primary')+'" id="launch">'+(mark?'Новый прогон':'Открыть пульт')+icon('next')+'</button>'+
       '<button class="cta secondary" id="checkAudio">'+icon('sound')+' Проверить звук</button>')
@@ -360,11 +370,10 @@ function preview() {
   }
   if ($('checkAudio')) $('checkAudio').onclick=testAudio
   if ($('launch')) $('launch').onclick=()=> mark ?
-    question('Начать сначала?', 'Позиция изменится только в этом варианте прогулки, когда начнётся звук.', 'Открыть первую сцену',()=>openDesk()) :
+    question('Начать сначала?', 'Позиция в этом варианте прогулки сменится при запуске звука или перемотке.', 'Открыть первую сцену',()=>openDesk()) :
     openDesk()
   if ($('prologue')) $('prologue').onclick=()=>mark?
     question('Открыть пролог?', 'Запуск пролога заменит сохранённую позицию.', 'Открыть пролог',()=>openDesk(null,0)) : openDesk(null,0)
-  if ($('resume')) $('resume').onclick=()=>openDesk(mark)
   $('sync').onclick=()=>sync('',true)
   if ($('preflight')) $('preflight').onclick=() => download(saved)
 }
@@ -454,7 +463,7 @@ async function sync(key='', manual=false) {
       }
     }
     if (manual && saved?.version===available.version && !hasUpdate && Number(build)<=Number(uiBuild))
-      notice('Записи уже обновлены')
+      notice('Программа и пульт обновлены')
   } catch(e) {
     needsKey=!!e.denied
     if (!saved && !bundle || manual && e.denied) askKey()
@@ -473,6 +482,7 @@ async function boot() {
     if (saved) {
       bundle=saved
       preview()
+      if (!$('resume').hidden && !station) window.scrollTo(0,0)
     }
   } catch(e) { status(errText(e)) }
   await sync(launchKey)
@@ -487,6 +497,7 @@ async function download(p,localOnly=false) {
   status()
   const ctl = job = new AbortController()
   hold(true)
+  show($('resume'),false)
   try { navigator.storage?.persist?.().catch(()=>{}) } catch { /* Optional. The file checks below are mandatory. */ }
   $('controls').innerHTML='<div class="install"><div class="split"><b id="loadTitle">Готовим звук</b><span id="loadPercent" class="time">0%</span></div>'+
     '<progress max="100" value="0" id="bar" aria-label="Загрузка записей"></progress><span class="meta" id="loadStep">Оставьте пульт открытым</span></div>'+
@@ -666,7 +677,8 @@ function liveTime() {
 function renderDesk(m) {
   if (!m || m!==station || m.closed) return
   const f=m.current, next=m.list[m.index+1], arm=!!m.cue, running=m.audible || m.starting
-  if (f.id !== lastName) {
+  const sceneChanged=f.id !== lastName
+  if (sceneChanged) {
     lastName=f.id
     cancelScrub()
     quietSince=0
@@ -715,7 +727,7 @@ function renderDesk(m) {
     info.textContent='Вручную · '+(delay<.7?'следующий голос сразу':intro===0?'вступление целиком':'голос через '+delay.toLocaleString('ru-RU',{maximumFractionDigits:1})+' с')
   } else info.textContent=m.done?'Спасибо за прогулку!':'Последняя сцена · дайте музыке доиграть'
   mediaState(m)
-  if (!running || m.playing && !m.starting && (!lastSaved || m.at<.25)) checkpoint(true)
+  if (!running || m.playing && !m.starting && (sceneChanged || !lastSaved || m.at<.25)) checkpoint(true)
   liveTime()
 }
 function openDesk(mark=null, pick=null) {
@@ -1148,7 +1160,14 @@ window.addEventListener('focus',recoverDesk)
 window.addEventListener('pageshow',recoverDesk)
 document.addEventListener('pointerdown',()=>screenGuard.refresh(),{passive:true})
 window.addEventListener('pagehide',()=>{
-  if (tester || $('spare')) closeSheet()
+  // A discarded iPhone web app needs to report an interrupted screen test
+  // on relaunch. Explicit «Остановить проверку» still clears the trial.
+  if (screenTrial) {
+    screenTrial.hidden()
+    const interrupted=getPref('screenRun')
+    closeSheet()
+    if (interrupted?.active) savePref('screenRun',interrupted)
+  } else if (tester || $('spare')) closeSheet()
   if (station) { station.pause();checkpoint(true) }
   screenGuard.drop()
 })

@@ -1,7 +1,7 @@
 // Read-only listening companion. Stream the selected file only. Do not install,
 // update or write playback checkpoints for the conductor's performance.
-import {extractKey,fetchProgram} from './storage.js?b=12'
-import {route,track,clock,located,archiveQuery,mb} from './program.js?b=12'
+import {extractKey,fetchProgram} from './storage.js?b=13'
+import {route,track,clock,located,archiveQuery,mb} from './program.js?b=13'
 
 const by = id => document.getElementById(id)
 const audio = by('take')

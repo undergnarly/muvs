@@ -96,6 +96,12 @@ header{height:72px;gap:4px}
 #advice{margin:0 0 15px}
 #advice button,.hint button{display:flex;text-align:left;justify-content:space-between;width:100%;font-size:14px;min-height:28px}
 #advice p+p{margin-top:6px}
+#resume{margin-top:14px;text-align:left;justify-content:space-between;min-height:76px}
+#resume span{min-width:0}
+#resume b{display:block;font-size:18px;letter-spacing:-.025em}
+#resume small{display:block;margin-top:4px;font-size:13px;font-weight:500;line-height:1.32}
+#resume svg{width:24px;height:24px}
+@media(max-height:530px){#resume{margin-top:8px;min-height:62px;padding:10px 14px}}
 #controls{display:grid;gap:10px}
 #tools{margin-top:7px;display:flex;align-items:center;flex-wrap:wrap;gap:2px;justify-content:space-between}
 #tools .plain{font-size:13px}
